@@ -23,7 +23,8 @@ window.CADERNO_DATA = {
           "odd": 1.88,
           "horaRef": "19:20",
           "risco": "médio",
-          "estado": "pendente",
+          "estado": "ganha",
+          "notaEstado": "Resultado final: Newcastle 1–2 Manchester City (Haaland 17', Murphy 41', Doku 44'). Palpite ganho.",
           "tese": "O Newcastle chega com quatro vitórias nos últimos seis jogos, mas em casa só ganhou dois dos oito que disputou na liga. O Manchester City é terceiro classificado, marca quase dois golos por jogo fora e venceu cinco dos últimos sete confrontos entre os dois. A 1.88, a diferença de qualidade paga o risco médio."
         }
       ],
