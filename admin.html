@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administração — O Caderno</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#f2ecdf">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23f2ecdf'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-weight='700' font-size='44' text-anchor='middle' fill='%231b1814'%3EC%3C/text%3E%3Ccircle cx='52' cy='44' r='4' fill='%23b23a2a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css?v=1c7f418550">
+  <script>
+    try {
+      if (localStorage.getItem("caderno.v1.tema") === "escuro") {
+        document.documentElement.dataset.tema = "escuro";
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body class="admin-body">
+  <a class="skip" href="#admin">Saltar para o conteúdo</a>
+
+  <header class="masthead">
+    <div class="masthead-topo">
+      <p class="kicker">O Caderno &middot; Administração</p>
+      <div class="admin-topo-botoes">
+        <a class="tema" href="index.html">Ver site</a>
+        <button class="tema" id="botao-tema" type="button" aria-label="Alternar entre página clara e página escura">Página escura</button>
+      </div>
+    </div>
+    <div class="masthead-meio">
+      <a class="marca" href="admin.html">O Caderno<span class="marca-ponto">.</span></a>
+      <p class="lema">Sala de composição.</p>
+    </div>
+  </header>
+
+  <main id="admin" tabindex="-1">
+    <noscript>
+      <p>A administração precisa de JavaScript para publicar e liquidar edições.</p>
+    </noscript>
+  </main>
+
+  <footer class="rodape">
+    <p class="rodape-links"><a href="index.html">Voltar ao jornal</a></p>
+    <p>Área privada do autor &middot; publicar, corrigir e liquidar.</p>
+  </footer>
+
+  <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+
+  <script src="config.js?v=6f9dfe7f2a"></script>
+  <script src="admin.js?v=8f819769b3"></script>
+</body>
+</html>

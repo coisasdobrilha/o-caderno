@@ -2,7 +2,8 @@
 (function () {
   "use strict";
 
-  var DADOS = window.CADERNO_DATA;
+  var DADOS = null;
+  var CONFIG = window.CADERNO_CONFIG || {};
   var CHAVES = {
     apostas: "caderno.v1.apostas",
     tema: "caderno.v1.tema",
@@ -44,15 +45,12 @@
   /* ---------- Índices e estado ---------- */
 
   var todasTips = new Map();
-  DADOS.edicoes.forEach(function (ed) {
-    ed.tips.forEach(function (tip) { todasTips.set(tip.id, { tip: tip, edicao: ed }); });
-  });
-
-  var apostas = carregarApostas();
-  var bancaInicial = carregarBanca();
-  var resultados = carregarResultados();
+  var apostas = [];
+  var bancaInicial = 200;
+  var resultados = {};
   var filtroLivro = "todas";
   var talao = null;
+  var pronta = false;
 
   function carregarApostas() {
     try {
@@ -91,6 +89,79 @@
 
   function estadoTip(tip) {
     return resultados[tip.id] || tip.estado;
+  }
+
+  /* ---------- Conteúdo: Supabase em tempo real, com data.js como cópia de recurso ---------- */
+
+  function normalizarDados(linhas) {
+    var edicoes = (Array.isArray(linhas) ? linhas : []).map(function (e) {
+      var tips = (Array.isArray(e.tips) ? e.tips : []).slice().sort(function (a, b) {
+        return (Number(a.ordem) || 0) - (Number(b.ordem) || 0) || String(a.id).localeCompare(String(b.id));
+      }).map(function (t) {
+        var tip = {
+          id: String(t.id),
+          destaque: !!t.destaque,
+          unidades: Number(t.unidades),
+          competicao: t.competicao,
+          evento: t.evento,
+          mercado: t.mercado,
+          selecao: t.selecao,
+          odd: Number(t.odd_ref),
+          horaRef: t.hora_ref || "",
+          risco: t.risco,
+          tese: t.tese,
+          estado: t.estado || "pendente"
+        };
+        if (t.nota_estado) tip.notaEstado = t.nota_estado;
+        return tip;
+      });
+      return {
+        numero: Number(e.numero), data: String(e.data), hora: e.hora || "",
+        manchete: e.manchete, intro: e.intro, nota: e.nota || "", demo: false, tips: tips
+      };
+    }).filter(function (e) { return Number.isFinite(e.numero) && e.tips.length > 0; });
+
+    edicoes.sort(function (a, b) { return String(b.data).localeCompare(String(a.data)) || b.numero - a.numero; });
+    var banca = window.CADERNO_DATA && Number(window.CADERNO_DATA.bankrollInicial);
+    return { bankrollInicial: Number.isFinite(banca) && banca > 0 ? banca : 200, edicoes: edicoes };
+  }
+
+  function carregarRemoto() {
+    if (!CONFIG.supabaseUrl || !CONFIG.supabaseAnonKey || typeof window.fetch !== "function") {
+      return Promise.reject(new Error("Supabase não configurado"));
+    }
+    var url = String(CONFIG.supabaseUrl).replace(/\/+$/, "") +
+      "/rest/v1/editions?select=numero,data,hora,manchete,intro,nota,tips(*)&publicado=eq.true&order=data.desc,numero.desc";
+    var cabecalhos = { apikey: String(CONFIG.supabaseAnonKey), Accept: "application/json" };
+    if (String(CONFIG.supabaseAnonKey).indexOf("eyJ") === 0) cabecalhos.Authorization = "Bearer " + CONFIG.supabaseAnonKey;
+    var controlador = typeof window.AbortController === "function" ? new window.AbortController() : null;
+    var limite = window.setTimeout(function () { if (controlador) controlador.abort(); }, 6000);
+    return window.fetch(url, {
+      headers: cabecalhos,
+      cache: "no-store",
+      signal: controlador ? controlador.signal : undefined
+    }).then(function (resposta) {
+      if (!resposta.ok) throw new Error("HTTP " + resposta.status);
+      return resposta.json();
+    }).then(function (linhas) {
+      window.clearTimeout(limite);
+      if (!Array.isArray(linhas)) throw new Error("Resposta inválida");
+      return normalizarDados(linhas);
+    }, function (erro) {
+      window.clearTimeout(limite);
+      throw erro;
+    });
+  }
+
+  function aplicarDados(dados) {
+    DADOS = dados;
+    todasTips = new Map();
+    DADOS.edicoes.forEach(function (ed) {
+      ed.tips.forEach(function (tip) { todasTips.set(tip.id, { tip: tip, edicao: ed }); });
+    });
+    apostas = carregarApostas();
+    bancaInicial = carregarBanca();
+    resultados = carregarResultados();
   }
 
   /* ---------- Formatação e cálculo ---------- */
@@ -480,11 +551,11 @@
           '<p>Dúvidas, correções ou pedidos sobre dados: <a href="mailto:ocadernodeapostas@gmail.com"><strong>ocadernodeapostas@gmail.com</strong></a>.</p>' +
         '</section>' +
         '<section class="expediente-secao">' +
-          '<span class="kicker kicker--acento">Sobre este protótipo</span>' +
-          '<h2>O que é real e o que é demonstração</h2>' +
-          '<p>Isto é um protótipo editorial. As edições marcadas como <strong>demo</strong> (com o aviso no topo) são fictícias; as restantes são conteúdo real. O conteúdo vive em <code>conteudo/</code> e é convertido em <code>data.js</code> por <code>scripts/gerar-data.js</code>. Os teus talões e a tua banca ficam guardados apenas neste navegador (localStorage) e nunca saem daqui. Usa <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>' +
-          '<p>Para veres o ciclo completo — carimbo, lucro, rendimento e sparkline —, cada talão em aberto tem a ação <strong>Liquidar à mão (demo)</strong> no Livro. No produto final, o resultado do jogo liquida o palpite e todos os talões desse palpite herdariam o estado.</p>' +
-          '<p class="expediente-nota">Sem contas, sem servidor, sem custos. Para publicar a sério: alojamento estático (Cloudflare Pages, Netlify ou GitHub Pages) e, quando fizer sentido, sincronização entre dispositivos.</p>' +
+          '<span class="kicker kicker--acento">Sobre este caderno</span>' +
+          '<h2>O que é público e o que fica no teu navegador</h2>' +
+          '<p>As edições e os palpites são publicados pelo autor numa base de dados (Supabase) e aparecem aqui assim que são publicados. O ficheiro <code>data.js</code> fica como cópia estática de emergência, usada apenas se a base de dados não responder. Os teus talões e a tua banca ficam guardados apenas neste navegador (localStorage) e nunca saem daqui. Usa <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>' +
+          '<p>O carimbo de cada palpite (em aberto, ganha, perde…) é definido pelo autor e aplica-se a todos os leitores. O botão <strong>Liquidar à mão (demo)</strong> no Livro é apenas uma simulação local para testares o ciclo completo — não altera o estado público do palpite.</p>' +
+          '<p class="expediente-nota">Sem contas de leitor, sem custos. A sincronização do Livro entre dispositivos está prevista para quando houver utilizadores suficientes.</p>' +
         '</section>' +
       '</div>';
   }
@@ -514,17 +585,17 @@
       h1: "Privacidade",
       kicker: "Política de privacidade",
       secoes: [
-        ["1 · Resumo", "Nesta versão, os dados ficam no teu navegador",
-          "<p>O Caderno, tal como está agora, não tem contas nem servidor próprio. Os teus talões, a banca inicial, os resultados simulados e a preferência de tema ficam guardados apenas no teu dispositivo, em <code>localStorage</code>, e não são enviados ao autor nem a terceiros.</p>"],
+        ["1 · Resumo", "Os talões ficam no teu navegador; o conteúdo vem de uma base de dados",
+          "<p>O Caderno não tem contas de leitor nem recolhe dados pessoais de quem visita. Os teus talões, a banca inicial, os resultados simulados e a preferência de tema ficam guardados apenas no teu dispositivo, em <code>localStorage</code>, e não são enviados ao autor. O conteúdo editorial (edições e palpites) é servido por uma base de dados alojada na Supabase.</p>"],
         ["2 · Dados no teu dispositivo", "O que é guardado localmente",
           "<ul><li>Talões: palpite associado, odd, valor e data de registo.</li><li>Banca inicial e resultados carimbados em modo de demonstração.</li><li>Preferência de tema claro ou escuro.</li></ul>" +
           "<p>Se limpares os dados do navegador, perdes o acesso a esses dados. Usa o botão <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>"],
-        ["3 · Alojamento", "Registos técnicos do fornecedor",
-          "<p>Quando o site estiver publicado, o fornecedor de alojamento pode registar dados técnicos habituais (endereço IP, tipo de navegador, data e hora dos pedidos) por razões de segurança e funcionamento, nos termos da política de privacidade desse fornecedor.</p>"],
+        ["3 · Alojamento", "Registos técnicos dos fornecedores",
+          "<p>O site é alojado no GitHub Pages e o conteúdo editorial é servido através da Supabase (base de dados). Estes fornecedores podem registar dados técnicos habituais (endereço IP, tipo de navegador, data e hora dos pedidos) por razões de segurança e funcionamento, nos termos das respetivas políticas de privacidade.</p>"],
         ["4 · Cookies e analítica", "Sem rastreadores",
-          "<p>Esta versão não usa cookies, pixéis nem ferramentas de analítica. Se isso mudar, esta política será atualizada antes de qualquer recolha.</p>"],
-        ["5 · Quando existirem contas", "Sincronização entre dispositivos",
-          "<p>Para sincronizar o Livro será pedido o teu email (autenticação por ligação mágica) e guardados o email e os dados do Livro associados à conta. Finalidade: prestar o serviço de sincronização. Base legal: execução do contrato. Os dados não são vendidos. Podes pedir acesso, retificação, eliminação ou portabilidade, e reclamar junto da CNPD. O subcontratante previsto para a base de dados é a Supabase.</p>"],
+          "<p>Esta versão não usa cookies, pixéis nem ferramentas de analítica. A área de administração — reservada ao autor — guarda a sessão de entrada no armazenamento local desse navegador. Se algo mudar para os leitores, esta política será atualizada antes de qualquer recolha.</p>"],
+        ["5 · Quando existirem contas", "Sincronização entre dispositivos e acesso do autor",
+          "<p>Para sincronizar o Livro será pedido o teu email (autenticação por ligação mágica) e guardados o email e os dados do Livro associados à conta. Finalidade: prestar o serviço de sincronização. Base legal: execução do contrato. Os dados não são vendidos. Podes pedir acesso, retificação, eliminação ou portabilidade, e reclamar junto da CNPD. O subcontratante para a base de dados e autenticação é a Supabase. O email do autor é usado apenas para a autenticação da área de administração.</p>"],
         ["6 · Alterações", "Revisão desta política",
           "<p>Esta política é revista sempre que o tratamento de dados mude. A data da última revisão aparece no fim da página.</p>"]
       ]
@@ -590,6 +661,7 @@
   }
 
   function render() {
+    if (!pronta) return;
     var hash = location.hash && location.hash.indexOf("#/") === 0 ? location.hash.slice(2) : "";
     var partes = hash.split("/").filter(Boolean);
     var vista = partes[0] || "hoje";
@@ -946,5 +1018,18 @@
   /* ---------- Arranque ---------- */
 
   aplicarBotaoTema();
-  render();
+  el.conteudo.innerHTML = '<div class="vazio"><p class="kicker">A abrir a edição…</p></div>';
+
+  carregarRemoto().then(function (dados) {
+    aplicarDados(dados);
+    pronta = true;
+    render();
+  }, function () {
+    aplicarDados(window.CADERNO_DATA || { bankrollInicial: 200, edicoes: [] });
+    pronta = true;
+    render();
+    if (CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) {
+      mostrarAviso("Sem ligação à base de dados. A mostrar a última cópia guardada.");
+    }
+  });
 })();

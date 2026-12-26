@@ -1,5 +1,6 @@
 /* GERADO AUTOMATICAMENTE por scripts/gerar-data.js — não editar à mão.
-   Fonte: conteudo/config.json, conteudo/demo/edicoes.json e conteudo/edicoes/*.json
+   Cópia estática de emergência (fallback) e semente: conteudo/config.json e conteudo/edicoes/*.json
+   Com o Supabase configurado, o site público lê as edições da base de dados; este ficheiro só é usado se a base falhar.
    Para atualizar: node scripts/gerar-data.js */
 window.CADERNO_DATA = {
   "bankrollInicial": 200,

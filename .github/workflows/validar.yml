@@ -24,17 +24,19 @@ jobs:
       - name: Validar conteúdo e regenerar data.js
         run: node scripts/gerar-data.js
 
-      - name: Confirmar que data.js e index.html estão em sincronia
+      - name: Confirmar que data.js, index.html e admin.html estão em sincronia
         run: |
-          if ! git diff --quiet -- data.js index.html; then
-            echo "::error::data.js ou index.html estão desatualizados. Corre 'node scripts/gerar-data.js' e faz commit."
-            git diff -- data.js index.html
+          if ! git diff --quiet -- data.js index.html admin.html; then
+            echo "::error::data.js, index.html ou admin.html estão desatualizados. Corre 'node scripts/gerar-data.js' e faz commit."
+            git diff -- data.js index.html admin.html
             exit 1
           fi
 
       - name: Sintaxe do JavaScript
         run: |
           node --check app.js
+          node --check admin.js
+          node --check config.js
           node --check data.js
           node --check scripts/gerar-data.js
           node --check scripts/nova-edicao.js

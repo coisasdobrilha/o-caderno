@@ -136,22 +136,28 @@ function main() {
   const dados = { bankrollInicial: bancaInicial, edicoes: edicoes };
   const cabecalho = [
     "/* GERADO AUTOMATICAMENTE por scripts/gerar-data.js — não editar à mão.",
-    "   Fonte: conteudo/config.json, conteudo/demo/edicoes.json e conteudo/edicoes/*.json",
+    "   Cópia estática de emergência (fallback) e semente: conteudo/config.json e conteudo/edicoes/*.json",
+    "   Com o Supabase configurado, o site público lê as edições da base de dados; este ficheiro só é usado se a base falhar.",
     "   Para atualizar: node scripts/gerar-data.js */"
   ].join("\n");
   fs.writeFileSync(path.join(RAIZ, "data.js"), cabecalho + "\nwindow.CADERNO_DATA = " + JSON.stringify(dados, null, 2) + ";\n", "utf8");
 
   // Cache busting: o GitHub Pages guarda cada ficheiro até 10 minutos. Ao mudar
-  // o hash na query (?v=…) de styles.css, data.js e app.js no index.html, cada
+  // o hash na query (?v=…) dos assets no index.html e no admin.html, cada
   // publicação passa a ser um URL novo para o browser e para o CDN.
   const versaoAsset = (nome) => crypto.createHash("sha256").update(fs.readFileSync(path.join(RAIZ, nome))).digest("hex").slice(0, 10);
-  const caminhoIndex = path.join(RAIZ, "index.html");
-  let html = fs.readFileSync(caminhoIndex, "utf8");
-  ["styles.css", "data.js", "app.js"].forEach((nome) => {
-    const re = new RegExp('((?:href|src)="' + nome.replace(/\./g, "\\.") + ')(?:\\?v=[^"]*)?(")');
-    if (re.test(html)) html = html.replace(re, "$1?v=" + versaoAsset(nome) + "$2");
-  });
-  fs.writeFileSync(caminhoIndex, html, "utf8");
+  function atualizarVersoes(ficheiroHtml, nomes) {
+    const caminho = path.join(RAIZ, ficheiroHtml);
+    if (!fs.existsSync(caminho)) return;
+    let html = fs.readFileSync(caminho, "utf8");
+    nomes.forEach((nome) => {
+      const re = new RegExp('((?:href|src)="' + nome.replace(/\./g, "\\.") + ')(?:\\?v=[^"]*)?(")');
+      if (re.test(html)) html = html.replace(re, "$1?v=" + versaoAsset(nome) + "$2");
+    });
+    fs.writeFileSync(caminho, html, "utf8");
+  }
+  atualizarVersoes("index.html", ["styles.css", "config.js", "data.js", "app.js"]);
+  atualizarVersoes("admin.html", ["styles.css", "config.js", "admin.js"]);
 
   const reais = edicoes.filter((e) => !e.demo);
   const demos = edicoes.filter((e) => e.demo);
