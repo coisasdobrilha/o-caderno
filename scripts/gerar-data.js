@@ -6,6 +6,7 @@
  */
 "use strict";
 
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
@@ -139,6 +140,18 @@ function main() {
     "   Para atualizar: node scripts/gerar-data.js */"
   ].join("\n");
   fs.writeFileSync(path.join(RAIZ, "data.js"), cabecalho + "\nwindow.CADERNO_DATA = " + JSON.stringify(dados, null, 2) + ";\n", "utf8");
+
+  // Cache busting: o GitHub Pages guarda cada ficheiro até 10 minutos. Ao mudar
+  // o hash na query (?v=…) de styles.css, data.js e app.js no index.html, cada
+  // publicação passa a ser um URL novo para o browser e para o CDN.
+  const versaoAsset = (nome) => crypto.createHash("sha256").update(fs.readFileSync(path.join(RAIZ, nome))).digest("hex").slice(0, 10);
+  const caminhoIndex = path.join(RAIZ, "index.html");
+  let html = fs.readFileSync(caminhoIndex, "utf8");
+  ["styles.css", "data.js", "app.js"].forEach((nome) => {
+    const re = new RegExp('((?:href|src)="' + nome.replace(/\./g, "\\.") + ')(?:\\?v=[^"]*)?(")');
+    if (re.test(html)) html = html.replace(re, "$1?v=" + versaoAsset(nome) + "$2");
+  });
+  fs.writeFileSync(caminhoIndex, html, "utf8");
 
   const reais = edicoes.filter((e) => !e.demo);
   const demos = edicoes.filter((e) => e.demo);

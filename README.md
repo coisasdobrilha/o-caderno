@@ -47,7 +47,7 @@ robots.txt                  indexação
    - `id` de palpite único em todas as edições (texto, ex.: `"050"`);
    - `estado` em `pendente | ganha | perde | anulada | meia-ganha | meia-perde`;
    - `risco` em `baixo | médio | alto`; `odd >= 1.01`; `unidades > 0`.
-3. Corre `node scripts/gerar-data.js`. Se houver erros, o `data.js` não é tocado.
+3. Corre `node scripts/gerar-data.js`. Se houver erros, o `data.js` não é tocado. O script também atualiza em `index.html` as versões (`?v=hash`) de `styles.css`, `data.js` e `app.js`, para ultrapassar a cache de 10 minutos do GitHub Pages.
 4. Abre o site e confirma a edição de hoje, o arquivo e o talão.
 5. Commit e push — o deploy publica em ~1 minuto. O GitHub Actions (`Validar conteúdo`) confirma que o conteúdo é válido e que o `data.js` foi regenerado.
 
