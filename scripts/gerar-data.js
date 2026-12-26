@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+/*
+ * Gera data.js a partir dos ficheiros em conteudo/.
+ * Uso: node scripts/gerar-data.js
+ * Sem dependências externas.
+ */
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+
+const RAIZ = path.resolve(__dirname, "..");
+const DIR_CONTEUDO = path.join(RAIZ, "conteudo");
+const ESTADOS = ["pendente", "ganha", "perde", "anulada", "meia-ganha", "meia-perde"];
+const RISCOS = ["baixo", "médio", "alto"];
+const CAMPOS_TEXTO = ["competicao", "evento", "mercado", "selecao", "horaRef", "tese"];
+
+function lerJSONFicheiro(caminho) {
+  // Aceita ficheiros com BOM (alguns editores no Windows acrescentam-no).
+  return JSON.parse(fs.readFileSync(caminho, "utf8").replace(/^\uFEFF/, ""));
+}
+
+function lerJSON(relativo) {
+  return lerJSONFicheiro(path.join(DIR_CONTEUDO, relativo));
+}
+
+function validarEdicao(ed, origem) {
+  const erros = [];
+  const exigir = (cond, msg) => { if (!cond) erros.push(origem + ": " + msg); };
+  if (!ed || typeof ed !== "object" || Array.isArray(ed)) {
+    erros.push(origem + ": a edição tem de ser um objeto");
+    return erros;
+  }
+  exigir(Number.isInteger(ed.numero) && ed.numero > 0, "numero tem de ser um inteiro positivo");
+  exigir(typeof ed.data === "string" && /^\d{4}-\d{2}-\d{2}$/.test(ed.data), "data tem de estar no formato AAAA-MM-DD");
+  exigir(typeof ed.hora === "string" && /^\d{2}:\d{2}$/.test(ed.hora), "hora tem de estar no formato HH:MM");
+  exigir(typeof ed.manchete === "string" && ed.manchete.trim().length > 0, "falta a manchete");
+  exigir(typeof ed.intro === "string" && ed.intro.trim().length > 0, "falta a intro");
+  if (ed.nota !== undefined) exigir(typeof ed.nota === "string", "nota tem de ser texto");
+  exigir(Array.isArray(ed.tips) && ed.tips.length > 0, "tips tem de ser uma lista com pelo menos um palpite");
+
+  if (Array.isArray(ed.tips)) {
+    ed.tips.forEach((t, i) => {
+      const ref = origem + " > palpite " + (t && t.id ? t.id : "#" + (i + 1));
+      const ex = (cond, msg) => { if (!cond) erros.push(ref + ": " + msg); };
+      if (!t || typeof t !== "object" || Array.isArray(t)) {
+        erros.push(ref + ": tem de ser um objeto");
+        return;
+      }
+      ex(typeof t.id === "string" && t.id.trim().length > 0, 'falta o id (texto, ex.: "050")');
+      CAMPOS_TEXTO.forEach((k) => ex(typeof t[k] === "string" && t[k].trim().length > 0, "falta " + k));
+      ex(Number.isFinite(t.unidades) && t.unidades > 0, "unidades tem de ser um número positivo");
+      ex(Number.isFinite(t.odd) && t.odd >= 1.01, "odd tem de ser um número igual ou superior a 1.01");
+      ex(RISCOS.indexOf(t.risco) !== -1, 'risco tem de ser "baixo", "médio" ou "alto"');
+      ex(ESTADOS.indexOf(t.estado) !== -1, "estado inválido: " + JSON.stringify(t.estado));
+      if (t.destaque !== undefined) ex(typeof t.destaque === "boolean", "destaque tem de ser true ou false");
+      if (t.notaEstado !== undefined) ex(typeof t.notaEstado === "string", "notaEstado tem de ser texto");
+    });
+  }
+  return erros;
+}
+
+function main() {
+  const erros = [];
+  let config;
+  try {
+    config = lerJSON("config.json");
+  } catch (e) {
+    config = {};
+    erros.push("conteudo/config.json: não foi possível ler (" + e.message + ")");
+  }
+  const bancaInicial = Number.isFinite(config.bancaInicial) && config.bancaInicial > 0 ? config.bancaInicial : 200;
+  const incluirDemos = config.incluirDemos !== false;
+
+  const edicoes = [];
+
+  if (incluirDemos) {
+    try {
+      const demo = lerJSON(path.join("demo", "edicoes.json"));
+      if (!Array.isArray(demo)) erros.push("conteudo/demo/edicoes.json: tem de ser uma lista de edições");
+      else {
+        demo.forEach((ed, i) => {
+          const origem = "conteudo/demo/edicoes.json [edição " + ((ed && ed.numero) || "#" + (i + 1)) + "]";
+          const problemas = validarEdicao(ed, origem);
+          if (problemas.length) erros.push.apply(erros, problemas);
+          else edicoes.push(Object.assign({}, ed, { demo: true }));
+        });
+      }
+    } catch (e) {
+      erros.push("conteudo/demo/edicoes.json: não foi possível ler (" + e.message + ")");
+    }
+  }
+
+  const dirReais = path.join(DIR_CONTEUDO, "edicoes");
+  if (fs.existsSync(dirReais)) {
+    const ficheiros = fs.readdirSync(dirReais).filter((f) => f.toLowerCase().endsWith(".json")).sort();
+    ficheiros.forEach((f) => {
+      let ed;
+      try {
+        ed = lerJSONFicheiro(path.join(dirReais, f));
+      } catch (e) {
+        erros.push("conteudo/edicoes/" + f + ": JSON inválido (" + e.message + ")");
+        return;
+      }
+      const problemas = validarEdicao(ed, "conteudo/edicoes/" + f);
+      if (problemas.length) erros.push.apply(erros, problemas);
+      else edicoes.push(Object.assign({}, ed, { demo: false }));
+    });
+  }
+
+  // Unicidade de números de edição e de IDs de palpites.
+  const numeros = new Map();
+  const ids = new Map();
+  edicoes.forEach((ed) => {
+    if (numeros.has(ed.numero)) erros.push("Número de edição repetido: n.º " + ed.numero + " (" + numeros.get(ed.numero) + " e " + (ed.demo ? "demo" : "real") + ")");
+    else numeros.set(ed.numero, ed.demo ? "demo" : "real");
+    ed.tips.forEach((t) => {
+      if (ids.has(t.id)) erros.push("ID de palpite repetido: n.º " + t.id + " (edição " + ids.get(t.id) + " e edição " + ed.numero + ")");
+      else ids.set(t.id, ed.numero);
+    });
+  });
+
+  if (erros.length) {
+    console.error("Não foi possível gerar data.js. Corrige:");
+    erros.forEach((e) => console.error("  - " + e));
+    process.exit(1);
+  }
+
+  edicoes.sort((a, b) => String(b.data).localeCompare(String(a.data)) || b.numero - a.numero);
+
+  const dados = { bankrollInicial: bancaInicial, edicoes: edicoes };
+  const cabecalho = [
+    "/* GERADO AUTOMATICAMENTE por scripts/gerar-data.js — não editar à mão.",
+    "   Fonte: conteudo/config.json, conteudo/demo/edicoes.json e conteudo/edicoes/*.json",
+    "   Para atualizar: node scripts/gerar-data.js */"
+  ].join("\n");
+  fs.writeFileSync(path.join(RAIZ, "data.js"), cabecalho + "\nwindow.CADERNO_DATA = " + JSON.stringify(dados, null, 2) + ";\n", "utf8");
+
+  const reais = edicoes.filter((e) => !e.demo);
+  const demos = edicoes.filter((e) => e.demo);
+  const palpites = edicoes.reduce((n, e) => n + e.tips.length, 0);
+  console.log("data.js gerado: " + reais.length + " edição(ões) real(is), " + demos.length + " demo, " + palpites + " palpites.");
+  if (reais.length === 0) console.log("Ainda não há edições reais em conteudo/edicoes/ — copia conteudo/modelo-edicao.json para começar.");
+}
+
+main();

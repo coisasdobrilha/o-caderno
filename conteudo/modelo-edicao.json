@@ -1,0 +1,38 @@
+{
+  "numero": 13,
+  "data": "2026-12-27",
+  "hora": "09:00",
+  "manchete": "Uma manchete curta para a edição de hoje.",
+  "intro": "Parágrafo de entrada da edição. Duas ou três frases que resumem o dia e o raciocínio geral.",
+  "nota": "Opcional: uma nota de rodapé (um jogo que ficou de fora, uma regra, uma correção). Podes apagar esta linha.",
+  "tips": [
+    {
+      "id": "050",
+      "destaque": true,
+      "unidades": 2,
+      "competicao": "Premier League",
+      "evento": "Equipa A – Equipa B",
+      "mercado": "Resultado Final",
+      "selecao": "Equipa A",
+      "odd": 2.05,
+      "horaRef": "09:02",
+      "risco": "médio",
+      "estado": "pendente",
+      "tese": "A análise em prosa: porque é que este é o palpite, em duas ou três frases. Sem promessas de lucro."
+    },
+    {
+      "id": "051",
+      "unidades": 1,
+      "competicao": "NBA",
+      "evento": "Equipa C – Equipa D",
+      "mercado": "Total de pontos",
+      "selecao": "Mais de 220,5",
+      "odd": 1.9,
+      "horaRef": "09:05",
+      "risco": "baixo",
+      "estado": "pendente",
+      "tese": "Outro palpite, sem destaque. O campo destaque é opcional.",
+      "notaEstado": "Opcional: aparece por baixo do palpite quando o estado é anulada, meia-ganha, etc."
+    }
+  ]
+}

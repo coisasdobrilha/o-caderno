@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>O Caderno — jornal pessoal de apostas</title>
+  <meta name="description" content="Palpites em prosa, contas em linha. Um caderno pessoal de sugestões de apostas e registo de talões.">
+  <meta name="theme-color" content="#f2ecdf">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23f2ecdf'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-weight='700' font-size='44' text-anchor='middle' fill='%231b1814'%3EC%3C/text%3E%3Ccircle cx='52' cy='44' r='4' fill='%23b23a2a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    try {
+      if (localStorage.getItem("caderno.v1.tema") === "escuro") {
+        document.documentElement.dataset.tema = "escuro";
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip" href="#conteudo">Saltar para o conteúdo</a>
+
+  <header class="masthead">
+    <div class="masthead-topo">
+      <p class="kicker">Jornal pessoal de apostas &middot; desde dezembro de 2026</p>
+      <button class="tema" id="botao-tema" type="button" aria-label="Alternar entre página clara e página escura">Página escura</button>
+    </div>
+    <div class="masthead-meio">
+      <a class="marca" href="#/hoje">O Caderno<span class="marca-ponto">.</span></a>
+      <p class="lema">Palpites em prosa. Contas em linha.</p>
+    </div>
+    <nav class="nav" aria-label="Secções do caderno">
+      <a href="#/hoje" data-nav="edicao">Edição</a>
+      <a href="#/arquivo" data-nav="arquivo">Arquivo</a>
+      <a href="#/livro" data-nav="livro">O Livro <span class="contador" id="nav-contador" hidden></span></a>
+      <a href="#/expediente" data-nav="expediente">Expediente</a>
+    </nav>
+  </header>
+
+  <main id="conteudo" tabindex="-1">
+    <noscript>
+      <p>O Caderno precisa de JavaScript para mostrar a edição e guardar o teu livro de apostas.</p>
+    </noscript>
+  </main>
+
+  <footer class="rodape">
+    <p><strong>+18.</strong> Jogo responsável. Este caderno não recebe apostas, não intermedeia pagamentos e não garante resultados.</p>
+    <p class="rodape-links"><a href="#/termos">Termos</a> &middot; <a href="#/privacidade">Privacidade</a> &middot; <a href="#/jogo-responsavel">Jogo responsável</a> &middot; <a href="#/expediente">Expediente</a></p>
+    <p>Protótipo editorial &middot; o teu livro fica guardado apenas neste navegador.</p>
+  </footer>
+
+  <dialog class="dialogo" id="dialogo" aria-labelledby="dlg-titulo">
+    <div class="dialogo-corpo" id="dialogo-corpo"></div>
+  </dialog>
+
+  <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

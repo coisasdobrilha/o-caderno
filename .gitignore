@@ -1,0 +1,14 @@
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Dependências e ferramentas (não usadas neste projeto, mas por higiene)
+node_modules/
+.wrangler/
+supabase/.temp/
+
+# Segredos e ambiente
+.env
+.env.*
+*.log

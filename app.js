@@ -1,0 +1,950 @@
+/* O Caderno — aplicação (sem dependências, sem build) */
+(function () {
+  "use strict";
+
+  var DADOS = window.CADERNO_DATA;
+  var CHAVES = {
+    apostas: "caderno.v1.apostas",
+    tema: "caderno.v1.tema",
+    banca: "caderno.v1.banca",
+    resultados: "caderno.v1.resultados"
+  };
+
+  var el = {
+    conteudo: document.getElementById("conteudo"),
+    dialogo: document.getElementById("dialogo"),
+    dialogoCorpo: document.getElementById("dialogo-corpo"),
+    aviso: document.getElementById("aviso"),
+    botaoTema: document.getElementById("botao-tema"),
+    contador: document.getElementById("nav-contador")
+  };
+
+  var ESTADOS = {
+    pendente: { selo: "Em aberto", classe: "pendente", rotulo: "em aberto" },
+    ganha: { selo: "Ganha", classe: "ganha", rotulo: "ganha" },
+    perde: { selo: "Perde", classe: "perde", rotulo: "perde" },
+    anulada: { selo: "Anulada", classe: "anulada", rotulo: "anulada" },
+    "meia-ganha": { selo: "Meia-ganha", classe: "meia-ganha", rotulo: "meia-ganha" },
+    "meia-perde": { selo: "Meia-perde", classe: "meia-perde", rotulo: "meia-perde" }
+  };
+
+  var BLOCOS = "▁▂▃▄▅▆▇█";
+
+  /* ---------- Armazenamento local (com memória de recurso) ---------- */
+
+  var memoria = {};
+  function ler(chave) {
+    try { return window.localStorage.getItem(chave); } catch (e) { return memoria[chave] || null; }
+  }
+  function gravar(chave, valor) {
+    memoria[chave] = String(valor);
+    try { window.localStorage.setItem(chave, String(valor)); } catch (e) { /* sem persistência */ }
+  }
+
+  /* ---------- Índices e estado ---------- */
+
+  var todasTips = new Map();
+  DADOS.edicoes.forEach(function (ed) {
+    ed.tips.forEach(function (tip) { todasTips.set(tip.id, { tip: tip, edicao: ed }); });
+  });
+
+  var apostas = carregarApostas();
+  var bancaInicial = carregarBanca();
+  var resultados = carregarResultados();
+  var filtroLivro = "todas";
+  var talao = null;
+
+  function carregarApostas() {
+    try {
+      var bruto = JSON.parse(ler(CHAVES.apostas) || "[]");
+      if (!Array.isArray(bruto)) return [];
+      return bruto.filter(function (a) {
+        return a && typeof a.id === "string" && todasTips.has(a.tipId) &&
+          Number.isFinite(a.odd) && Number.isFinite(a.stake) && a.odd > 1 && a.stake > 0;
+      }).map(function (a) {
+        return { id: a.id, tipId: a.tipId, odd: a.odd, stake: a.stake, criadoEm: a.criadoEm || new Date().toISOString() };
+      });
+    } catch (e) { return []; }
+  }
+  function guardarApostas() { gravar(CHAVES.apostas, JSON.stringify(apostas)); }
+
+  function carregarBanca() {
+    var n = parseFloat(ler(CHAVES.banca));
+    return Number.isFinite(n) && n > 0 ? n : DADOS.bankrollInicial;
+  }
+
+  /* Resultados carimbados à mão no protótipo (mapa tipId -> estado). */
+  function carregarResultados() {
+    try {
+      var bruto = JSON.parse(ler(CHAVES.resultados) || "{}");
+      var limpo = {};
+      if (bruto && typeof bruto === "object") {
+        Object.keys(bruto).forEach(function (id) {
+          var estado = bruto[id];
+          if (todasTips.has(id) && estado && estado !== "pendente" && ESTADOS[estado]) limpo[id] = estado;
+        });
+      }
+      return limpo;
+    } catch (e) { return {}; }
+  }
+  function guardarResultados() { gravar(CHAVES.resultados, JSON.stringify(resultados)); }
+
+  function estadoTip(tip) {
+    return resultados[tip.id] || tip.estado;
+  }
+
+  /* ---------- Formatação e cálculo ---------- */
+
+  var eur = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
+  var num1 = new Intl.NumberFormat("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  var num2 = new Intl.NumberFormat("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var fmtDataCurta = new Intl.DateTimeFormat("pt-PT", { day: "2-digit", month: "2-digit", year: "numeric" });
+  var fmtHora = new Intl.DateTimeFormat("pt-PT", { hour: "2-digit", minute: "2-digit" });
+  var fmtDataEdicao = new Intl.DateTimeFormat("pt-PT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  var fmtMes = new Intl.DateTimeFormat("pt-PT", { month: "long", year: "numeric" });
+
+  function fmtEur(n) { return eur.format(n); }
+  function fmtOdd(n) { return Number(n).toFixed(2); }
+  function fmtMoedaInput(n) { return num2.format(n).replace(/[\u00a0\u202f]/g, ""); }
+  function capitalizar(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function cents(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+  function parseNumero(v) {
+    var n = Number(String(v).trim().replace(",", "."));
+    return Number.isFinite(n) ? n : NaN;
+  }
+  function sinalNumerico(n) { return n > 0 ? "+" : n < 0 ? "−" : ""; }
+  function fmtLucro(n) { return sinalNumerico(n) + fmtEur(Math.abs(n)); }
+  function fmtPercentagem(n) { return sinalNumerico(n) + num1.format(Math.abs(n)) + " %"; }
+  function fmtUnidades(n) { return sinalNumerico(n) + num2.format(Math.abs(n)) + "u"; }
+
+  function calcular(estado, odd, stake) {
+    var lucro;
+    switch (estado) {
+      case "ganha": lucro = stake * (odd - 1); break;
+      case "perde": lucro = -stake; break;
+      case "anulada": lucro = 0; break;
+      case "meia-ganha": lucro = stake * (odd - 1) / 2; break;
+      case "meia-perde": lucro = -stake / 2; break;
+      default: return { liquidada: false, lucro: null, retorno: cents(stake * odd) };
+    }
+    lucro = cents(lucro);
+    return { liquidada: true, lucro: lucro, retorno: cents(stake + lucro) };
+  }
+
+  function infoAposta(aposta) {
+    var info = todasTips.get(aposta.tipId);
+    var estado = info ? estadoTip(info.tip) : "pendente";
+    var r = calcular(estado, aposta.odd, aposta.stake);
+    return { info: info, estado: estado, selo: ESTADOS[estado] || ESTADOS.pendente, calculo: r };
+  }
+
+  function resumoLivro() {
+    var liquidadas = [], abertas = 0, emAberto = 0, retornoPotencial = 0, apostadoLiquidado = 0, lucroFechado = 0;
+    apostas.forEach(function (a) {
+      var d = infoAposta(a);
+      if (d.calculo.liquidada) {
+        lucroFechado += d.calculo.lucro;
+        apostadoLiquidado += a.stake;
+        liquidadas.push({ criadoEm: a.criadoEm, lucro: d.calculo.lucro });
+      } else {
+        abertas += 1; emAberto += a.stake; retornoPotencial += d.calculo.retorno;
+      }
+    });
+    lucroFechado = cents(lucroFechado);
+    emAberto = cents(emAberto);
+    retornoPotencial = cents(retornoPotencial);
+    apostadoLiquidado = cents(apostadoLiquidado);
+    liquidadas.sort(function (x, y) { return String(x.criadoEm).localeCompare(String(y.criadoEm)); });
+    var pontos = [bancaInicial];
+    var acumulado = bancaInicial;
+    liquidadas.forEach(function (l) { acumulado = cents(acumulado + l.lucro); pontos.push(acumulado); });
+    return {
+      saldo: cents(bancaInicial + lucroFechado),
+      lucroFechado: lucroFechado,
+      emAberto: emAberto,
+      retornoPotencial: retornoPotencial,
+      apostadoLiquidado: apostadoLiquidado,
+      rendimento: apostadoLiquidado > 0 ? (lucroFechado / apostadoLiquidado) * 100 : null,
+      abertas: abertas,
+      liquidadas: liquidadas.length,
+      pontos: pontos
+    };
+  }
+
+  function sparkline(pontos) {
+    if (pontos.length < 2) return "";
+    var min = Math.min.apply(null, pontos), max = Math.max.apply(null, pontos), amp = max - min;
+    return pontos.map(function (p) {
+      return BLOCOS[amp === 0 ? 3 : Math.round(((p - min) / amp) * (BLOCOS.length - 1))];
+    }).join("");
+  }
+
+  /* ---------- Vistas ---------- */
+
+  function semEdicoesHTML() {
+    document.title = "O Caderno — primeira edição em breve";
+    return '' +
+      '<div class="vista-cabeca"><h1>O Caderno</h1><p class="kicker">Palpites em prosa. Contas em linha.</p></div>' +
+      '<div class="vazio"><p>Ainda não há edições publicadas.</p>' +
+      '<p>A primeira edição está a caminho. Entretanto, podes ler o <a href="#/expediente">Expediente</a>.</p></div>';
+  }
+
+  function vistaEdicao(numero) {
+    var edicoes = DADOS.edicoes;
+    var atual = edicoes[0] || null;
+    var ed = numero === null ? atual : edicoes.find(function (e) { return e.numero === numero; });
+    if (!ed) {
+      return numero === null ? semEdicoesHTML() : naoEncontradaHTML("Essa edição não existe no arquivo.");
+    }
+    var ehAtual = !!atual && ed.numero === atual.numero;
+    document.title = "Edição n.º " + ed.numero + " — O Caderno";
+
+    var palpites = ed.tips.map(function (tip) { return palpiteHTML(tip); }).join("");
+    return '' +
+      (ehAtual ? "" :
+        '<p class="aviso-arquivo">Arquivo · edição n.º ' + ed.numero + ' · <a href="#/hoje">ir para a edição de hoje →</a></p>') +
+      (ed.demo ? '<p class="aviso-demo">Edição de demonstração · conteúdo e resultados fictícios</p>' : "") +
+      '<article class="edicao">' +
+        '<header class="edicao-cabeca">' +
+          '<div class="edicao-linha">' +
+            '<p class="kicker kicker--acento">Edição n.º ' + ed.numero + (ehAtual ? " · edição de hoje" : " · arquivo") + '</p>' +
+            '<p class="edicao-data">' + capitalizar(fmtDataEdicao.format(new Date(ed.data + "T12:00:00"))) + ' · ' + ed.hora + '</p>' +
+          '</div>' +
+          '<h1 class="manchete">' + ed.manchete + '</h1>' +
+          '<p class="entrada' + (ehAtual ? " entrada--capitular" : "") + '">' + ed.intro + '</p>' +
+        '</header>' +
+        '<section class="palpites" aria-label="Palpites desta edição">' + palpites + '</section>' +
+        (ed.nota ? '<p class="edicao-nota">' + ed.nota + '</p>' : "") +
+      '</article>';
+  }
+
+  function dadoHTML(rotulo, valor, extra) {
+    return '<div class="dado' + (extra ? " " + extra : "") + '"><dt>' + rotulo + '</dt>' +
+      '<span class="pontos" aria-hidden="true"></span><dd>' + valor + '</dd></div>';
+  }
+
+  function palpiteHTML(tip) {
+    var estado = estadoTip(tip);
+    var est = ESTADOS[estado] || ESTADOS.pendente;
+    var pendente = estado === "pendente";
+    return '' +
+      '<article class="palpite' + (tip.destaque ? " palpite--destaque" : "") + '" aria-labelledby="palpite-' + tip.id + '-titulo">' +
+        '<header class="palpite-topo">' +
+          '<span class="palpite-num">Palpite n.º ' + tip.id + '</span>' +
+          '<span class="palpite-unidades" title="unidades sugeridas">' + String(tip.unidades).replace(".", ",") + 'u</span>' +
+        '</header>' +
+        '<div class="palpite-corpo">' +
+          '<div class="palpite-prosa">' +
+            '<p class="palpite-kicker">' + tip.competicao + '</p>' +
+            '<h2 class="palpite-evento" id="palpite-' + tip.id + '-titulo">' + tip.evento + '</h2>' +
+            '<p class="tese">' + tip.tese + '</p>' +
+          '</div>' +
+          '<aside class="palpite-ficha" aria-label="Ficha do palpite n.º ' + tip.id + '">' +
+            '<dl class="dados">' +
+              dadoHTML("Mercado", tip.mercado) +
+              dadoHTML("Seleção", "<strong>" + tip.selecao + "</strong>") +
+              dadoHTML("Odd ref.", fmtOdd(tip.odd) + "<small>às " + tip.horaRef + "</small>", "dado--odd") +
+              dadoHTML("Risco", capitalizar(tip.risco)) +
+            '</dl>' +
+            '<div class="palpite-acoes">' +
+              (pendente
+                ? '<button class="botao botao--acento" type="button" data-registar="' + tip.id + '">Registar no talão</button>'
+                : '<span class="selo selo--' + est.classe + '">' + est.selo + '</span>') +
+            '</div>' +
+          '</aside>' +
+        '</div>' +
+        (tip.notaEstado ? '<p class="nota-estado">' + tip.notaEstado + '</p>' : "") +
+      '</article>';
+  }
+
+  function unidadesEdicao(ed) {
+    var total = 0, liquidadas = 0;
+    ed.tips.forEach(function (t) {
+      var estado = estadoTip(t);
+      if (estado === "pendente") return;
+      liquidadas += 1;
+      if (estado === "ganha") total += t.unidades * (t.odd - 1);
+      else if (estado === "perde") total -= t.unidades;
+      else if (estado === "meia-ganha") total += t.unidades * (t.odd - 1) / 2;
+      else if (estado === "meia-perde") total -= t.unidades / 2;
+    });
+    return { total: cents(total), liquidadas: liquidadas };
+  }
+
+  function vistaArquivo() {
+    document.title = "Arquivo — O Caderno";
+    var totalTips = 0;
+    var itens = DADOS.edicoes.map(function (ed) {
+      totalTips += ed.tips.length;
+      var contagem = {};
+      var ordem = [];
+      var nomes = {
+        pendente: ["em aberto", "em aberto"],
+        ganha: ["ganha", "ganhas"],
+        perde: ["perdida", "perdidas"],
+        anulada: ["anulada", "anuladas"],
+        "meia-ganha": ["meia-ganha", "meias-ganhas"],
+        "meia-perde": ["meia-perdida", "meias-perdidas"]
+      };
+      ed.tips.forEach(function (t) {
+        var chaveEstado = estadoTip(t);
+        if (!contagem[chaveEstado]) { contagem[chaveEstado] = 0; ordem.push(chaveEstado); }
+        contagem[chaveEstado] += 1;
+      });
+      var partes = ordem.map(function (chave) {
+        var par = nomes[chave] || [chave, chave];
+        return contagem[chave] + " " + (contagem[chave] === 1 ? par[0] : par[1]);
+      });
+      var u = unidadesEdicao(ed);
+      var resumo = ed.tips.length + " palpite" + (ed.tips.length === 1 ? "" : "s") + " · " + partes.join(" · ");
+      if (u.liquidadas > 0) resumo += " · " + fmtUnidades(u.total);
+      var ehAtual = ed === DADOS.edicoes[0];
+      return '' +
+        '<li class="arquivo-item">' +
+          '<div>' +
+            '<span class="arquivo-num">N.º ' + ed.numero + (ed.demo ? " · demo" : "") + (ehAtual ? " · hoje" : "") + '</span>' +
+            '<span class="arquivo-data">' + fmtDataCurta.format(new Date(ed.data + "T12:00:00")) + '</span>' +
+          '</div>' +
+          '<div class="arquivo-corpo">' +
+            '<h2 class="arquivo-titulo"><a href="#/edicao/' + ed.numero + '">' + ed.manchete + '</a></h2>' +
+            '<p class="arquivo-resumo">' + resumo + '</p>' +
+          '</div>' +
+          '<a class="arquivo-seta" href="#/edicao/' + ed.numero + '" aria-label="Abrir edição n.º ' + ed.numero + '">Abrir →</a>' +
+        '</li>';
+    }).join("");
+    return '' +
+      '<div class="vista-cabeca"><h1>Arquivo</h1>' +
+      '<p class="kicker">' + DADOS.edicoes.length + ' edições · ' + totalTips + ' palpites</p></div>' +
+      '<ol class="arquivo-lista">' + itens + '</ol>';
+  }
+
+  function vistaLivro() {
+    document.title = "O Livro — O Caderno";
+    var r = resumoLivro();
+    var spark = sparkline(r.pontos);
+    var variacaoSaldo = r.pontos.length > 1 ? r.pontos[r.pontos.length - 1] - r.pontos[0] : 0;
+
+    var resumoHTML = '' +
+      '<section class="livro-resumo" aria-label="Resumo do livro">' +
+        '<div class="resumo-item resumo-item--destaque"><span class="resumo-rotulo">Saldo corrente</span>' +
+          '<span class="resumo-valor resumo-valor--grande">' + fmtEur(r.saldo) + '</span></div>' +
+        '<div class="resumo-item"><span class="resumo-rotulo">Banca inicial</span>' +
+          '<span class="resumo-valor">' + fmtEur(bancaInicial) + '</span></div>' +
+        '<div class="resumo-item"><span class="resumo-rotulo">Lucro fechado</span>' +
+          '<span class="resumo-valor ' + (r.lucroFechado > 0 ? "positivo" : r.lucroFechado < 0 ? "negativo" : "") + '">' + fmtLucro(r.lucroFechado) + '</span></div>' +
+        '<div class="resumo-item"><span class="resumo-rotulo">Rendimento</span>' +
+          '<span class="resumo-valor ' + (r.rendimento > 0 ? "positivo" : r.rendimento < 0 ? "negativo" : "") + '">' +
+          (r.rendimento === null ? "—" : fmtPercentagem(r.rendimento)) + '</span></div>' +
+      '</section>' +
+      '<p class="resumo-nota">' +
+        '<span>Em aberto: <strong>' + fmtEur(r.emAberto) + '</strong> · retorno potencial <strong>' + fmtEur(r.retornoPotencial) + '</strong></span>' +
+        '<span>Apostado e liquidado: <strong>' + fmtEur(r.apostadoLiquidado) + '</strong></span>' +
+        (spark
+          ? '<span>Saldo: <span class="sparkline" role="img" aria-label="Evolução do saldo em ' + r.pontos.length + ' pontos, de ' + fmtEur(r.pontos[0]) + ' para ' + fmtEur(r.pontos[r.pontos.length - 1]) + '">' + spark + '</span></span>'
+          : "") +
+      '</p>';
+
+    var contagem = { todas: apostas.length, abertas: 0, liquidadas: 0 };
+    apostas.forEach(function (a) {
+      if (infoAposta(a).calculo.liquidada) contagem.liquidadas += 1; else contagem.abertas += 1;
+    });
+
+    function botaoFiltro(chave, rotulo) {
+      return '<button class="filtro" type="button" data-filtro="' + chave + '" aria-pressed="' + (filtroLivro === chave ? "true" : "false") + '">' +
+        rotulo + '<sup>' + contagem[chave] + '</sup></button>';
+    }
+
+    var barraHTML = '' +
+      '<div class="livro-barra">' +
+        '<div class="filtros" role="group" aria-label="Filtrar lançamentos">' +
+          botaoFiltro("todas", "Todas") + botaoFiltro("abertas", "Em aberto") + botaoFiltro("liquidadas", "Liquidadas") +
+        '</div>' +
+        '<div class="livro-ferramentas">' +
+          '<button class="botao botao--texto" type="button" data-exportar>Exportar</button>' +
+          '<button class="botao botao--texto" type="button" data-banca>Ajustar banca</button>' +
+        '</div>' +
+      '</div>';
+
+    var listaHTML;
+    if (apostas.length === 0) {
+      listaHTML = '<div class="vazio"><p>O livro está vazio. Vai à <a href="#/hoje">edição de hoje</a>, escolhe um palpite e regista o teu primeiro talão.</p></div>';
+    } else {
+      var filtradas = apostas.filter(function (a) {
+        var liq = infoAposta(a).calculo.liquidada;
+        return filtroLivro === "todas" || (filtroLivro === "liquidadas" ? liq : !liq);
+      });
+      if (filtradas.length === 0) {
+        listaHTML = '<div class="vazio"><p>Não há lançamentos neste filtro.</p></div>';
+      } else {
+        var grupos = {};
+        filtradas.forEach(function (a) {
+          var chave = String(a.criadoEm).slice(0, 7);
+          if (!grupos[chave]) grupos[chave] = [];
+          grupos[chave].push(a);
+        });
+        var meses = Object.keys(grupos).sort().reverse();
+        listaHTML = meses.map(function (mes) {
+          var itens = grupos[mes].slice().sort(function (x, y) { return String(y.criadoEm).localeCompare(String(x.criadoEm)); });
+          var linhas = itens.map(function (a) {
+            var d = infoAposta(a);
+            var tip = d.info ? d.info.tip : null;
+            var quando = fmtDataCurta.format(new Date(a.criadoEm)) + ", " + fmtHora.format(new Date(a.criadoEm));
+            var detalhe = (tip ? tip.selecao + " · " + tip.mercado + " · " : "") +
+              "odd " + fmtOdd(a.odd) + " · " + fmtEur(a.stake) + " · " + quando;
+            var lucroHTML;
+            if (d.calculo.liquidada) {
+              var cls = d.calculo.lucro > 0 ? "positivo" : d.calculo.lucro < 0 ? "negativo" : "";
+              lucroHTML = '<span class="lanc-lucro ' + cls + '">' + fmtLucro(d.calculo.lucro) +
+                '<small>retorno ' + fmtEur(d.calculo.retorno) + '</small></span>';
+            } else {
+              lucroHTML = '<span class="lanc-lucro">em aberto<small>retorno ' + fmtEur(d.calculo.retorno) + '</small></span>';
+            }
+            return '' +
+              '<li class="lancamento">' +
+                '<div class="lanc-desc">' +
+                  '<div class="lanc-topo">' +
+                    '<span class="lanc-num">Talão · palpite n.º ' + (tip ? tip.id : "?") + '</span>' +
+                    '<span class="lanc-evento">' + (tip ? tip.evento : "Palpite removido") + '</span>' +
+                  '</div>' +
+                  '<span class="lanc-detalhe">' + detalhe + '</span>' +
+                  (!d.calculo.liquidada && tip
+                    ? '<button class="lanc-liquidar" type="button" data-liquidar="' + tip.id + '">Liquidar à mão (demo)</button>'
+                    : "") +
+                '</div>' +
+                '<span class="selo selo--pequeno selo--' + d.selo.classe + '">' + d.selo.selo + '</span>' +
+                lucroHTML +
+                '<button class="lanc-remover" type="button" data-remover="' + a.id + '" aria-label="Remover talão do palpite n.º ' + (tip ? tip.id : "?") + '" title="Remover do livro">×</button>' +
+              '</li>';
+          }).join("");
+          return '<h2 class="livro-mes">' + capitalizar(fmtMes.format(new Date(mes + "-01T12:00:00"))) + '</h2>' +
+            '<ul class="lancamentos">' + linhas + '</ul>';
+        }).join("");
+      }
+    }
+
+    return '' +
+      '<div class="vista-cabeca"><h1>O Livro</h1>' +
+      '<p class="kicker">As tuas apostas, em conta corrente</p></div>' +
+      resumoHTML + barraHTML + listaHTML;
+  }
+
+  function vistaExpediente() {
+    document.title = "Expediente — O Caderno";
+    return '' +
+      '<div class="vista-cabeca"><h1>Expediente</h1><p class="kicker">Quem escreve, como se lê, como se liquida</p></div>' +
+      '<div class="expediente">' +
+        '<section class="expediente-secao">' +
+          '<span class="kicker kicker--acento">Quem escreve</span>' +
+          '<h2>Uma só pessoa, uma só assinatura</h2>' +
+          '<p>O Caderno é escrito por um único tipster. Não há convidados, sinais comprados nem promessas de rendimento. Cada palpite é uma opinião argumentada, publicada antes do jogo e revista depois — ganhe ou perca.</p>' +
+          '<p>As edições não se apagam. Se um palpite for corrigido, a correção fica visível com a hora.</p>' +
+        '</section>' +
+        '<section class="expediente-secao">' +
+          '<span class="kicker kicker--acento">Como se lê um palpite</span>' +
+          '<h2>Unidades, risco e odd de referência</h2>' +
+          '<ul>' +
+            '<li><strong>Unidades (u):</strong> 1u corresponde a 1% da banca. Uma sugestão de 2u é o dobro do tamanho de uma de 1u.</li>' +
+            '<li><strong>Risco:</strong> baixo, médio ou alto — uma leitura qualitativa, não uma probabilidade.</li>' +
+            '<li><strong>Odd de referência:</strong> a odd no momento da publicação, com a hora. Não é garantida nem comparada com casas de apostas: se apanhaste outra, regista a tua.</li>' +
+          '</ul>' +
+        '</section>' +
+        '<section class="expediente-secao">' +
+          '<span class="kicker kicker--acento">Como se regista</span>' +
+          '<h2>Do palpite ao talão, em dois campos</h2>' +
+          '<p>Escolhes o palpite, abres o talão, confirmas a odd que apanhaste e o valor que jogaste. O talão fica no Livro com o estado do palpite: em aberto, ganha, perde, anulada, meia-ganha ou meia-perde.</p>' +
+          '<p>O valor sai sempre da tua banca e é registado por ti. O Caderno não recebe apostas, não intermedeia pagamentos e não se liga a nenhuma casa.</p>' +
+        '</section>' +
+        '<section class="expediente-secao">' +
+          '<span class="kicker kicker--acento">Como se liquida</span>' +
+          '<h2>Regras de contas</h2>' +
+          '<ul>' +
+            '<li><strong>Ganha:</strong> retorno = valor × odd. <strong>Perde:</strong> retorno = 0.</li>' +
+            '<li><strong>Anulada:</strong> o valor volta à banca (lucro zero).</li>' +
+            '<li><strong>Meia-ganha:</strong> metade do lucro. <strong>Meia-perde:</strong> metade do valor perdido — habitual no handicap asiático de meia-linha.</li>' +
+            '<li><strong>Rendimento:</strong> lucro fechado a dividir pelo total apostado e já liquidado.</li>' +
+            '<li>O saldo corrente é a banca inicial mais o lucro de todos os talões liquidados. Apostas em aberto não contam para o saldo; contam para a exposição e para o retorno potencial.</li>' +
+          '</ul>' +
+        '</section>' +
+        '<section class="expediente-secao">' +
+          '<span class="kicker kicker--acento">Regras do Caderno</span>' +
+          '<h2>Sem promessas, sem atalhos</h2>' +
+          '<ul>' +
+            '<li>Nenhum palpite é publicado depois do início do jogo.</li>' +
+            '<li>Não há promessas de lucro nem "tips certas". Amostras pequenas enganam — olha para o histórico todo.</li>' +
+            '<li>Apostar envolve risco. Só para maiores de 18 anos. Se o jogo deixou de ser diversão, procura ajuda (SNS 24 · SICAD).</li>' +
+          '</ul>' +
+        '</section>' +
+        '<section class="expediente-secao">' +
+          '<span class="kicker kicker--acento">Contacto</span>' +
+          '<h2>Falar com o autor</h2>' +
+          '<p>Dúvidas, correções ou pedidos sobre dados: <a href="mailto:ocadernodeapostas@gmail.com"><strong>ocadernodeapostas@gmail.com</strong></a>.</p>' +
+        '</section>' +
+        '<section class="expediente-secao">' +
+          '<span class="kicker kicker--acento">Sobre este protótipo</span>' +
+          '<h2>O que é real e o que é demonstração</h2>' +
+          '<p>Isto é um protótipo editorial. As edições marcadas como <strong>demo</strong> (com o aviso no topo) são fictícias; as restantes são conteúdo real. O conteúdo vive em <code>conteudo/</code> e é convertido em <code>data.js</code> por <code>scripts/gerar-data.js</code>. Os teus talões e a tua banca ficam guardados apenas neste navegador (localStorage) e nunca saem daqui. Usa <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>' +
+          '<p>Para veres o ciclo completo — carimbo, lucro, rendimento e sparkline —, cada talão em aberto tem a ação <strong>Liquidar à mão (demo)</strong> no Livro. No produto final, o resultado do jogo liquida o palpite e todos os talões desse palpite herdariam o estado.</p>' +
+          '<p class="expediente-nota">Sem contas, sem servidor, sem custos. Para publicar a sério: alojamento estático (Cloudflare Pages, Netlify ou GitHub Pages) e, quando fizer sentido, sincronização entre dispositivos.</p>' +
+        '</section>' +
+      '</div>';
+  }
+
+  var PAGINAS_LEGAIS = {
+    termos: {
+      h1: "Termos",
+      kicker: "Termos de utilização",
+      secoes: [
+        ["1 · O que é o Caderno", "Um jornal de opinião, não uma casa de apostas",
+          "<p>O Caderno é uma publicação editorial de sugestões de apostas desportivas. Cada palpite é uma opinião argumentada do seu autor, publicada antes do evento, e não uma garantia de resultado.</p>" +
+          "<p>O Caderno não é um operador de jogo, não recebe apostas, não intermedeia pagamentos e não executa qualquer aposta por conta do utilizador. Quem aposta fá-lo por conta própria, junto de entidades licenciadas.</p>"],
+        ["2 · Elegibilidade", "Só para maiores de 18 anos",
+          "<p>Este conteúdo destina-se exclusivamente a maiores de 18 anos. Ao utilizá-lo, confirmas que tens idade legal para apostar e que o acesso a conteúdo de apostas é permitido na tua jurisdição.</p>"],
+        ["3 · Registo de talões e banca", "O talão é um registo pessoal",
+          "<p>As odds, os valores e a banca são introduzidos por ti e guardados no teu navegador. O talão é um instrumento de acompanhamento: não é um bilhete de aposta nem um comprovativo de pagamento, e não cria qualquer direito sobre prémios.</p>" +
+          "<p>A liquidação dos palpites e o cálculo de lucros seguem as regras publicadas no Expediente.</p>"],
+        ["4 · Conteúdo", "Textos, marca e identidade",
+          "<p>Os textos, a marca e a identidade visual do Caderno pertencem ao seu autor. Podes ler e partilhar ligações; não podes republicar o conteúdo comercialmente nem apresentá-lo como teu.</p>"],
+        ["5 · Sem garantias", "Risco e responsabilidade",
+          "<p>Não há promessa nem garantia de lucro. Resultados passados não garantem resultados futuros. O autor não responde por decisões de aposta tomadas com base no conteúdo, nem por alterações de odds, mercados ou regras feitas pelas casas de apostas.</p>"],
+        ["6 · Alterações, lei e contacto", "Condições gerais",
+          "<p>Estes termos podem ser atualizados; a data da última revisão aparece no fim da página. Aplica-se a lei portuguesa. Para questões sobre estes termos, usa o contacto indicado no Expediente.</p>"]
+      ]
+    },
+    privacidade: {
+      h1: "Privacidade",
+      kicker: "Política de privacidade",
+      secoes: [
+        ["1 · Resumo", "Nesta versão, os dados ficam no teu navegador",
+          "<p>O Caderno, tal como está agora, não tem contas nem servidor próprio. Os teus talões, a banca inicial, os resultados simulados e a preferência de tema ficam guardados apenas no teu dispositivo, em <code>localStorage</code>, e não são enviados ao autor nem a terceiros.</p>"],
+        ["2 · Dados no teu dispositivo", "O que é guardado localmente",
+          "<ul><li>Talões: palpite associado, odd, valor e data de registo.</li><li>Banca inicial e resultados carimbados em modo de demonstração.</li><li>Preferência de tema claro ou escuro.</li></ul>" +
+          "<p>Se limpares os dados do navegador, perdes o acesso a esses dados. Usa o botão <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>"],
+        ["3 · Alojamento", "Registos técnicos do fornecedor",
+          "<p>Quando o site estiver publicado, o fornecedor de alojamento pode registar dados técnicos habituais (endereço IP, tipo de navegador, data e hora dos pedidos) por razões de segurança e funcionamento, nos termos da política de privacidade desse fornecedor.</p>"],
+        ["4 · Cookies e analítica", "Sem rastreadores",
+          "<p>Esta versão não usa cookies, pixéis nem ferramentas de analítica. Se isso mudar, esta política será atualizada antes de qualquer recolha.</p>"],
+        ["5 · Quando existirem contas", "Sincronização entre dispositivos",
+          "<p>Para sincronizar o Livro será pedido o teu email (autenticação por ligação mágica) e guardados o email e os dados do Livro associados à conta. Finalidade: prestar o serviço de sincronização. Base legal: execução do contrato. Os dados não são vendidos. Podes pedir acesso, retificação, eliminação ou portabilidade, e reclamar junto da CNPD. O subcontratante previsto para a base de dados é a Supabase.</p>"],
+        ["6 · Alterações", "Revisão desta política",
+          "<p>Esta política é revista sempre que o tratamento de dados mude. A data da última revisão aparece no fim da página.</p>"]
+      ]
+    },
+    "jogo-responsavel": {
+      h1: "Jogo responsável",
+      kicker: "Apostar é um risco, não um rendimento",
+      secoes: [
+        ["1 · A regra", "Só para maiores de 18 anos",
+          "<p>Aposta apenas dinheiro que podes perder sem afetar a tua vida. O jogo com dinheiro é interdito a menores. Se há menores em casa, considera bloquear o acesso a sites de apostas neste dispositivo.</p>"],
+        ["2 · O que o Caderno é e não é", "Opinião, não certeza",
+          "<p>Um palpite é uma opinião argumentada. Nenhuma análise, por boa que seja, elimina o risco. Não há tips certas nem lucro garantido. As unidades servem para dimensionar o risco, não para prometer ganhos.</p>" +
+          "<p>Não aumentes os valores para recuperar perdas, não sigas palpites em direto e compara sempre o risco com a tua banca real.</p>"],
+        ["3 · Sinais de alerta", "Vale a pena parar se…",
+          "<ul><li>apostas para recuperar o que perdeste;</li><li>escondes o tempo ou o dinheiro que gastas em jogo;</li><li>pedes dinheiro emprestado ou ficas com dívidas por causa das apostas;</li><li>o jogo tira-te sono, concentração ou tempo com quem gostas;</li><li>tentas parar e não consegues.</li></ul>"],
+        ["4 · Ferramentas e apoio", "Pedir ajuda é sinal de força",
+          "<p>Define um limite de valor e de tempo antes de começares e respeita-o. Faz pausas. Se precisares de ajuda, fala com alguém de confiança ou contacta a <strong>SNS 24 (808 24 24 24)</strong>; o <strong>SICAD</strong> (sicad.pt) reúne informação e respostas no domínio das dependências, incluindo o jogo. As casas de apostas licenciadas disponibilizam mecanismos de autoexclusão — podes pedi-los diretamente.</p>"],
+        ["5 · Compromisso do Caderno", "Sem promessas, sem atalhos",
+          "<p>O Caderno nunca promete lucros, não esconde perdas do histórico e publica o registo completo das edições, ganhas e perdidas.</p>"]
+      ]
+    }
+  };
+
+  function vistaLegal(chave) {
+    var p = PAGINAS_LEGAIS[chave];
+    if (!p) return naoEncontradaHTML("Esta página não existe.");
+    document.title = p.h1 + " — O Caderno";
+    var secoes = p.secoes.map(function (s) {
+      return '<section class="expediente-secao">' +
+        '<span class="kicker kicker--acento">' + s[0] + '</span>' +
+        '<h2>' + s[1] + '</h2>' + s[2] + '</section>';
+    }).join("");
+    return '' +
+      '<div class="vista-cabeca"><h1>' + p.h1 + '</h1><p class="kicker">' + p.kicker + '</p></div>' +
+      '<div class="expediente">' + secoes +
+        '<p class="expediente-nota">Última atualização: dezembro de 2026. Contacto: <a href="mailto:ocadernodeapostas@gmail.com">ocadernodeapostas@gmail.com</a>. Estes textos são informativos e devem ser revistos com apoio jurídico antes do lançamento comercial.</p>' +
+      '</div>';
+  }
+
+  function naoEncontradaHTML(mensagem) {
+    document.title = "Página não encontrada — O Caderno";
+    return '' +
+      '<div class="vista-cabeca"><h1>Página não encontrada</h1><p class="kicker">Fora do caderno</p></div>' +
+      '<div class="vazio"><p>' + (mensagem || "Esta página não existe.") + '</p>' +
+      '<p><a href="#/hoje">Voltar à edição de hoje</a></p></div>';
+  }
+
+  /* ---------- Navegação e contador ---------- */
+
+  function marcarNav(chave) {
+    document.querySelectorAll("[data-nav]").forEach(function (a) {
+      if (a.getAttribute("data-nav") === chave) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+  }
+
+  function atualizarContador() {
+    var n = apostas.filter(function (a) { return !infoAposta(a).calculo.liquidada; }).length;
+    el.contador.hidden = n === 0;
+    el.contador.textContent = String(n);
+    var link = el.contador.parentElement;
+    if (link) link.setAttribute("aria-label", n === 0 ? "O Livro" : "O Livro, " + n + " em aberto");
+  }
+
+  function render() {
+    var hash = location.hash && location.hash.indexOf("#/") === 0 ? location.hash.slice(2) : "";
+    var partes = hash.split("/").filter(Boolean);
+    var vista = partes[0] || "hoje";
+    var html, ativo = "";
+
+    if (vista === "hoje") { html = vistaEdicao(null); ativo = "edicao"; }
+    else if (vista === "edicao") {
+      var numero = parseInt(partes[1], 10);
+      if (Number.isFinite(numero)) { html = vistaEdicao(numero); ativo = "edicao"; }
+      else { html = naoEncontradaHTML("Edição inválida."); }
+    }
+    else if (vista === "arquivo") { html = vistaArquivo(); ativo = "arquivo"; }
+    else if (vista === "livro") { html = vistaLivro(); ativo = "livro"; }
+    else if (vista === "expediente") { html = vistaExpediente(); ativo = "expediente"; }
+    else if (vista === "termos" || vista === "privacidade" || vista === "jogo-responsavel") {
+      html = vistaLegal(vista); ativo = "expediente";
+    }
+    else { html = naoEncontradaHTML("Esta página não existe."); }
+
+    el.conteudo.innerHTML = html;
+    marcarNav(ativo);
+    atualizarContador();
+  }
+
+  /* ---------- Tema ---------- */
+
+  function aplicarBotaoTema() {
+    var escuro = document.documentElement.getAttribute("data-tema") === "escuro";
+    el.botaoTema.textContent = escuro ? "Página clara" : "Página escura";
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", escuro ? "#16130f" : "#f2ecdf");
+  }
+
+  el.botaoTema.addEventListener("click", function () {
+    var escuro = document.documentElement.getAttribute("data-tema") === "escuro";
+    if (escuro) {
+      document.documentElement.removeAttribute("data-tema");
+      gravar(CHAVES.tema, "claro");
+    } else {
+      document.documentElement.setAttribute("data-tema", "escuro");
+      gravar(CHAVES.tema, "escuro");
+    }
+    aplicarBotaoTema();
+  });
+
+  /* ---------- Aviso ---------- */
+
+  var temporizadorAviso = null;
+  function mostrarAviso(texto) {
+    el.aviso.textContent = texto;
+    el.aviso.classList.add("visivel");
+    window.clearTimeout(temporizadorAviso);
+    temporizadorAviso = window.setTimeout(function () { el.aviso.classList.remove("visivel"); }, 2800);
+  }
+
+  /* ---------- Talão: formulário, prévia, recibo ---------- */
+
+  function novoId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    return "t-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+  }
+
+  function abrirTalao(tipId) {
+    var info = todasTips.get(tipId);
+    if (!info || estadoTip(info.tip) !== "pendente") return;
+    talao = { tipId: tipId };
+    var tip = info.tip;
+
+    el.dialogoCorpo.innerHTML = '' +
+      '<div class="dialogo-topo">' +
+        '<span class="kicker kicker--acento">Talão de registo</span>' +
+        '<button class="dialogo-fechar" type="button" data-fechar-dialogo>Fechar</button>' +
+      '</div>' +
+      '<h2 id="dlg-titulo" tabindex="-1">Palpite n.º ' + tip.id + '</h2>' +
+      '<p class="dialogo-sub">' + tip.evento + ' · ' + tip.competicao + '</p>' +
+      '<div class="talao-resumo">' +
+        '<div><span>Seleção</span> <strong>' + tip.selecao + '</strong></div>' +
+        '<div><span>Mercado</span> ' + tip.mercado + '</div>' +
+        '<div><span>Odd de referência</span> ' + fmtOdd(tip.odd) + ' <span>· publicada às ' + tip.horaRef + '</span></div>' +
+      '</div>' +
+      '<div class="campos">' +
+        '<div class="campo">' +
+          '<label for="campo-odd">Odd que apanhaste</label>' +
+          '<input id="campo-odd" name="odd" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + fmtOdd(tip.odd) + '" aria-describedby="ajuda-odd">' +
+          '<span class="campo-ajuda" id="ajuda-odd">A que tens no boletim.</span>' +
+        '</div>' +
+        '<div class="campo">' +
+          '<label for="campo-valor">Valor da aposta (€)</label>' +
+          '<input id="campo-valor" name="valor" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="10" aria-describedby="ajuda-valor">' +
+          '<span class="campo-ajuda" id="ajuda-valor">Sai da tua banca.</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="atalhos-valor" role="group" aria-label="Valores rápidos">' +
+        '<span class="kicker">Rápido</span>' +
+        [5, 10, 20, 50].map(function (v) {
+          return '<button class="atalho" type="button" data-stake="' + v + '">' + v + ' €</button>';
+        }).join("") +
+      '</div>' +
+      '<div class="previa" id="previa" aria-live="polite"></div>' +
+      '<p class="erro" id="erro-talao" role="alert"></p>' +
+      '<div class="dialogo-acoes">' +
+        '<button class="botao botao--texto" type="button" data-fechar-dialogo>Cancelar</button>' +
+        '<button class="botao botao--acento" type="button" data-confirmar>Confirmar talão</button>' +
+      '</div>';
+
+    if (typeof el.dialogo.showModal === "function") el.dialogo.showModal();
+    else el.dialogo.setAttribute("open", "");
+
+    atualizarPrevia();
+    var campoValor = el.dialogoCorpo.querySelector("#campo-valor");
+    if (campoValor) { campoValor.focus({ preventScroll: true }); campoValor.select(); }
+  }
+
+  function lerCamposTalao() {
+    var oddEl = el.dialogoCorpo.querySelector("#campo-odd");
+    var valorEl = el.dialogoCorpo.querySelector("#campo-valor");
+    return {
+      oddEl: oddEl, valorEl: valorEl,
+      odd: oddEl ? parseNumero(oddEl.value) : NaN,
+      valor: valorEl ? parseNumero(valorEl.value) : NaN
+    };
+  }
+
+  function atualizarPrevia() {
+    var previa = el.dialogoCorpo.querySelector("#previa");
+    if (!previa) return;
+    var c = lerCamposTalao();
+    if (c.odd >= 1.01 && c.valor > 0) {
+      var retorno = c.valor * c.odd;
+      var lucro = c.valor * (c.odd - 1);
+      previa.innerHTML = '' +
+        '<div class="previa-linha"><span>Retorno potencial</span><strong>' + fmtEur(retorno) + '</strong></div>' +
+        '<div class="previa-linha previa-linha--total"><span>Lucro se ganhar</span><strong>+' + fmtEur(lucro) + '</strong></div>';
+    } else {
+      previa.innerHTML = '' +
+        '<div class="previa-linha"><span>Retorno potencial</span><strong>—</strong></div>' +
+        '<div class="previa-linha previa-linha--total"><span>Lucro se ganhar</span><strong>—</strong></div>';
+    }
+  }
+
+  function confirmarTalao() {
+    if (!talao) return;
+    var c = lerCamposTalao();
+    var erro = el.dialogoCorpo.querySelector("#erro-talao");
+    if (!(c.odd >= 1.01 && c.odd <= 1000)) {
+      if (erro) erro.textContent = "A odd tem de ser um número igual ou superior a 1,01.";
+      if (c.oddEl) c.oddEl.focus();
+      return;
+    }
+    if (!(c.valor > 0) || c.valor > 1000000) {
+      if (erro) erro.textContent = "O valor da aposta tem de ser maior do que zero.";
+      if (c.valorEl) c.valorEl.focus();
+      return;
+    }
+    var aposta = {
+      id: novoId(),
+      tipId: talao.tipId,
+      odd: cents(c.odd),
+      stake: cents(c.valor),
+      criadoEm: new Date().toISOString()
+    };
+    apostas.push(aposta);
+    guardarApostas();
+    mostrarRecibo(aposta);
+    render();
+  }
+
+  function linhaRecibo(rotulo, valor, forte) {
+    return '<div class="talao-linha' + (forte ? " talao-linha--forte" : "") + '"><dt>' + rotulo + '</dt>' +
+      '<span class="pontos" aria-hidden="true"></span><dd>' + valor + '</dd></div>';
+  }
+
+  function mostrarRecibo(aposta) {
+    var d = infoAposta(aposta);
+    var tip = d.info ? d.info.tip : null;
+    el.dialogoCorpo.innerHTML = '' +
+      '<div class="dialogo-topo">' +
+        '<span class="kicker kicker--acento">Talão registado</span>' +
+        '<button class="dialogo-fechar" type="button" data-fechar-dialogo>Fechar</button>' +
+      '</div>' +
+      '<div class="talao-recibo">' +
+        '<div class="talao-recibo-cabeca">' +
+          '<span class="marca-recibo">O Caderno<span style="color:var(--acento)">.</span></span>' +
+          '<span>Talão de registo · ' + fmtDataCurta.format(new Date(aposta.criadoEm)) + ', ' + fmtHora.format(new Date(aposta.criadoEm)) + '</span>' +
+        '</div>' +
+        '<h2 id="dlg-titulo" tabindex="-1">Palpite n.º ' + (tip ? tip.id : "?") + '</h2>' +
+        '<dl class="talao-recibo-dados">' +
+          linhaRecibo("Evento", tip ? tip.evento : "—") +
+          linhaRecibo("Seleção", tip ? tip.selecao : "—") +
+          linhaRecibo("Mercado", tip ? tip.mercado : "—") +
+          linhaRecibo("Odd registada", fmtOdd(aposta.odd)) +
+          linhaRecibo("Valor", fmtEur(aposta.stake)) +
+          linhaRecibo("Retorno potencial", fmtEur(d.calculo.retorno), true) +
+        '</dl>' +
+        '<div class="picotado" aria-hidden="true"></div>' +
+        '<div class="talao-selo"><span class="selo selo--' + d.selo.classe + '">' + d.selo.selo + '</span></div>' +
+        '<p class="talao-nota">Guarda este talão no teu Livro. Não é um bilhete de aposta nem um comprovativo de pagamento.</p>' +
+      '</div>' +
+      '<div class="dialogo-acoes" style="margin-top:1rem">' +
+        '<button class="botao botao--texto" type="button" data-fechar-dialogo>Fechar</button>' +
+        '<button class="botao" type="button" data-ir-livro>Ver no Livro →</button>' +
+      '</div>';
+    var titulo = el.dialogoCorpo.querySelector("#dlg-titulo");
+    if (titulo) titulo.focus({ preventScroll: true });
+  }
+
+  /* ---------- Livro: remover, exportar, banca ---------- */
+
+  function removerAposta(id) {
+    var aposta = apostas.find(function (a) { return a.id === id; });
+    if (!aposta) return;
+    var d = infoAposta(aposta);
+    var nome = d.info ? " do palpite n.º " + d.info.tip.id : "";
+    if (!window.confirm("Remover o talão" + nome + " do Livro?")) return;
+    apostas = apostas.filter(function (a) { return a.id !== id; });
+    guardarApostas();
+    render();
+    mostrarAviso("Talão removido do Livro.");
+  }
+
+  function abrirLiquidacao(tipId) {
+    var info = todasTips.get(tipId);
+    if (!info) return;
+    var tip = info.tip;
+    var opcoes = [
+      ["ganha", "retorno = valor × odd"],
+      ["meia-ganha", "metade do lucro"],
+      ["anulada", "valor devolvido"],
+      ["meia-perde", "metade do valor perdido"],
+      ["perde", "retorno = 0"]
+    ];
+    el.dialogoCorpo.innerHTML = '' +
+      '<div class="dialogo-topo">' +
+        '<span class="kicker kicker--acento">Liquidação manual · demonstração</span>' +
+        '<button class="dialogo-fechar" type="button" data-fechar-dialogo>Fechar</button>' +
+      '</div>' +
+      '<h2 id="dlg-titulo" tabindex="-1">Como terminou o palpite?</h2>' +
+      '<p class="dialogo-sub">Palpite n.º ' + tip.id + ' · ' + tip.evento + ' · ' + tip.selecao + '</p>' +
+      '<div class="resultados-opcoes">' +
+        opcoes.map(function (o) {
+          var est = ESTADOS[o[0]];
+          return '<button class="resultado-opcao" type="button" data-resultado="' + o[0] + '" data-tip="' + tip.id + '">' +
+            '<span class="selo selo--' + est.classe + '">' + est.selo + '</span>' +
+            '<span class="resultado-desc">' + o[1] + '</span></button>';
+        }).join("") +
+      '</div>' +
+      '<p class="talao-nota" style="text-align:left;border-top:1px dotted var(--linha-forte)">Neste protótipo simulas o resultado à mão. No produto final, o resultado do jogo liquida o palpite uma vez e todos os talões desse palpite herdam o carimbo.</p>' +
+      '<div class="dialogo-acoes"><button class="botao botao--texto" type="button" data-fechar-dialogo>Cancelar</button></div>';
+    if (typeof el.dialogo.showModal === "function") { if (!el.dialogo.open) el.dialogo.showModal(); }
+    else el.dialogo.setAttribute("open", "");
+    var titulo = el.dialogoCorpo.querySelector("#dlg-titulo");
+    if (titulo) titulo.focus({ preventScroll: true });
+  }
+
+  function carimbarResultado(tipId, estado) {
+    var info = todasTips.get(tipId);
+    if (!info || !ESTADOS[estado] || estado === "pendente") return;
+    resultados[tipId] = estado;
+    guardarResultados();
+    el.dialogo.close();
+    render();
+    mostrarAviso("Palpite n.º " + info.tip.id + " carimbado: " + ESTADOS[estado].rotulo + ".");
+  }
+
+  function exportarLivro() {
+    var dados = {
+      caderno: "O Caderno",
+      exportadoEm: new Date().toISOString(),
+      bancaInicial: bancaInicial,
+      resultados: resultados,
+      apostas: apostas
+    };
+    var blob = new Blob([JSON.stringify(dados, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "o-caderno-livro.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    mostrarAviso("Livro exportado em JSON.");
+  }
+
+  function ajustarBanca() {
+    var resposta = window.prompt("Banca inicial (€):", fmtMoedaInput(bancaInicial));
+    if (resposta === null) return;
+    var n = parseNumero(resposta);
+    if (!(n > 0) || n > 100000000) { mostrarAviso("Valor inválido. A banca inicial não mudou."); return; }
+    bancaInicial = cents(n);
+    gravar(CHAVES.banca, String(bancaInicial));
+    render();
+    mostrarAviso("Banca inicial atualizada.");
+  }
+
+  /* ---------- Eventos ---------- */
+
+  el.conteudo.addEventListener("click", function (e) {
+    var alvo;
+    if ((alvo = e.target.closest("[data-registar]"))) { abrirTalao(alvo.getAttribute("data-registar")); return; }
+    if ((alvo = e.target.closest("[data-remover]"))) { removerAposta(alvo.getAttribute("data-remover")); return; }
+    if ((alvo = e.target.closest("[data-liquidar]"))) { abrirLiquidacao(alvo.getAttribute("data-liquidar")); return; }
+    if ((alvo = e.target.closest("[data-filtro]"))) {
+      filtroLivro = alvo.getAttribute("data-filtro");
+      render();
+      var botaoAtivo = el.conteudo.querySelector('[data-filtro="' + filtroLivro + '"]');
+      if (botaoAtivo) botaoAtivo.focus({ preventScroll: true });
+      return;
+    }
+    if (e.target.closest("[data-exportar]")) { exportarLivro(); return; }
+    if (e.target.closest("[data-banca]")) { ajustarBanca(); return; }
+  });
+
+  el.dialogoCorpo.addEventListener("click", function (e) {
+    var alvo;
+    if (e.target.closest("[data-fechar-dialogo]")) { el.dialogo.close(); return; }
+    if ((alvo = e.target.closest("[data-stake]"))) {
+      var campoValor = el.dialogoCorpo.querySelector("#campo-valor");
+      if (campoValor) {
+        campoValor.value = alvo.getAttribute("data-stake");
+        campoValor.focus({ preventScroll: true });
+        atualizarPrevia();
+      }
+      return;
+    }
+    if (e.target.closest("[data-confirmar]")) { confirmarTalao(); return; }
+    if ((alvo = e.target.closest("[data-resultado]"))) {
+      carimbarResultado(alvo.getAttribute("data-tip"), alvo.getAttribute("data-resultado"));
+      return;
+    }
+    if (e.target.closest("[data-ir-livro]")) {
+      el.dialogo.close();
+      location.hash = "#/livro";
+      return;
+    }
+  });
+
+  el.dialogoCorpo.addEventListener("input", function (e) {
+    if (e.target && (e.target.id === "campo-odd" || e.target.id === "campo-valor")) atualizarPrevia();
+  });
+
+  el.dialogo.addEventListener("click", function (e) {
+    if (e.target === el.dialogo) el.dialogo.close();
+  });
+
+  el.dialogo.addEventListener("close", function () { talao = null; });
+
+  window.addEventListener("hashchange", function () {
+    render();
+    window.scrollTo(0, 0);
+    el.conteudo.focus({ preventScroll: true });
+  });
+
+  /* ---------- Arranque ---------- */
+
+  aplicarBotaoTema();
+  render();
+})();
