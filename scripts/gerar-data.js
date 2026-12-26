@@ -31,6 +31,10 @@ function validarEdicao(ed, origem) {
     erros.push(origem + ": a edição tem de ser um objeto");
     return erros;
   }
+  if (ed.rascunho === true) {
+    erros.push(origem + ": ainda está marcada como rascunho — apaga a linha \"rascunho\": true quando estiver pronta a publicar");
+    return erros;
+  }
   exigir(Number.isInteger(ed.numero) && ed.numero > 0, "numero tem de ser um inteiro positivo");
   exigir(typeof ed.data === "string" && /^\d{4}-\d{2}-\d{2}$/.test(ed.data), "data tem de estar no formato AAAA-MM-DD");
   exigir(typeof ed.hora === "string" && /^\d{2}:\d{2}$/.test(ed.hora), "hora tem de estar no formato HH:MM");

@@ -1,0 +1,40 @@
+name: Validar conteúdo
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validar conteúdo e regenerar data.js
+        run: node scripts/gerar-data.js
+
+      - name: Confirmar que data.js está em sincronia
+        run: |
+          if ! git diff --quiet -- data.js; then
+            echo "::error::data.js está desatualizado. Corre 'node scripts/gerar-data.js' e faz commit."
+            git diff -- data.js
+            exit 1
+          fi
+
+      - name: Sintaxe do JavaScript
+        run: |
+          node --check app.js
+          node --check data.js
+          node --check scripts/gerar-data.js
+          node --check scripts/nova-edicao.js

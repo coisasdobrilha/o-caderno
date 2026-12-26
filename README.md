@@ -2,7 +2,7 @@
 
 Jornal pessoal de apostas: palpites em prosa, contas em linha. Um único tipster, interface só de texto, sem logótipos nem dependências.
 
-**Estado:** Fase 1 concluída — site estático publicável, com conteúdo separado da demonstração, páginas legais e pegada para deploy. Contas, sincronização e liquidação automática ficam para a Fase 3.
+**Estado:** Fase 1 concluída e publicada em <https://coisasdobrilha.github.io/o-caderno/> (pré-visualização com as edições demo). A primeira edição real entra pelo fluxo abaixo. Contas, sincronização e liquidação automática ficam para a Fase 3.
 
 ## Abrir localmente
 
@@ -29,22 +29,27 @@ conteudo/
   edicoes/                  edições reais (um .json por edição)
   modelo-edicao.json        modelo para copiar ao criar uma edição real
 scripts/gerar-data.js       valida conteudo/ e regenera data.js (Node, sem dependências)
+scripts/nova-edicao.js      cria o rascunho da próxima edição (n.º, data e IDs seguintes)
 supabase/                   esquema SQL e notas da base de dados (Fase 3)
+.github/workflows/          validação automática: conteúdo, data.js em sincronia, sintaxe
 _headers                    cabeçalhos de segurança/cache (Cloudflare Pages e Netlify)
+.nojekyll                   diz ao GitHub Pages para servir os ficheiros tal como estão
 robots.txt                  indexação
 ```
 
 ## Publicar uma edição
 
-1. Copia `conteudo/modelo-edicao.json` para `conteudo/edicoes/2026-12-27.json` (o nome é livre; usa a data).
-2. Edita a edição. Regras validadas pelo script:
+1. Cria o rascunho: `node scripts/nova-edicao.js` (data de hoje) ou `node scripts/nova-edicao.js 2026-12-28 --palpites 3`.
+   - O script lê as edições existentes (demo incluídas), escolhe o próximo `numero` e os próximos `id` de palpite, e cria `conteudo/edicoes/AAAA-MM-DD.json` com `"rascunho": true`.
+   - Enquanto `"rascunho": true` estiver no ficheiro, `gerar-data.js` recusa publicar. Assim não há risco de ir para o ar com texto de exemplo.
+2. Edita o ficheiro (manchete, intro, nota, equipas, mercado, seleção, odd, risco, tese) e **apaga a linha `"rascunho": true`**. Regras validadas:
    - `numero` inteiro único; `data` `AAAA-MM-DD`; `hora` `HH:MM`;
    - `id` de palpite único em todas as edições (texto, ex.: `"050"`);
    - `estado` em `pendente | ganha | perde | anulada | meia-ganha | meia-perde`;
    - `risco` em `baixo | médio | alto`; `odd >= 1.01`; `unidades > 0`.
 3. Corre `node scripts/gerar-data.js`. Se houver erros, o `data.js` não é tocado.
 4. Abre o site e confirma a edição de hoje, o arquivo e o talão.
-5. Commit e push — o deploy publica.
+5. Commit e push — o deploy publica em ~1 minuto. O GitHub Actions (`Validar conteúdo`) confirma que o conteúdo é válido e que o `data.js` foi regenerado.
 
 As edições são ordenadas por `data` (mais recente primeiro); a primeira é a "edição de hoje". Para esconder as edições de demonstração (quando existir conteúdo real), põe `"incluirDemos": false` em `conteudo/config.json` e volta a correr o script.
 
@@ -52,15 +57,21 @@ Estados e liquidação: `ganha` → `valor × (odd − 1)`; `perde` → `−valo
 
 ## Publicar online (0 €)
 
-**Cloudflare Pages (recomendado)**
+**GitHub Pages (atual)**
 
-1. Cria um repositório no GitHub e faz push desta pasta (ver secção Git).
-2. Cloudflare Dashboard → *Workers & Pages* → *Create* → *Pages* → *Connect to Git*.
-3. Seleciona o repositório. Build command: vazio. Output directory: `/`.
-4. Deploy. Ficas com `https://<projeto>.pages.dev` com HTTPS. Cada push publica.
-5. Domínio próprio (opcional, ≈10 €/ano): *Custom domains* → adicionar domínio.
+- Site: <https://coisasdobrilha.github.io/o-caderno/> · repositório: <https://github.com/coisasdobrilha/o-caderno>
+- Configuração: *Settings → Pages → Deploy from a branch*: `main`, pasta `/`. O `.nojekyll` faz o Pages servir os ficheiros sem processamento.
+- Cada push para `main` publica em ~1 minuto.
+- Limitações: o repositório é público e o GitHub Pages ignora o `_headers` (por isso não há CSP nem cache longo nos tipos de letra). Não há nada sensível no repositório.
 
-**Netlify** funciona de forma equivalente (sem build; publish directory `.`); o ficheiro `_headers` também é respeitado. Se um dia adicionares Supabase, atualiza o `connect-src` da CSP em `_headers`.
+**Cloudflare Pages (alternativa recomendada a prazo)**
+
+1. Cloudflare Dashboard → *Workers & Pages* → *Create* → *Pages* → *Connect to Git* e escolhe o repositório.
+2. Build command: vazio. Output directory: `/`. Deploy.
+3. Benefícios: repositório privado, `_headers` aplicado (CSP, cache), domínio próprio simples. Se um dia adicionares Supabase, atualiza o `connect-src` da CSP em `_headers`.
+4. Domínio próprio (opcional, ≈10 €/ano): *Custom domains* → adicionar domínio. Também funciona em GitHub Pages, com um ficheiro `CNAME`.
+
+**Netlify** funciona de forma equivalente à Cloudflare (sem build; publish directory `.`; `_headers` respeitado).
 
 ## Base de dados (quando abrirmos contas)
 
@@ -69,28 +80,28 @@ Ver [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL no Supabase, 
 ## Antes de publicar a sério — checklist
 
 - [x] Contacto público: `ocadernodeapostas@gmail.com` (Expediente e páginas legais).
+- [x] Publicado em GitHub Pages: <https://coisasdobrilha.github.io/o-caderno/>.
 - [ ] Rever os textos legais com apoio jurídico antes do lançamento comercial.
-- [ ] Criar a primeira edição real em `conteudo/edicoes/` e decidir se as demos ficam visíveis.
-- [ ] Definir o domínio (ou começar com o subdomínio grátis).
+- [ ] Criar a primeira edição real com `node scripts/nova-edicao.js` e decidir se as demos ficam visíveis.
 - [ ] Testar no telemóvel: edição, talão, Livro, arquivo.
-- [ ] Confirmar que `node scripts/gerar-data.js` corre antes de cada push.
+- [ ] Domínio próprio (opcional).
 - [ ] (Fase 3) projeto Supabase, migração, Auth por magic link, CSP e sync do Livro.
 
 ## Git
 
+Repositório já inicializado e ligado ao GitHub (`origin = https://github.com/coisasdobrilha/o-caderno.git`). Ciclo normal:
+
 ```bash
-git init
-git add .
-git commit -m "Fase 1: O Caderno publicável"
-git branch -M main
-git remote add origin git@github.com:<utilizador>/<repo>.git
-git push -u origin main
+node scripts/gerar-data.js      # se mexeste em conteudo/
+git add -A
+git commit -m "Edição n.º 13"
+git push
 ```
 
 ## Roadmap
 
-- **Fase 1 (feita):** conteúdo separado da demo + gerador, páginas legais, cabeçalhos de deploy, README.
-- **Fase 2:** publicar, conteúdo real, 10–20 utilizadores, analítica leve sem cookies, iterar UX.
+- **Fase 1 (feita):** conteúdo separado da demo + gerador, páginas legais, publicação em GitHub Pages, fluxo de edição e validação automática.
+- **Fase 2 (em curso):** primeira edição real, testes no telemóvel, 10–20 utilizadores, analítica leve sem cookies, iterar UX.
 - **Fase 3:** Supabase (contas, sync do Livro, liquidação no servidor), notificações.
 - **Fase 4:** subscrições, tips premium, liquidação automática por resultados, PWA.
 
