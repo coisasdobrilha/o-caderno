@@ -93,7 +93,7 @@
 
   /* ---------- Conteúdo: Supabase em tempo real, com data.js como cópia de recurso ---------- */
 
-  var AUTOR_FALLBACK = { slug: "redacao", nome: "Redação", bio: "" };
+  var AUTOR_FALLBACK = { slug: "redacao", nome: "Redação", bio: "Ideias e contas de quem abre O Caderno." };
 
   function normalizarAutor(a) {
     if (!a || typeof a !== "object") return null;
