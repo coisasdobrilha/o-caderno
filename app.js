@@ -130,10 +130,10 @@
     if (!CONFIG.supabaseUrl || !CONFIG.supabaseAnonKey || typeof window.fetch !== "function") {
       return Promise.reject(new Error("Supabase não configurado"));
     }
-    var url = String(CONFIG.supabaseUrl).replace(/\/+$/, "") +
+    var url = String(CONFIG.supabaseUrl).trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "") +
       "/rest/v1/editions?select=numero,data,hora,manchete,intro,nota,tips(*)&publicado=eq.true&order=data.desc,numero.desc";
-    var cabecalhos = { apikey: String(CONFIG.supabaseAnonKey), Accept: "application/json" };
-    if (String(CONFIG.supabaseAnonKey).indexOf("eyJ") === 0) cabecalhos.Authorization = "Bearer " + CONFIG.supabaseAnonKey;
+    var cabecalhos = { apikey: String(CONFIG.supabaseAnonKey).trim(), Accept: "application/json" };
+    if (cabecalhos.apikey.indexOf("eyJ") === 0) cabecalhos.Authorization = "Bearer " + cabecalhos.apikey;
     var controlador = typeof window.AbortController === "function" ? new window.AbortController() : null;
     var limite = window.setTimeout(function () { if (controlador) controlador.abort(); }, 6000);
     return window.fetch(url, {

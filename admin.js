@@ -3,8 +3,8 @@
   "use strict";
 
   var CONFIG = window.CADERNO_CONFIG || {};
-  var API = String(CONFIG.supabaseUrl || "").replace(/\/+$/, "");
-  var KEY = String(CONFIG.supabaseAnonKey || "");
+  var API = String(CONFIG.supabaseUrl || "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
+  var KEY = String(CONFIG.supabaseAnonKey || "").trim();
   var CHAVE_SESSAO = "caderno.v1.admin.sessao";
   var CHAVE_TEMA = "caderno.v1.tema";
 
