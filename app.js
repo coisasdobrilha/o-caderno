@@ -93,8 +93,60 @@
 
   /* ---------- Conteúdo: Supabase em tempo real, com data.js como cópia de recurso ---------- */
 
-  function normalizarDados(linhas) {
+  var AUTOR_FALLBACK = { slug: "redacao", nome: "Redação", bio: "" };
+
+  function normalizarAutor(a) {
+    if (!a || typeof a !== "object") return null;
+    var slug = String(a.slug || "").trim();
+    var nome = String(a.nome || "").trim();
+    if (!slug || !nome) return null;
+    var autor = { slug: slug, nome: nome, bio: typeof a.bio === "string" ? a.bio : "" };
+    if (a.ativo === false) autor.ativo = false;
+    else if (a.ativo === true) autor.ativo = true;
+    return autor;
+  }
+
+  function autorDeEdicao(ed) {
+    return (ed && ed.autor) || AUTOR_FALLBACK;
+  }
+
+  function hrefAutor(slug) {
+    return "#/autor/" + encodeURIComponent(String(slug || ""));
+  }
+
+  function ordenarAutores(autores) {
+    return autores.sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt"); });
+  }
+
+  function derivarAutores(edicoes) {
+    var vistos = {};
+    var autores = [];
+    (edicoes || []).forEach(function (ed) {
+      var a = autorDeEdicao(ed);
+      if (vistos[a.slug]) return;
+      vistos[a.slug] = true;
+      autores.push({ slug: a.slug, nome: a.nome, bio: a.bio || "", ativo: a.ativo === false ? false : true });
+    });
+    return ordenarAutores(autores);
+  }
+
+  function normalizarAutores(linhas) {
+    var vistos = {};
+    var autores = [];
+    (Array.isArray(linhas) ? linhas : []).forEach(function (a) {
+      var autor = normalizarAutor(a);
+      if (!autor || vistos[autor.slug]) return;
+      vistos[autor.slug] = true;
+      if (autor.ativo === undefined) autor.ativo = true;
+      autores.push(autor);
+    });
+    return ordenarAutores(autores);
+  }
+
+  function normalizarDados(linhas, autoresLinhas, bankroll) {
     var edicoes = (Array.isArray(linhas) ? linhas : []).map(function (e) {
+      var infoAutor = Array.isArray(e.autor) ? e.autor[0] : e.autor;
+      var autorEdicao = normalizarAutor(infoAutor) || AUTOR_FALLBACK;
       var tips = (Array.isArray(e.tips) ? e.tips : []).slice().sort(function (a, b) {
         return (Number(a.ordem) || 0) - (Number(b.ordem) || 0) || String(a.id).localeCompare(String(b.id));
       }).map(function (t) {
@@ -117,36 +169,68 @@
       });
       return {
         numero: Number(e.numero), data: String(e.data), hora: e.hora || "",
-        manchete: e.manchete, intro: e.intro, nota: e.nota || "", demo: false, tips: tips
+        manchete: e.manchete, intro: e.intro, nota: e.nota || "", demo: false,
+        autor: autorEdicao, tips: tips
       };
     }).filter(function (e) { return Number.isFinite(e.numero) && e.tips.length > 0; });
 
     edicoes.sort(function (a, b) { return String(b.data).localeCompare(String(a.data)) || b.numero - a.numero; });
-    var banca = window.CADERNO_DATA && Number(window.CADERNO_DATA.bankrollInicial);
-    return { bankrollInicial: Number.isFinite(banca) && banca > 0 ? banca : 200, edicoes: edicoes };
+
+    var autores = normalizarAutores(autoresLinhas);
+    if (!autores.length) autores = derivarAutores(edicoes);
+    var conhecidos = {};
+    autores.forEach(function (a) { conhecidos[a.slug] = true; });
+    edicoes.forEach(function (ed) {
+      var a = ed.autor;
+      if (conhecidos[a.slug]) return;
+      conhecidos[a.slug] = true;
+      autores.push({ slug: a.slug, nome: a.nome, bio: a.bio || "", ativo: a.ativo === false ? false : true });
+    });
+    ordenarAutores(autores);
+
+    var valorBanca = bankroll !== undefined ? bankroll : (window.CADERNO_DATA && window.CADERNO_DATA.bankrollInicial);
+    var banca = Number(valorBanca);
+    return {
+      bankrollInicial: Number.isFinite(banca) && banca > 0 ? banca : 200,
+      autores: autores,
+      edicoes: edicoes
+    };
   }
 
   function carregarRemoto() {
     if (!CONFIG.supabaseUrl || !CONFIG.supabaseAnonKey || typeof window.fetch !== "function") {
       return Promise.reject(new Error("Supabase não configurado"));
     }
-    var url = String(CONFIG.supabaseUrl).trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "") +
-      "/rest/v1/editions?select=numero,data,hora,manchete,intro,nota,tips(*)&publicado=eq.true&order=data.desc,numero.desc";
+    var base = String(CONFIG.supabaseUrl).trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "") + "/rest/v1/";
+    var query = "&publicado=eq.true&order=data.desc,numero.desc";
+    var urlComAutor = base + "editions?select=numero,data,hora,manchete,intro,nota,autor_id,autor:autores(id,slug,nome,bio,ativo),tips(*)" + query;
+    var urlLegado = base + "editions?select=numero,data,hora,manchete,intro,nota,tips(*)" + query;
+    var urlAutores = base + "autores?select=slug,nome,bio,ativo&order=nome.asc";
     var cabecalhos = { apikey: String(CONFIG.supabaseAnonKey).trim(), Accept: "application/json" };
     if (cabecalhos.apikey.indexOf("eyJ") === 0) cabecalhos.Authorization = "Bearer " + cabecalhos.apikey;
     var controlador = typeof window.AbortController === "function" ? new window.AbortController() : null;
     var limite = window.setTimeout(function () { if (controlador) controlador.abort(); }, 6000);
-    return window.fetch(url, {
-      headers: cabecalhos,
-      cache: "no-store",
-      signal: controlador ? controlador.signal : undefined
-    }).then(function (resposta) {
-      if (!resposta.ok) throw new Error("HTTP " + resposta.status);
-      return resposta.json();
-    }).then(function (linhas) {
+
+    function buscar(url) {
+      return window.fetch(url, {
+        headers: cabecalhos,
+        cache: "no-store",
+        signal: controlador ? controlador.signal : undefined
+      }).then(function (resposta) {
+        if (!resposta.ok) throw new Error("HTTP " + resposta.status);
+        return resposta.json();
+      });
+    }
+
+    // A consulta com autor falha (400) enquanto a migração de autores não estiver
+    // aplicada; nesse caso tenta a consulta antiga, sem byline na base de dados.
+    var pedidoEdicoes = buscar(urlComAutor).catch(function () { return buscar(urlLegado); });
+    var pedidoAutores = buscar(urlAutores).catch(function () { return []; });
+
+    return Promise.all([pedidoEdicoes, pedidoAutores]).then(function (res) {
       window.clearTimeout(limite);
-      if (!Array.isArray(linhas)) throw new Error("Resposta inválida");
-      return normalizarDados(linhas);
+      if (!Array.isArray(res[0])) throw new Error("Resposta inválida");
+      return normalizarDados(res[0], Array.isArray(res[1]) ? res[1] : []);
     }, function (erro) {
       window.clearTimeout(limite);
       throw erro;
@@ -155,6 +239,7 @@
 
   function aplicarDados(dados) {
     DADOS = dados;
+    if (!Array.isArray(DADOS.autores)) DADOS.autores = [];
     todasTips = new Map();
     DADOS.edicoes.forEach(function (ed) {
       ed.tips.forEach(function (tip) { todasTips.set(tip.id, { tip: tip, edicao: ed }); });
@@ -268,6 +353,7 @@
       return numero === null ? semEdicoesHTML() : naoEncontradaHTML("Essa edição não existe no arquivo.");
     }
     var ehAtual = !!atual && ed.numero === atual.numero;
+    var autor = autorDeEdicao(ed);
     document.title = "Edição n.º " + ed.numero + " — O Caderno";
 
     var palpites = ed.tips.map(function (tip) { return palpiteHTML(tip); }).join("");
@@ -283,6 +369,7 @@
           '</div>' +
           '<h1 class="manchete">' + ed.manchete + '</h1>' +
           '<p class="entrada' + (ehAtual ? " entrada--capitular" : "") + '">' + ed.intro + '</p>' +
+          '<p class="byline">Por <a href="' + hrefAutor(autor.slug) + '">' + autor.nome + '</a></p>' +
         '</header>' +
         '<section class="palpites" aria-label="Palpites desta edição">' + palpites + '</section>' +
         (ed.nota ? '<p class="edicao-nota">' + ed.nota + '</p>' : "") +
@@ -342,51 +429,107 @@
     return { total: cents(total), liquidadas: liquidadas };
   }
 
+  function arquivoItemHTML(ed, ehAtual) {
+    var contagem = {};
+    var ordem = [];
+    var nomes = {
+      pendente: ["em aberto", "em aberto"],
+      ganha: ["ganha", "ganhas"],
+      perde: ["perdida", "perdidas"],
+      anulada: ["anulada", "anuladas"],
+      "meia-ganha": ["meia-ganha", "meias-ganhas"],
+      "meia-perde": ["meia-perdida", "meias-perdidas"]
+    };
+    ed.tips.forEach(function (t) {
+      var chaveEstado = estadoTip(t);
+      if (!contagem[chaveEstado]) { contagem[chaveEstado] = 0; ordem.push(chaveEstado); }
+      contagem[chaveEstado] += 1;
+    });
+    var partes = ordem.map(function (chave) {
+      var par = nomes[chave] || [chave, chave];
+      return contagem[chave] + " " + (contagem[chave] === 1 ? par[0] : par[1]);
+    });
+    var u = unidadesEdicao(ed);
+    var resumo = ed.tips.length + " palpite" + (ed.tips.length === 1 ? "" : "s") + " · " + partes.join(" · ");
+    if (u.liquidadas > 0) resumo += " · " + fmtUnidades(u.total);
+    var autor = autorDeEdicao(ed);
+    return '' +
+      '<li class="arquivo-item">' +
+        '<div>' +
+          '<span class="arquivo-num">N.º ' + ed.numero + (ed.demo ? " · demo" : "") + (ehAtual ? " · hoje" : "") + '</span>' +
+          '<span class="arquivo-data">' + fmtDataCurta.format(new Date(ed.data + "T12:00:00")) + '</span>' +
+        '</div>' +
+        '<div class="arquivo-corpo">' +
+          '<h2 class="arquivo-titulo"><a href="#/edicao/' + ed.numero + '">' + ed.manchete + '</a></h2>' +
+          '<p class="arquivo-autor">Por <a href="' + hrefAutor(autor.slug) + '">' + autor.nome + '</a></p>' +
+          '<p class="arquivo-resumo">' + resumo + '</p>' +
+        '</div>' +
+        '<a class="arquivo-seta" href="#/edicao/' + ed.numero + '" aria-label="Abrir edição n.º ' + ed.numero + '">Abrir →</a>' +
+      '</li>';
+  }
+
+  function itensArquivoHTML(edicoes) {
+    var atual = DADOS.edicoes[0] || null;
+    return edicoes.map(function (ed) {
+      return arquivoItemHTML(ed, !!atual && ed.numero === atual.numero);
+    }).join("");
+  }
+
   function vistaArquivo() {
     document.title = "Arquivo — O Caderno";
     var totalTips = 0;
-    var itens = DADOS.edicoes.map(function (ed) {
-      totalTips += ed.tips.length;
-      var contagem = {};
-      var ordem = [];
-      var nomes = {
-        pendente: ["em aberto", "em aberto"],
-        ganha: ["ganha", "ganhas"],
-        perde: ["perdida", "perdidas"],
-        anulada: ["anulada", "anuladas"],
-        "meia-ganha": ["meia-ganha", "meias-ganhas"],
-        "meia-perde": ["meia-perdida", "meias-perdidas"]
-      };
-      ed.tips.forEach(function (t) {
-        var chaveEstado = estadoTip(t);
-        if (!contagem[chaveEstado]) { contagem[chaveEstado] = 0; ordem.push(chaveEstado); }
-        contagem[chaveEstado] += 1;
-      });
-      var partes = ordem.map(function (chave) {
-        var par = nomes[chave] || [chave, chave];
-        return contagem[chave] + " " + (contagem[chave] === 1 ? par[0] : par[1]);
-      });
-      var u = unidadesEdicao(ed);
-      var resumo = ed.tips.length + " palpite" + (ed.tips.length === 1 ? "" : "s") + " · " + partes.join(" · ");
-      if (u.liquidadas > 0) resumo += " · " + fmtUnidades(u.total);
-      var ehAtual = ed === DADOS.edicoes[0];
-      return '' +
-        '<li class="arquivo-item">' +
-          '<div>' +
-            '<span class="arquivo-num">N.º ' + ed.numero + (ed.demo ? " · demo" : "") + (ehAtual ? " · hoje" : "") + '</span>' +
-            '<span class="arquivo-data">' + fmtDataCurta.format(new Date(ed.data + "T12:00:00")) + '</span>' +
-          '</div>' +
-          '<div class="arquivo-corpo">' +
-            '<h2 class="arquivo-titulo"><a href="#/edicao/' + ed.numero + '">' + ed.manchete + '</a></h2>' +
-            '<p class="arquivo-resumo">' + resumo + '</p>' +
-          '</div>' +
-          '<a class="arquivo-seta" href="#/edicao/' + ed.numero + '" aria-label="Abrir edição n.º ' + ed.numero + '">Abrir →</a>' +
-        '</li>';
-    }).join("");
+    DADOS.edicoes.forEach(function (ed) { totalTips += ed.tips.length; });
     return '' +
       '<div class="vista-cabeca"><h1>Arquivo</h1>' +
       '<p class="kicker">' + DADOS.edicoes.length + ' edições · ' + totalTips + ' palpites</p></div>' +
-      '<ol class="arquivo-lista">' + itens + '</ol>';
+      '<ol class="arquivo-lista">' + itensArquivoHTML(DADOS.edicoes) + '</ol>';
+  }
+
+  function vistaAutores() {
+    document.title = "Autores — O Caderno";
+    var ativos = DADOS.autores.filter(function (a) { return a.ativo !== false; });
+    var cabeca = '<div class="vista-cabeca"><h1>Autores</h1>' +
+      '<p class="kicker">' + (ativos.length === 1 ? "1 autor" : ativos.length + " autores") + ' · quem assina o caderno</p></div>';
+    if (!ativos.length) {
+      return cabeca + '<div class="vazio"><p>Ainda não há autores para mostrar.</p><p><a href="#/hoje">Ir para a edição de hoje</a></p></div>';
+    }
+    var itens = ativos.map(function (a) {
+      var total = DADOS.edicoes.filter(function (ed) { return autorDeEdicao(ed).slug === a.slug; }).length;
+      return '' +
+        '<li class="autor-cartao">' +
+          '<div class="autor-cartao-topo">' +
+            '<h2><a href="' + hrefAutor(a.slug) + '">' + a.nome + '</a></h2>' +
+            '<span class="kicker">' + (total === 1 ? "1 edição" : total + " edições") + '</span>' +
+          '</div>' +
+          (a.bio ? '<p class="autor-bio">' + a.bio + '</p>' : '') +
+          '<a class="arquivo-seta" href="' + hrefAutor(a.slug) + '">Ver edições →</a>' +
+        '</li>';
+    }).join("");
+    return cabeca + '<ol class="autores-lista">' + itens + '</ol>';
+  }
+
+  function vistaAutor(slug) {
+    var autor = null;
+    for (var i = 0; i < DADOS.autores.length; i++) {
+      if (DADOS.autores[i].slug === slug) { autor = DADOS.autores[i]; break; }
+    }
+    var edicoesAutor = DADOS.edicoes.filter(function (ed) { return autorDeEdicao(ed).slug === slug; });
+    if (!autor && edicoesAutor.length) autor = autorDeEdicao(edicoesAutor[0]);
+    if (!autor) return naoEncontradaHTML("Esse autor não existe.");
+    document.title = autor.nome + " — O Caderno";
+    var arquivado = autor.ativo === false;
+    var total = edicoesAutor.length;
+    var corpo = total
+      ? '<ol class="arquivo-lista">' + itensArquivoHTML(edicoesAutor) + '</ol>'
+      : '<div class="vazio"><p>Este autor ainda não tem edições publicadas.</p><p><a href="#/autores">Ver todos os autores</a></p></div>';
+    return '' +
+      '<p class="aviso-arquivo"><a href="#/autores">← Todos os autores</a></p>' +
+      '<div class="vista-cabeca">' +
+        '<h1>' + autor.nome + '</h1>' +
+        '<p class="kicker">' + (arquivado ? "Perfil arquivado · " : "") + (total === 1 ? "1 edição" : total + " edições") + '</p>' +
+      '</div>' +
+      (autor.bio ? '<p class="autor-bio autor-bio--destaque">' + autor.bio + '</p>' : '') +
+      corpo;
   }
 
   function vistaLivro() {
@@ -459,8 +602,10 @@
           var linhas = itens.map(function (a) {
             var d = infoAposta(a);
             var tip = d.info ? d.info.tip : null;
+            var autorAposta = d.info ? autorDeEdicao(d.info.edicao) : null;
             var quando = fmtDataCurta.format(new Date(a.criadoEm)) + ", " + fmtHora.format(new Date(a.criadoEm));
-            var detalhe = (tip ? tip.selecao + " · " + tip.mercado + " · " : "") +
+            var detalhe = (autorAposta ? "Por " + autorAposta.nome + " · " : "") +
+              (tip ? tip.selecao + " · " + tip.mercado + " · " : "") +
               "odd " + fmtOdd(a.odd) + " · " + fmtEur(a.stake) + " · " + quando;
             var lucroHTML;
             if (d.calculo.liquidada) {
@@ -506,9 +651,9 @@
       '<div class="expediente">' +
         '<section class="expediente-secao">' +
           '<span class="kicker kicker--acento">Quem escreve</span>' +
-          '<h2>Uma só pessoa, uma só assinatura</h2>' +
-          '<p>O Caderno é escrito por um único tipster. Não há convidados, sinais comprados nem promessas de rendimento. Cada palpite é uma opinião argumentada, publicada antes do jogo e revista depois — ganhe ou perca.</p>' +
-          '<p>As edições não se apagam. Se um palpite for corrigido, a correção fica visível com a hora.</p>' +
+          '<h2>Vários autores, assinaturas próprias</h2>' +
+          '<p>O Caderno reúne vários tipsters. Cada edição é assinada por quem a escreveu, com nome e biografia na <a href="#/autores">página dos autores</a>. Não há sinais comprados nem promessas de rendimento: cada palpite é uma opinião argumentada, publicada antes do jogo e revista depois — ganhe ou perca.</p>' +
+          '<p>Cada autor publica apenas as suas edições. As edições não se apagam. Se um palpite for corrigido, a correção fica visível com a hora.</p>' +
         '</section>' +
         '<section class="expediente-secao">' +
           '<span class="kicker kicker--acento">Como se lê um palpite</span>' +
@@ -547,14 +692,14 @@
         '</section>' +
         '<section class="expediente-secao">' +
           '<span class="kicker kicker--acento">Contacto</span>' +
-          '<h2>Falar com o autor</h2>' +
+          '<h2>Falar com a redação</h2>' +
           '<p>Dúvidas, correções ou pedidos sobre dados: <a href="mailto:ocadernodeapostas@gmail.com"><strong>ocadernodeapostas@gmail.com</strong></a>.</p>' +
         '</section>' +
         '<section class="expediente-secao">' +
           '<span class="kicker kicker--acento">Sobre este caderno</span>' +
           '<h2>O que é público e o que fica no teu navegador</h2>' +
-          '<p>As edições e os palpites são publicados pelo autor numa base de dados (Supabase) e aparecem aqui assim que são publicados. O ficheiro <code>data.js</code> fica como cópia estática de emergência, usada apenas se a base de dados não responder. Os teus talões e a tua banca ficam guardados apenas neste navegador (localStorage) e nunca saem daqui. Usa <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>' +
-          '<p>O carimbo de cada palpite (em aberto, ganha, perde…) é definido pelo autor e aplica-se a todos os leitores. O botão <strong>Liquidar à mão (demo)</strong> no Livro é apenas uma simulação local para testares o ciclo completo — não altera o estado público do palpite.</p>' +
+          '<p>As edições e os palpites são publicados pelos autores numa base de dados (Supabase) e aparecem aqui assim que são publicados. O ficheiro <code>data.js</code> fica como cópia estática de emergência, usada apenas se a base de dados não responder. Os teus talões e a tua banca ficam guardados apenas neste navegador (localStorage) e nunca saem daqui. Usa <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>' +
+          '<p>O carimbo de cada palpite (em aberto, ganha, perde…) é definido pelo autor da edição e aplica-se a todos os leitores. O botão <strong>Liquidar à mão (demo)</strong> no Livro é apenas uma simulação local para testares o ciclo completo — não altera o estado público do palpite.</p>' +
           '<p class="expediente-nota">Sem contas de leitor, sem custos. A sincronização do Livro entre dispositivos está prevista para quando houver utilizadores suficientes.</p>' +
         '</section>' +
       '</div>';
@@ -574,9 +719,9 @@
           "<p>As odds, os valores e a banca são introduzidos por ti e guardados no teu navegador. O talão é um instrumento de acompanhamento: não é um bilhete de aposta nem um comprovativo de pagamento, e não cria qualquer direito sobre prémios.</p>" +
           "<p>A liquidação dos palpites e o cálculo de lucros seguem as regras publicadas no Expediente.</p>"],
         ["4 · Conteúdo", "Textos, marca e identidade",
-          "<p>Os textos, a marca e a identidade visual do Caderno pertencem ao seu autor. Podes ler e partilhar ligações; não podes republicar o conteúdo comercialmente nem apresentá-lo como teu.</p>"],
+          "<p>Os textos são da responsabilidade de quem os assina. A marca e a identidade visual do Caderno pertencem ao seu proprietário. Podes ler e partilhar ligações; não podes republicar o conteúdo comercialmente nem apresentá-lo como teu.</p>"],
         ["5 · Sem garantias", "Risco e responsabilidade",
-          "<p>Não há promessa nem garantia de lucro. Resultados passados não garantem resultados futuros. O autor não responde por decisões de aposta tomadas com base no conteúdo, nem por alterações de odds, mercados ou regras feitas pelas casas de apostas.</p>"],
+          "<p>Não há promessa nem garantia de lucro. Resultados passados não garantem resultados futuros. Os autores e o proprietário do Caderno não respondem por decisões de aposta tomadas com base no conteúdo, nem por alterações de odds, mercados ou regras feitas pelas casas de apostas.</p>"],
         ["6 · Alterações, lei e contacto", "Condições gerais",
           "<p>Estes termos podem ser atualizados; a data da última revisão aparece no fim da página. Aplica-se a lei portuguesa. Para questões sobre estes termos, usa o contacto indicado no Expediente.</p>"]
       ]
@@ -586,16 +731,16 @@
       kicker: "Política de privacidade",
       secoes: [
         ["1 · Resumo", "Os talões ficam no teu navegador; o conteúdo vem de uma base de dados",
-          "<p>O Caderno não tem contas de leitor nem recolhe dados pessoais de quem visita. Os teus talões, a banca inicial, os resultados simulados e a preferência de tema ficam guardados apenas no teu dispositivo, em <code>localStorage</code>, e não são enviados ao autor. O conteúdo editorial (edições e palpites) é servido por uma base de dados alojada na Supabase.</p>"],
+          "<p>O Caderno não tem contas de leitor nem recolhe dados pessoais de quem visita. Os teus talões, a banca inicial, os resultados simulados e a preferência de tema ficam guardados apenas no teu dispositivo, em <code>localStorage</code>, e não são enviados aos autores. O conteúdo editorial (edições, palpites, nomes e biografias dos autores) é servido por uma base de dados alojada na Supabase.</p>"],
         ["2 · Dados no teu dispositivo", "O que é guardado localmente",
           "<ul><li>Talões: palpite associado, odd, valor e data de registo.</li><li>Banca inicial e resultados carimbados em modo de demonstração.</li><li>Preferência de tema claro ou escuro.</li></ul>" +
           "<p>Se limpares os dados do navegador, perdes o acesso a esses dados. Usa o botão <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>"],
         ["3 · Alojamento", "Registos técnicos dos fornecedores",
           "<p>O site é alojado no GitHub Pages e o conteúdo editorial é servido através da Supabase (base de dados). Estes fornecedores podem registar dados técnicos habituais (endereço IP, tipo de navegador, data e hora dos pedidos) por razões de segurança e funcionamento, nos termos das respetivas políticas de privacidade.</p>"],
         ["4 · Cookies e analítica", "Sem rastreadores",
-          "<p>Esta versão não usa cookies, pixéis nem ferramentas de analítica. A área de administração — reservada ao autor — guarda a sessão de entrada no armazenamento local desse navegador. Se algo mudar para os leitores, esta política será atualizada antes de qualquer recolha.</p>"],
-        ["5 · Quando existirem contas", "Sincronização entre dispositivos e acesso do autor",
-          "<p>Para sincronizar o Livro será pedido o teu email (autenticação por ligação mágica) e guardados o email e os dados do Livro associados à conta. Finalidade: prestar o serviço de sincronização. Base legal: execução do contrato. Os dados não são vendidos. Podes pedir acesso, retificação, eliminação ou portabilidade, e reclamar junto da CNPD. O subcontratante para a base de dados e autenticação é a Supabase. O email do autor é usado apenas para a autenticação da área de administração.</p>"],
+          "<p>Esta versão não usa cookies, pixéis nem ferramentas de analítica. A área de administração — reservada aos autores — guarda a sessão de entrada no armazenamento local desse navegador. Se algo mudar para os leitores, esta política será atualizada antes de qualquer recolha.</p>"],
+        ["5 · Quando existirem contas", "Sincronização entre dispositivos e acesso dos autores",
+          "<p>Para sincronizar o Livro será pedido o teu email (autenticação por ligação mágica) e guardados o email e os dados do Livro associados à conta. Finalidade: prestar o serviço de sincronização. Base legal: execução do contrato. Os dados não são vendidos. Podes pedir acesso, retificação, eliminação ou portabilidade, e reclamar junto da CNPD. O subcontratante para a base de dados e autenticação é a Supabase. Os emails dos autores são usados apenas para a autenticação da área de administração e nunca são mostrados no site.</p>"],
         ["6 · Alterações", "Revisão desta política",
           "<p>Esta política é revista sempre que o tratamento de dados mude. A data da última revisão aparece no fim da página.</p>"]
       ]
@@ -674,6 +819,13 @@
       else { html = naoEncontradaHTML("Edição inválida."); }
     }
     else if (vista === "arquivo") { html = vistaArquivo(); ativo = "arquivo"; }
+    else if (vista === "autores") { html = vistaAutores(); ativo = "autores"; }
+    else if (vista === "autor") {
+      var slugAutor = "";
+      try { slugAutor = decodeURIComponent(partes[1] || ""); } catch (e) { slugAutor = ""; }
+      if (slugAutor) { html = vistaAutor(slugAutor); ativo = "autores"; }
+      else { html = naoEncontradaHTML("Autor inválido."); ativo = "autores"; }
+    }
     else if (vista === "livro") { html = vistaLivro(); ativo = "livro"; }
     else if (vista === "expediente") { html = vistaExpediente(); ativo = "expediente"; }
     else if (vista === "termos" || vista === "privacidade" || vista === "jogo-responsavel") {
@@ -849,6 +1001,7 @@
         '</div>' +
         '<h2 id="dlg-titulo" tabindex="-1">Palpite n.º ' + (tip ? tip.id : "?") + '</h2>' +
         '<dl class="talao-recibo-dados">' +
+          linhaRecibo("Autor", d.info ? autorDeEdicao(d.info.edicao).nome : "—") +
           linhaRecibo("Evento", tip ? tip.evento : "—") +
           linhaRecibo("Seleção", tip ? tip.selecao : "—") +
           linhaRecibo("Mercado", tip ? tip.mercado : "—") +
@@ -1025,7 +1178,8 @@
     pronta = true;
     render();
   }, function () {
-    aplicarDados(window.CADERNO_DATA || { bankrollInicial: 200, edicoes: [] });
+    var estatico = window.CADERNO_DATA || { bankrollInicial: 200, edicoes: [] };
+    aplicarDados(normalizarDados(estatico.edicoes || [], estatico.autores || [], estatico.bankrollInicial));
     pronta = true;
     render();
     if (CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) {

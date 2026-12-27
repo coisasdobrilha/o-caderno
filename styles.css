@@ -321,6 +321,22 @@ main {
   font-size: 0.98rem;
 }
 
+.byline {
+  margin: 0.9rem 0 0;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+.byline a {
+  color: var(--tinta);
+  font-weight: 600;
+  text-decoration-color: var(--acento);
+  text-underline-offset: 0.2em;
+}
+.byline a:hover { color: var(--acento); }
+
 .aviso-arquivo {
   margin: 0 0 1.6rem;
   padding: 0.7rem 0.9rem;
@@ -533,6 +549,16 @@ html[data-tema="escuro"] .selo { mix-blend-mode: normal; }
 .arquivo-titulo { margin: 0 0 0.25rem; font-size: 1.32rem; font-weight: 650; line-height: 1.15; letter-spacing: -0.01em; }
 .arquivo-titulo a { text-decoration: none; }
 .arquivo-titulo a:hover { text-decoration: underline; text-decoration-color: var(--acento); }
+.arquivo-autor {
+  margin: 0 0 0.2rem;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+.arquivo-autor a { color: var(--tinta); font-weight: 600; text-decoration-color: var(--acento); }
+.arquivo-autor a:hover { color: var(--acento); }
 .arquivo-resumo { margin: 0; font-family: var(--mono); font-size: 0.72rem; color: var(--tinta-suave); }
 .arquivo-seta {
   font-family: var(--mono);
@@ -546,6 +572,41 @@ html[data-tema="escuro"] .selo { mix-blend-mode: normal; }
   padding-bottom: 0.1rem;
 }
 .arquivo-seta:hover { color: var(--acento); }
+
+/* ---------- Autores ---------- */
+
+.autores-lista { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--tinta); }
+.autor-cartao {
+  display: grid;
+  gap: 0.55rem;
+  padding: 1.3rem 0 1.4rem;
+  border-bottom: 1px solid var(--linha);
+}
+.autor-cartao-topo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+}
+.autor-cartao h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+.autor-cartao h2 a { text-decoration: none; }
+.autor-cartao h2 a:hover { color: var(--tinta); text-decoration: underline; text-decoration-color: var(--acento); }
+.autor-cartao .arquivo-seta { justify-self: start; }
+.autor-bio { margin: 0; max-width: 62ch; color: var(--tinta-suave); font-size: 1rem; line-height: 1.55; }
+.autor-bio--destaque {
+  margin: -0.7rem 0 1.8rem;
+  padding-left: 1rem;
+  border-left: 3px solid var(--acento);
+  color: var(--tinta);
+  font-size: 1.08rem;
+}
 
 /* ---------- O Livro ---------- */
 
@@ -1118,6 +1179,57 @@ a.tema:hover { color: var(--papel); }
 }
 .admin-item-meta { margin: 0; font-family: var(--mono); font-size: 0.68rem; color: var(--tinta-suave); line-height: 1.6; }
 .admin-item-acoes { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.admin-item--inativo { opacity: 0.72; }
+
+.admin-abas {
+  display: flex; flex-wrap: wrap; gap: 0.3rem;
+  margin: -0.2rem 0 1.2rem; border-bottom: 1px solid var(--linha-forte);
+}
+.admin-aba {
+  appearance: none; background: none; border: 1px solid transparent; border-bottom: none;
+  margin-bottom: -1px; padding: 0.45rem 0.85rem; cursor: pointer;
+  font-family: var(--mono); font-size: 0.7rem; font-weight: 600;
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--tinta-suave);
+}
+.admin-aba:hover { color: var(--tinta); }
+.admin-aba--ativa {
+  color: var(--tinta); background: var(--papel);
+  border-color: var(--linha-forte); border-bottom: 1px solid var(--papel);
+}
+.admin-aba:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+.admin-item--autor .autor-bio { margin-top: 0.3rem; font-size: 0.92rem; }
+
+.admin-filtro-autor {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem;
+  margin: 0 0 1.1rem;
+}
+.admin-filtro-autor label {
+  font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.11em;
+  text-transform: uppercase; color: var(--tinta-suave);
+}
+.admin-filtro-autor select {
+  padding: 0.4rem 0.5rem; font-family: var(--mono); font-size: 0.78rem;
+  color: var(--tinta); background: var(--papel);
+  border: 1px solid var(--linha-forte); border-radius: 0;
+}
+.admin-autor-perfil { display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; align-items: baseline; }
+.admin-autor-slug { font-family: var(--mono); font-size: 0.68rem; color: var(--tinta-fraca); }
+.admin-autor-slug a { color: var(--tinta-suave); text-decoration-color: var(--acento); }
+.admin-autor-slug a:hover { color: var(--acento); }
+.admin-autor-form {
+  border: 1px solid var(--linha-forte); background: var(--papel);
+  padding: 1rem 1rem 0.5rem; margin-bottom: 1.4rem;
+}
+.admin-autor-form h2 { margin: 0 0 0.7rem; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
+.admin-byline {
+  margin: 0 0 0.9rem; padding: 0.5rem 0.7rem;
+  border-left: 3px solid var(--linha-forte);
+  font-family: var(--mono); font-size: 0.7rem; color: var(--tinta-suave);
+}
+.admin-byline strong { color: var(--tinta); }
+.admin-etiqueta--tipster { color: var(--tinta-suave); }
+.admin-etiqueta--proprietario { color: var(--acento); }
+.admin-etiqueta--inativo { color: var(--anulada); border-style: dashed; }
 .admin-etiqueta {
   display: inline-block; font-family: var(--mono); font-size: 0.6rem; font-weight: 600;
   letter-spacing: 0.1em; text-transform: uppercase;

@@ -4,9 +4,22 @@
    Para atualizar: node scripts/gerar-data.js */
 window.CADERNO_DATA = {
   "bankrollInicial": 200,
+  "autores": [
+    {
+      "slug": "redacao",
+      "nome": "Redação",
+      "bio": "Ideias e contas de quem abre O Caderno.",
+      "ativo": true
+    }
+  ],
   "edicoes": [
     {
       "numero": 13,
+      "autor": {
+        "slug": "redacao",
+        "nome": "Redação",
+        "bio": "Ideias e contas de quem abre O Caderno."
+      },
       "data": "2026-12-26",
       "hora": "19:20",
       "manchete": "Uma entrada para fechar o Boxing Day: o City em Newcastle.",

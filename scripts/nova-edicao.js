@@ -108,6 +108,15 @@ function main() {
     process.exit(1);
   }
 
+  const config = lerSeExistir(path.join(DIR_CONTEUDO, "config.json")) || {};
+  const autor = config.autor && typeof config.autor === "object" && !Array.isArray(config.autor)
+    ? {
+        slug: String(config.autor.slug || "").trim(),
+        nome: String(config.autor.nome || "").trim(),
+        bio: typeof config.autor.bio === "string" ? config.autor.bio.trim() : ""
+      }
+    : { slug: "redacao", nome: "Redação", bio: "Ideias e contas de quem abre O Caderno." };
+
   const hora = horaLocal();
   const tips = [];
   for (let i = 0; i < opcoes.palpites; i++) {
@@ -133,6 +142,7 @@ function main() {
   const rascunho = {
     rascunho: true,
     numero: proximoNumero,
+    autor: autor,
     data: data,
     hora: hora,
     manchete: "A manchete da edição de " + data + ".",
@@ -145,7 +155,7 @@ function main() {
   fs.writeFileSync(destino, JSON.stringify(rascunho, null, 2) + "\n", "utf8");
 
   console.log("Rascunho criado: " + path.relative(RAIZ, destino));
-  console.log("  Edição n.º " + proximoNumero + " · " + tips.length + " palpite(s) " + tips[0].id + "–" + tips[tips.length - 1].id);
+  console.log("  Edição n.º " + proximoNumero + " · por " + (autor.nome || autor.slug) + " · " + tips.length + " palpite(s) " + tips[0].id + "–" + tips[tips.length - 1].id);
   console.log("");
   console.log("Próximos passos:");
   console.log("  1. Edita o ficheiro e substitui os textos de exemplo (manchete, intro, equipas, tese…).");

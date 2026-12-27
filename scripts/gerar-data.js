@@ -15,6 +15,38 @@ const DIR_CONTEUDO = path.join(RAIZ, "conteudo");
 const ESTADOS = ["pendente", "ganha", "perde", "anulada", "meia-ganha", "meia-perde"];
 const RISCOS = ["baixo", "médio", "alto"];
 const CAMPOS_TEXTO = ["competicao", "evento", "mercado", "selecao", "horaRef", "tese"];
+const SLUG_AUTOR = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const AUTOR_PADRAO = {
+  slug: "redacao",
+  nome: "Redação",
+  bio: "Ideias e contas de quem abre O Caderno."
+};
+
+function normalizarAutor(a) {
+  const b = a && typeof a === "object" && !Array.isArray(a) ? a : AUTOR_PADRAO;
+  return {
+    slug: String(b.slug || "").trim(),
+    nome: String(b.nome || "").trim(),
+    bio: typeof b.bio === "string" ? b.bio.trim() : ""
+  };
+}
+
+function validarAutor(a, origem) {
+  const erros = [];
+  const exigir = (cond, msg) => { if (!cond) erros.push(origem + ": " + msg); };
+  if (!a || typeof a !== "object" || Array.isArray(a)) {
+    erros.push(origem + ": tem de ser um objeto com slug, nome e bio");
+    return erros;
+  }
+  exigir(typeof a.slug === "string" && a.slug === a.slug.trim() && SLUG_AUTOR.test(a.slug) && a.slug.length >= 2 && a.slug.length <= 40,
+    'slug inválido (minúsculas, números e hífens; 2 a 40 caracteres, ex.: "ana-silva")');
+  exigir(typeof a.nome === "string" && a.nome.trim().length >= 1 && a.nome.trim().length <= 80,
+    "nome tem de ter entre 1 e 80 caracteres");
+  if (a.bio !== undefined) {
+    exigir(typeof a.bio === "string" && a.bio.trim().length <= 600, "bio tem de ser texto (até 600 caracteres)");
+  }
+  return erros;
+}
 
 function lerJSONFicheiro(caminho) {
   // Aceita ficheiros com BOM (alguns editores no Windows acrescentam-no).
@@ -25,7 +57,7 @@ function lerJSON(relativo) {
   return lerJSONFicheiro(path.join(DIR_CONTEUDO, relativo));
 }
 
-function validarEdicao(ed, origem) {
+function validarEdicao(ed, origem, autorPadrao) {
   const erros = [];
   const exigir = (cond, msg) => { if (!cond) erros.push(origem + ": " + msg); };
   if (!ed || typeof ed !== "object" || Array.isArray(ed)) {
@@ -36,6 +68,7 @@ function validarEdicao(ed, origem) {
     erros.push(origem + ": ainda está marcada como rascunho — apaga a linha \"rascunho\": true quando estiver pronta a publicar");
     return erros;
   }
+  erros.push.apply(erros, validarAutor(ed.autor !== undefined ? ed.autor : autorPadrao, origem + " > autor"));
   exigir(Number.isInteger(ed.numero) && ed.numero > 0, "numero tem de ser um inteiro positivo");
   exigir(typeof ed.data === "string" && /^\d{4}-\d{2}-\d{2}$/.test(ed.data), "data tem de estar no formato AAAA-MM-DD");
   exigir(typeof ed.hora === "string" && /^\d{2}:\d{2}$/.test(ed.hora), "hora tem de estar no formato HH:MM");
@@ -77,6 +110,14 @@ function main() {
   const bancaInicial = Number.isFinite(config.bancaInicial) && config.bancaInicial > 0 ? config.bancaInicial : 200;
   const incluirDemos = config.incluirDemos !== false;
 
+  // Autor por omissão (usado nas edições que não trazem o seu próprio bloco "autor").
+  let autorPadrao = AUTOR_PADRAO;
+  if (config && config.autor !== undefined) {
+    const problemasAutor = validarAutor(config.autor, "conteudo/config.json > autor");
+    if (problemasAutor.length) erros.push.apply(erros, problemasAutor);
+    else autorPadrao = normalizarAutor(config.autor);
+  }
+
   const edicoes = [];
 
   if (incluirDemos) {
@@ -86,9 +127,12 @@ function main() {
       else {
         demo.forEach((ed, i) => {
           const origem = "conteudo/demo/edicoes.json [edição " + ((ed && ed.numero) || "#" + (i + 1)) + "]";
-          const problemas = validarEdicao(ed, origem);
+          const problemas = validarEdicao(ed, origem, autorPadrao);
           if (problemas.length) erros.push.apply(erros, problemas);
-          else edicoes.push(Object.assign({}, ed, { demo: true }));
+          else edicoes.push(Object.assign({}, ed, {
+            demo: true,
+            autor: normalizarAutor(ed.autor !== undefined ? ed.autor : autorPadrao)
+          }));
         });
       }
     } catch (e) {
@@ -107,9 +151,12 @@ function main() {
         erros.push("conteudo/edicoes/" + f + ": JSON inválido (" + e.message + ")");
         return;
       }
-      const problemas = validarEdicao(ed, "conteudo/edicoes/" + f);
+      const problemas = validarEdicao(ed, "conteudo/edicoes/" + f, autorPadrao);
       if (problemas.length) erros.push.apply(erros, problemas);
-      else edicoes.push(Object.assign({}, ed, { demo: false }));
+      else edicoes.push(Object.assign({}, ed, {
+        demo: false,
+        autor: normalizarAutor(ed.autor !== undefined ? ed.autor : autorPadrao)
+      }));
     });
   }
 
@@ -125,6 +172,22 @@ function main() {
     });
   });
 
+  // Lista de autores para o diretório público (fallback). Um slug = um perfil.
+  const autores = [];
+  const autoresPorSlug = new Map();
+  edicoes.forEach((ed) => {
+    const a = ed.autor;
+    const existente = autoresPorSlug.get(a.slug);
+    if (!existente) {
+      const copia = { slug: a.slug, nome: a.nome, bio: a.bio, ativo: true };
+      autoresPorSlug.set(a.slug, copia);
+      autores.push(copia);
+    } else if (existente.nome !== a.nome || existente.bio !== a.bio) {
+      erros.push("Autor com o slug \"" + a.slug + "\" tem nome ou bio diferentes entre edições (" +
+        existente.nome + " / " + a.nome + "). Usa o mesmo perfil em todas as edições.");
+    }
+  });
+
   if (erros.length) {
     console.error("Não foi possível gerar data.js. Corrige:");
     erros.forEach((e) => console.error("  - " + e));
@@ -132,8 +195,9 @@ function main() {
   }
 
   edicoes.sort((a, b) => String(b.data).localeCompare(String(a.data)) || b.numero - a.numero);
+  autores.sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
 
-  const dados = { bankrollInicial: bancaInicial, edicoes: edicoes };
+  const dados = { bankrollInicial: bancaInicial, autores: autores, edicoes: edicoes };
   const cabecalho = [
     "/* GERADO AUTOMATICAMENTE por scripts/gerar-data.js — não editar à mão.",
     "   Cópia estática de emergência (fallback) e semente: conteudo/config.json e conteudo/edicoes/*.json",
@@ -162,7 +226,8 @@ function main() {
   const reais = edicoes.filter((e) => !e.demo);
   const demos = edicoes.filter((e) => e.demo);
   const palpites = edicoes.reduce((n, e) => n + e.tips.length, 0);
-  console.log("data.js gerado: " + reais.length + " edição(ões) real(is), " + demos.length + " demo, " + palpites + " palpites.");
+  console.log("data.js gerado: " + reais.length + " edição(ões) real(is), " + demos.length + " demo, " +
+    palpites + " palpites, " + autores.length + " autor(es).");
   if (reais.length === 0) console.log("Ainda não há edições reais em conteudo/edicoes/ — copia conteudo/modelo-edicao.json para começar.");
 }
 

@@ -28,10 +28,18 @@
   var sessao = lerSessao();
   var emailAdmin = "";
   var emailLogin = "";
+  var autorAtual = null;
+  var autores = [];
+  var filtroAutor = "todos";
+  var autorForm = null;
+  var aba = "edicoes";
   var edicoes = [];
   var rascunho = null;
   var vista = "carregando";
   var mensagem = null;
+  var criandoEdicao = false;
+  var adicionandoPalpite = false;
+  var guardandoAutor = false;
 
   /* ---------- Utilitários ---------- */
 
@@ -60,6 +68,27 @@
     try {
       return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
     } catch (e) { return new Date().toTimeString().slice(0, 5); }
+  }
+
+  function slugValido(s) {
+    return typeof s === "string" && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s) && s.length >= 2 && s.length <= 40;
+  }
+
+  function emailValido(s) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || "").trim());
+  }
+
+  function rotuloPapel(papel) {
+    return papel === "proprietario" ? "Proprietário" : "Tipster";
+  }
+
+  function autorDeEdicao(ed) {
+    if (ed && ed.autor) return ed.autor;
+    return { id: (ed && ed.autor_id) || "", slug: "", nome: "—" };
+  }
+
+  function autorAtualEhProprietario() {
+    return !!(autorAtual && autorAtual.papel === "proprietario");
   }
 
   /* ---------- Datas em Europe/Lisbon (o agendamento é sempre hora de Lisboa) ---------- */
@@ -231,6 +260,7 @@
       if (!msg && typeof corpo === "string") msg = corpo.slice(0, 200);
       var erro = new Error(msg || ("HTTP " + res.status));
       erro.status = res.status;
+      if (corpo && corpo.code) erro.code = corpo.code;
       throw erro;
     }
     return corpo;
@@ -294,6 +324,16 @@
 
   /* ---------- Arranque / autenticação ---------- */
 
+  async function multiAutorDisponivel() {
+    try {
+      var ativo = await pedir("/rest/v1/rpc/multi_autor_ativo", { method: "POST", body: "{}" });
+      return ativo === true;
+    } catch (e) {
+      if (e && (e.status === 404 || /could not find|does not exist|schema cache|PGRST202/i.test(e.message || ""))) return false;
+      throw e;
+    }
+  }
+
   async function iniciar() {
     if (!API || !KEY) { vista = "sem-config"; render(); return; }
     var doHash = extrairSessaoDoHash();
@@ -304,9 +344,28 @@
     try {
       var user = await pedir("/auth/v1/user");
       emailAdmin = (user && user.email) || "";
-      var admin = await pedir("/rest/v1/rpc/sou_admin", { method: "POST", body: "{}" });
-      if (admin !== true) { vista = "sem-permissao"; render(); return; }
+      if (!(await multiAutorDisponivel())) {
+        autorAtual = null;
+        vista = "sem-migracao";
+        render();
+        return;
+      }
+      var eu = await pedir("/rest/v1/rpc/eu_autor", { method: "POST", body: "{}" });
+      if (!eu || !eu.id) {
+        autorAtual = null;
+        vista = "sem-permissao";
+        render();
+        return;
+      }
+      autorAtual = eu;
+      emailAdmin = eu.email || emailAdmin;
       await carregarEdicoes();
+      if (autorAtualEhProprietario()) await carregarAutores();
+      else autores = [];
+      filtroAutor = "todos";
+      autorForm = null;
+      aba = "edicoes";
+      mensagem = null;
       vista = "painel";
       render();
     } catch (e) {
@@ -349,6 +408,11 @@
     }
     guardarSessao(null);
     emailAdmin = "";
+    autorAtual = null;
+    autores = [];
+    filtroAutor = "todos";
+    autorForm = null;
+    aba = "edicoes";
     rascunho = null;
     edicoes = [];
     vista = "login";
@@ -359,31 +423,40 @@
   /* ---------- Dados ---------- */
 
   async function carregarEdicoes() {
-    var linhas = await pedir("/rest/v1/editions?select=*,tips(*)&order=numero.desc");
-    edicoes = (Array.isArray(linhas) ? linhas : []).map(function (e) {
+    var souProprietario = autorAtualEhProprietario();
+    var filtro = "";
+    if (!souProprietario && autorAtual && autorAtual.id) {
+      filtro = "&autor_id=eq." + encodeURIComponent(autorAtual.id);
+    }
+    var linhas = await pedir("/rest/v1/editions?select=*,autor:autores(id,slug,nome,bio,ativo),tips(*)&order=numero.desc" + filtro);
+    edicoes = (Array.isArray(linhas) ? linhas : []).filter(function (e) {
+      return souProprietario || !autorAtual || e.autor_id === autorAtual.id;
+    }).map(function (e) {
       var tips = (Array.isArray(e.tips) ? e.tips : []).slice().sort(function (a, b) {
         return (Number(a.ordem) || 0) - (Number(b.ordem) || 0) || String(a.id).localeCompare(String(b.id));
       });
-      return Object.assign({}, e, { tips: tips });
+      var infoAutor = Array.isArray(e.autor) ? e.autor[0] : e.autor;
+      return Object.assign({}, e, { autor: infoAutor || null, tips: tips });
     });
   }
 
-  function proximoId(idsUsados) {
-    var max = 0;
-    idsUsados.forEach(function (id) {
-      var n = parseInt(String(id), 10);
-      if (Number.isFinite(n) && n > max) max = n;
+  async function carregarAutores() {
+    if (!autorAtualEhProprietario()) { autores = []; return; }
+    var linhas = await pedir("/rest/v1/rpc/admin_listar_autores", { method: "POST", body: "{}" });
+    autores = (Array.isArray(linhas) ? linhas : []).map(function (a) {
+      return {
+        id: a.id, slug: a.slug, nome: a.nome, bio: a.bio || "",
+        ativo: !!a.ativo, email: a.email || "", papel: a.papel || "tipster",
+        edicoes: Number(a.edicoes) || 0, criado_em: a.criado_em
+      };
     });
-    return String(max + 1).padStart(3, "0");
   }
 
-  function todosIds(excluirEdicao) {
-    var ids = [];
-    edicoes.forEach(function (e) {
-      if (excluirEdicao != null && Number(e.numero) === Number(excluirEdicao)) return;
-      (e.tips || []).forEach(function (t) { ids.push(String(t.id)); });
+  function edicoesVisiveis() {
+    if (!autorAtualEhProprietario() || filtroAutor === "todos") return edicoes;
+    return edicoes.filter(function (ed) {
+      return (ed.autor_id || autorDeEdicao(ed).id) === filtroAutor;
     });
-    return ids;
   }
 
   function novaTip(id, horaRef) {
@@ -393,22 +466,47 @@
     };
   }
 
-  function novoRascunho() {
-    var maxNum = edicoes.reduce(function (m, e) { return Math.max(m, Number(e.numero) || 0); }, 0);
-    var ids = todosIds(null);
-    var proximo = maxNum + 1;
-    rascunho = {
-      numero: proximo,
-      data: hojeLisboa(),
-      hora: horaLisboa(),
-      manchete: "", intro: "", nota: "",
-      publicado: false, publicado_em: null, agendarPara: "",
-      tips: [novaTip(proximoId(ids))],
-      _novo: true
-    };
-    vista = "editor";
-    mensagem = null;
-    render();
+  async function novoRascunho() {
+    if (criandoEdicao) return;
+    criandoEdicao = true;
+    try {
+      // A base de dados atribui os números (globais) para não haver colisões entre autores.
+      var res = await Promise.all([
+        pedir("/rest/v1/rpc/proximo_numero_edicao", { method: "POST", body: "{}" }),
+        pedir("/rest/v1/rpc/proximo_id_palpite", { method: "POST", body: "{}" })
+      ]);
+      var numero = Number(res[0]);
+      var idPalpite = String(res[1] || "");
+      if (!Number.isFinite(numero) || !idPalpite) throw new Error("A base de dados não devolveu a numeração.");
+
+      var autorId = autorAtual.id;
+      if (autorAtualEhProprietario() && filtroAutor !== "todos") {
+        var escolhido = autores.find(function (a) { return a.id === filtroAutor && a.ativo; });
+        if (escolhido) autorId = escolhido.id;
+      }
+
+      rascunho = {
+        numero: numero,
+        autor_id: autorId,
+        data: hojeLisboa(),
+        hora: horaLisboa(),
+        manchete: "", intro: "", nota: "",
+        publicado: false, publicado_em: null, agendarPara: "",
+        tips: [novaTip(idPalpite)],
+        _novo: true
+      };
+      vista = "editor";
+      mensagem = null;
+      criandoEdicao = false;
+      render();
+    } catch (e) {
+      criandoEdicao = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      var texto = e.message || "erro desconhecido";
+      if (/row-level security|permission denied/i.test(texto)) texto = "A tua conta não tem permissão para criar edições.";
+      mensagem = { tipo: "erro", texto: "Não foi possível criar a edição: " + texto };
+      render();
+    }
   }
 
   function editarEdicao(numero) {
@@ -416,6 +514,7 @@
     if (!ed) return;
     rascunho = {
       numero: Number(ed.numero),
+      autor_id: ed.autor_id || (ed.autor && ed.autor.id) || "",
       data: ed.data,
       hora: ed.hora,
       manchete: ed.manchete,
@@ -448,7 +547,7 @@
         '<p>Esta área publica edições numa base de dados Supabase. Para a ligar:</p>' +
         '<ol class="admin-passos">' +
           '<li>Cria um projeto em <strong>supabase.com</strong> (plano gratuito).</li>' +
-          '<li>No <strong>SQL Editor</strong>, corre as migrações por ordem (<code>20261226000001_esquema_inicial.sql</code> e <code>20261227000002_agendamento.sql</code>) e depois <code>supabase/seed.sql</code>.</li>' +
+          '<li>No <strong>SQL Editor</strong>, corre as migrações por ordem (<code>20261226000001_esquema_inicial.sql</code>, <code>20261227000002_agendamento.sql</code> e <code>20261227000003_autores.sql</code>) e depois <code>supabase/seed.sql</code>.</li>' +
           '<li>Em <strong>Authentication → URL Configuration</strong>, adiciona como Redirect URL o endereço desta página (<code>admin.html</code>).</li>' +
           '<li>Em <strong>Project Settings → API</strong>, copia o <em>Project URL</em> e a chave <em>anon / publishable</em> para <code>config.js</code>.</li>' +
         '</ol>' +
@@ -458,7 +557,7 @@
 
   function htmlLogin() {
     return '' +
-      '<div class="vista-cabeca"><h1>Entrada</h1><p class="kicker">Só o autor publica</p></div>' +
+      '<div class="vista-cabeca"><h1>Entrada</h1><p class="kicker">Só autores autorizados publicam</p></div>' +
       '<div class="admin-cartao">' +
         '<p>Entra com o teu email. Recebes uma ligação mágica da Supabase; ao abri-la neste dispositivo, esta página fica com a sessão iniciada.</p>' +
         msgHTML() +
@@ -467,7 +566,7 @@
             '<input id="email-admin" name="email" type="email" autocomplete="email" inputmode="email" required placeholder="nome@exemplo.com" value="' + esc(emailLogin) + '"></div>' +
           '<div class="admin-form-acoes"><button class="botao botao--acento" type="submit">Enviar link de entrada</button></div>' +
         '</form>' +
-        '<p class="campo-ajuda">O email tem de constar em <code>admin_emails</code>. O link abre esta página e inicia sessão; se não chegar, confirma o spam.</p>' +
+        '<p class="campo-ajuda">O email tem de estar registado como autor pelo proprietário do Caderno (separador <strong>Autores</strong>). O link abre esta página e inicia sessão; se não chegar, confirma o spam.</p>' +
       '</div>';
   }
 
@@ -475,8 +574,18 @@
     return '' +
       '<div class="vista-cabeca"><h1>Sem permissão</h1><p class="kicker">Conta não autorizada</p></div>' +
       '<div class="admin-cartao">' +
-        '<p>A conta <strong>' + esc(emailAdmin || "(desconhecida)") + '</strong> não está autorizada a publicar.</p>' +
-        '<p>Confirma que este email está na tabela <code>admin_emails</code> da base de dados e volta a entrar.</p>' +
+        '<p>A conta <strong>' + esc(emailAdmin || "(desconhecida)") + '</strong> não está ligada a nenhum autor ativo.</p>' +
+        '<p>Pede ao proprietário do Caderno para adicionar ou reativar o teu email no separador <strong>Autores</strong> (ou confirma <code>admin_emails</code> no SQL Editor) e volta a entrar.</p>' +
+        '<div class="admin-form-acoes"><button class="botao" type="button" data-sair>Sair</button></div>' +
+      '</div>';
+  }
+
+  function htmlSemMigracao() {
+    return '' +
+      '<div class="vista-cabeca"><h1>Falta uma migração</h1><p class="kicker">Área de administração por atualizar</p></div>' +
+      '<div class="admin-cartao">' +
+        '<p>A base de dados ainda não tem o suporte a vários autores. No <strong>SQL Editor</strong> da Supabase, corre o ficheiro <code>supabase/migrations/20261227000003_autores.sql</code> e volta a entrar.</p>' +
+        '<p>Nada foi alterado e o site público continua a funcionar.</p>' +
         '<div class="admin-form-acoes"><button class="botao" type="button" data-sair>Sair</button></div>' +
       '</div>';
   }
@@ -488,9 +597,22 @@
     return tips.length + " palpite" + (tips.length === 1 ? "" : "s") + " · " + partes.join(" · ");
   }
 
-  function htmlPainel() {
-    var itens = edicoes.map(function (ed) {
+  function htmlAbas() {
+    if (!autorAtualEhProprietario()) return "";
+    function botao(id, rotulo) {
+      var ativa = aba === id;
+      return '<button class="admin-aba' + (ativa ? " admin-aba--ativa" : "") + '" type="button" data-aba="' + id + '" aria-pressed="' + (ativa ? "true" : "false") + '">' + rotulo + "</button>";
+    }
+    return '<nav class="admin-abas" aria-label="Secções da administração">' + botao("edicoes", "Edições") + botao("autores", "Autores") + "</nav>";
+  }
+
+  function htmlAbaEdicoes() {
+    var lista = edicoesVisiveis();
+    var souProprietario = autorAtualEhProprietario();
+    var itens = lista.map(function (ed) {
       var estado = estadoPublicacao(ed);
+      var autor = autorDeEdicao(ed);
+      var nomeAutor = autor.nome || "—";
       var classeItem = "", etiqueta = "", meta = "", acoes = "";
       if (estado === "publicada") {
         etiqueta = '<span class="admin-etiqueta admin-etiqueta--publicada">Publicada</span>';
@@ -513,7 +635,7 @@
       return '' +
         '<li class="admin-item' + classeItem + '">' +
           '<div class="admin-item-info">' +
-            '<p class="kicker">Edição n.º ' + esc(ed.numero) + ' · ' + esc(fmtDataISO(ed.data)) + ' · ' + esc(ed.hora) + '</p>' +
+            '<p class="kicker">Edição n.º ' + esc(ed.numero) + ' · Por ' + esc(nomeAutor) + ' · ' + esc(fmtDataISO(ed.data)) + ' · ' + esc(ed.hora) + '</p>' +
             "<h2>" + esc(ed.manchete || "(sem manchete)") + "</h2>" +
             '<p class="admin-item-meta">' + etiqueta + ' ' + esc(resumoPalpites(ed)) + meta + "</p>" +
           "</div>" +
@@ -521,19 +643,112 @@
         "</li>";
     }).join("");
 
+    var filtro = "";
+    if (souProprietario && autores.length > 1) {
+      var opcoes = '<option value="todos"' + (filtroAutor === "todos" ? " selected" : "") + '>Todos os autores</option>' +
+        autores.map(function (a) {
+          return '<option value="' + esc(a.id) + '"' + (filtroAutor === a.id ? " selected" : "") + ">" +
+            esc(a.nome) + (a.ativo ? "" : " (inativo)") + "</option>";
+        }).join("");
+      filtro = '<div class="admin-filtro-autor"><label for="filtro-autor">Filtrar por autor</label>' +
+        '<select id="filtro-autor">' + opcoes + "</select></div>";
+    }
+
+    var intro = souProprietario
+      ? "Publica uma edição nova, agenda-a, corrige uma existente ou gere quem escreve. Vês as edições de todos os autores; cada tipster só vê e edita as suas. O site público lê esta lista em tempo real; as edições agendadas só aparecem à hora marcada."
+      : "Publica uma edição nova, agenda-a para uma data futura ou abre uma existente para corrigir a odd, liquidar palpites ou despublicar. Só vês e editas as tuas edições. O site público lê esta lista em tempo real; as edições agendadas só aparecem à hora marcada.";
+
+    var vazio;
+    if (souProprietario && filtroAutor !== "todos") {
+      vazio = '<div class="vazio"><p>Este autor ainda não tem edições.</p><p>Cria a primeira com <strong>Nova edição</strong>.</p></div>';
+    } else {
+      vazio = '<div class="vazio"><p>Ainda não há edições na base de dados.</p><p>Cria a primeira com <strong>Nova edição</strong> ou corre o <code>supabase/seed.sql</code> para copiar a edição n.º 13.</p></div>';
+    }
+
+    return '<p class="admin-intro">' + intro + "</p>" + filtro +
+      (lista.length ? '<ul class="admin-lista">' + itens + "</ul>" : vazio);
+  }
+
+  function htmlAutorForm() {
+    var f = autorForm;
+    var editando = !!f.id;
+    var ehProprio = editando && f.id === autorAtual.id;
+    var ehOwner = f.papel === "proprietario";
+    return '' +
+      '<form id="form-autor" class="admin-autor-form admin-form" novalidate>' +
+        "<h2>" + (editando ? "Editar autor" : "Novo autor") + "</h2>" +
+        '<div class="admin-grelha admin-grelha--2">' +
+          '<div class="campo"><label for="autor-nome">Nome (assinatura)</label>' +
+            '<input id="autor-nome" name="nome" type="text" required maxlength="80" autocomplete="off" value="' + esc(f.nome) + '" placeholder="Nome do autor"></div>' +
+          '<div class="campo"><label for="autor-slug">Slug (endereço público)</label>' +
+            '<input id="autor-slug" name="slug" type="text" required maxlength="40" autocomplete="off" spellcheck="false" value="' + esc(f.slug) + '" placeholder="ana-silva"></div>' +
+          '<div class="campo"><label for="autor-email">Email (entrada no /admin)</label>' +
+            '<input id="autor-email" name="email" type="email" required autocomplete="off" spellcheck="false" value="' + esc(f.email) + '" placeholder="ana@exemplo.com"' + (ehProprio ? " readonly" : "") + '></div>' +
+          '<div class="campo"><label for="autor-bio">Biografia curta (opcional)</label>' +
+            '<textarea id="autor-bio" name="bio" rows="2" maxlength="600" placeholder="Uma ou duas frases sobre o autor.">' + esc(f.bio) + "</textarea></div>" +
+        "</div>" +
+        (editando
+          ? '<div class="campo admin-campo-check"><label class="admin-check"><input name="ativo" type="checkbox"' + (f.ativo ? " checked" : "") + (ehOwner ? " disabled" : "") + "> Autor ativo (pode entrar e publicar)</label></div>"
+          : "") +
+        '<p class="campo-ajuda">O slug é o endereço público: <code>#/autor/</code> + slug. O email nunca aparece no site; serve apenas para o autor pedir a ligação mágica de entrada.' +
+          (ehProprio ? " Para mudar o teu próprio email, altera <code>admin_emails</code> no SQL Editor e volta a entrar." : "") + "</p>" +
+        '<p class="erro" id="admin-erro-autor" role="alert"></p>' +
+        '<div class="admin-form-acoes">' +
+          '<button class="botao botao--acento" type="submit"' + (guardandoAutor ? " disabled" : "") + ">" + (editando ? "Guardar alterações" : "Criar autor") + "</button>" +
+          '<button class="botao botao--texto" type="button" data-fechar-autor>Cancelar</button>' +
+        "</div>" +
+      "</form>";
+  }
+
+  function htmlAbaAutores() {
+    var formulario = autorForm ? htmlAutorForm() : "";
+    var itens = autores.map(function (a) {
+      var ehProprio = a.papel === "proprietario";
+      var acoes = '<button class="botao" type="button" data-editar-autor="' + esc(a.id) + '">Editar</button>';
+      if (!ehProprio) {
+        acoes += '<button class="botao botao--texto" type="button" data-alternar-autor="' + esc(a.id) + '">' + (a.ativo ? "Desativar" : "Reativar") + "</button>";
+      }
+      acoes += '<a class="botao botao--texto" href="index.html#/autor/' + encodeURIComponent(a.slug) + '" target="_blank" rel="noopener">Ver no site ↗</a>';
+      return '' +
+        '<li class="admin-item admin-item--autor' + (a.ativo ? "" : " admin-item--inativo") + '">' +
+          '<div class="admin-item-info">' +
+            '<p class="kicker">' + (a.edicoes === 1 ? "1 edição" : a.edicoes + " edições") + "</p>" +
+            "<h2>" + esc(a.nome) + "</h2>" +
+            '<p class="admin-autor-perfil">' +
+              '<span class="admin-etiqueta ' + (ehProprio ? "admin-etiqueta--proprietario" : "admin-etiqueta--tipster") + '">' + esc(rotuloPapel(a.papel)) + "</span>" +
+              (a.ativo ? "" : '<span class="admin-etiqueta admin-etiqueta--inativo">Inativo</span>') +
+              '<span class="admin-autor-slug">#' + esc(a.slug) + ' · <a href="mailto:' + esc(a.email) + '">' + esc(a.email) + "</a></span>" +
+            "</p>" +
+            (a.bio ? '<p class="autor-bio">' + esc(a.bio) + "</p>" : "") +
+          "</div>" +
+          '<div class="admin-item-acoes">' + acoes + "</div>" +
+        "</li>";
+    }).join("");
+
+    return formulario +
+      '<p class="admin-intro">Cada autor tem um perfil público (nome, slug e biografia) e um email de entrada. Os tipsters só veem e editam as suas edições; tu vês e editas tudo. Os emails nunca aparecem no site público. Para convidar alguém, cria aqui o autor e diz-lhe para pedir a ligação mágica em <code>admin.html</code> com esse email.</p>' +
+      (autores.length
+        ? '<ul class="admin-lista">' + itens + "</ul>"
+        : '<div class="vazio"><p>Ainda não há autores.</p></div>');
+  }
+
+  function htmlPainel() {
+    var souProprietario = autorAtualEhProprietario();
+    var naAbaAutores = souProprietario && aba === "autores";
+    var acoesCabeca = naAbaAutores
+      ? '<button class="botao botao--acento" type="button" data-novo-autor>Novo autor</button>' +
+        '<button class="botao botao--texto" type="button" data-sair>Sair</button>'
+      : '<button class="botao botao--acento" type="button" data-nova>' + (criandoEdicao ? "A criar…" : "Nova edição") + "</button>" +
+        '<button class="botao botao--texto" type="button" data-sair>Sair</button>';
     return '' +
       '<div class="admin-cabeca">' +
-        '<div><p class="kicker kicker--acento">Sessão · ' + esc(emailAdmin) + '</p><h1>Edições</h1></div>' +
-        '<div class="admin-acoes">' +
-          '<button class="botao botao--acento" type="button" data-nova>Nova edição</button>' +
-          '<button class="botao botao--texto" type="button" data-sair>Sair</button>' +
-        '</div>' +
-      '</div>' +
+        '<div><p class="kicker kicker--acento">' + esc(rotuloPapel(autorAtual.papel)) + " · " + esc(autorAtual.nome) + " · " + esc(emailAdmin) + "</p>" +
+          "<h1>" + (naAbaAutores ? "Autores" : "Edições") + "</h1></div>" +
+        '<div class="admin-acoes">' + acoesCabeca + "</div>" +
+      "</div>" +
+      htmlAbas() +
       msgHTML() +
-      '<p class="admin-intro">Publica uma edição nova, agenda-a para uma data futura ou abre uma existente para corrigir a odd, liquidar palpites ou despublicar. O site público lê esta lista em tempo real; as edições agendadas só aparecem à hora marcada.</p>' +
-      (edicoes.length
-        ? '<ul class="admin-lista">' + itens + "</ul>"
-        : '<div class="vazio"><p>Ainda não há edições na base de dados.</p><p>Cria a primeira com <strong>Nova edição</strong> ou corre o <code>supabase/seed.sql</code> para copiar a edição n.º 13.</p></div>');
+      (naAbaAutores ? htmlAbaAutores() : htmlAbaEdicoes());
   }
 
   function opcoesHTML(lista, atual, rotulos) {
@@ -550,7 +765,7 @@
           '<button class="botao botao--texto" type="button" data-remover-palpite>Remover</button>' +
         '</header>' +
         '<div class="admin-grelha admin-grelha--3">' +
-          '<div class="campo"><label>ID</label><input data-campo="id" type="text" required maxlength="20" value="' + esc(tip.id) + '" placeholder="050"></div>' +
+          '<div class="campo"><label>ID (automático)</label><input data-campo="id" type="text" required maxlength="20" value="' + esc(tip.id) + '" readonly></div>' +
           '<div class="campo"><label>Unidades (u)</label><input data-campo="unidades" type="number" step="0.01" min="0.01" required value="' + esc(tip.unidades) + '"></div>' +
           '<div class="campo"><label>Odd de referência</label><input data-campo="odd" type="number" step="0.01" min="1.01" required value="' + esc(tip.odd) + '" placeholder="1.88"></div>' +
         '</div>' +
@@ -606,6 +821,21 @@
           '<span class="campo-ajuda" id="ajuda-publicar-em">Escolhe uma data futura para a edição aparecer sozinha à hora marcada; a Data e a Hora da edição acompanham. Vazio ou no passado: publica assim que guardares.</span>' +
         '</div>';
     }
+    var autorHTML;
+    if (autorAtualEhProprietario()) {
+      var autorEdicao = r.autor_id || "";
+      var opcoesAutor = autores.filter(function (a) { return a.ativo || a.id === autorEdicao; }).map(function (a) {
+        return '<option value="' + esc(a.id) + '"' + (a.id === autorEdicao ? " selected" : "") + ">" +
+          esc(a.nome) + " — " + esc(rotuloPapel(a.papel)) + (a.ativo ? "" : " (inativo)") + "</option>";
+      }).join("");
+      autorHTML = '<div class="campo"><label for="ed-autor">Autor (assinatura)</label>' +
+        '<select id="ed-autor" name="autorId" required>' + opcoesAutor + "</select>" +
+        '<span class="campo-ajuda">A edição é assinada por este autor e aparece com o nome dele no site.</span></div>';
+    } else {
+      var nomeProprio = autorDeEdicao({ autor: autorAtual }).nome || autorAtual.nome;
+      autorHTML = '<p class="admin-byline">Assinada por <strong>' + esc(nomeProprio) + "</strong> · o teu perfil público é " +
+        '<a href="index.html#/autor/' + encodeURIComponent(autorAtual.slug) + '" target="_blank" rel="noopener">#' + esc(autorAtual.slug) + " ↗</a></p>";
+    }
     return '' +
       '<form id="form-editor" class="admin-form" novalidate>' +
         '<div class="admin-cabeca">' +
@@ -622,6 +852,7 @@
             '<div class="campo"><label for="ed-data">Data</label><input id="ed-data" name="data" type="date" required value="' + esc(r.data) + '"></div>' +
             '<div class="campo"><label for="ed-hora">Hora</label><input id="ed-hora" name="hora" type="time" required value="' + esc(r.hora) + '"></div>' +
           '</div>' +
+          autorHTML +
           publicacaoHTML +
           '<div class="campo"><label for="ed-manchete">Manchete</label><input id="ed-manchete" name="manchete" type="text" required maxlength="180" value="' + esc(r.manchete) + '" placeholder="Uma frase que abre a edição."></div>' +
           '<div class="campo"><label for="ed-intro">Intro</label><textarea id="ed-intro" name="intro" rows="3" required placeholder="O parágrafo de abertura.">' + esc(r.intro) + '</textarea></div>' +
@@ -634,7 +865,7 @@
         '<div id="admin-palpites">' + r.tips.map(tipFormHTML).join("") + '</div>' +
         '<p class="erro" id="admin-erro-editor" role="alert"></p>' +
         '<div class="admin-acoes admin-acoes--fim">' + acoes + '</div>' +
-        '<p class="campo-ajuda">Ao publicar, o site mostra a alteração de imediato; se escolheres uma data futura em <strong>Publicar em</strong>, a edição fica agendada e aparece sozinha à hora marcada. Rascunhos e edições agendadas ficam só visíveis aqui. Para liquidar um palpite, muda o campo <strong>Estado</strong> (e escreve a nota de estado) e guarda.</p>' +
+        '<p class="campo-ajuda">Ao publicar, o site mostra a alteração de imediato; se escolheres uma data futura em <strong>Publicar em</strong>, a edição fica agendada e aparece sozinha à hora marcada. Rascunhos e edições agendadas ficam só visíveis aqui. Para liquidar um palpite, muda o campo <strong>Estado</strong> (e escreve a nota de estado) e guarda. Os números das edições e os IDs dos palpites são atribuídos automaticamente pela base de dados para não colidirem entre autores.</p>' +
       '</form>';
   }
 
@@ -643,6 +874,7 @@
     else if (vista === "carregando") el.admin.innerHTML = '<div class="vazio"><p class="kicker">A abrir a administração…</p></div>';
     else if (vista === "login") el.admin.innerHTML = htmlLogin();
     else if (vista === "sem-permissao") el.admin.innerHTML = htmlSemPermissao();
+    else if (vista === "sem-migracao") el.admin.innerHTML = htmlSemMigracao();
     else if (vista === "painel") el.admin.innerHTML = htmlPainel();
     else if (vista === "editor") el.admin.innerHTML = htmlEditor();
     else el.admin.innerHTML = "";
@@ -692,15 +924,18 @@
       });
     });
     return {
-      numero: rascunho.numero, data: val("data"), hora: val("hora"),
+      numero: rascunho.numero,
+      autor_id: val("autorId") || (rascunho && rascunho.autor_id) || "",
+      data: val("data"), hora: val("hora"),
       manchete: val("manchete"), intro: val("intro"), nota: val("nota"),
       tips: tips, agendarPara: val("publicarEm"),
-      publicado: rascunho.publicado, publicado_em: rascunho.publicado_em, _novo: rascunho._novo
+      publicado: rascunho.publicado, publicado_em: rascunho.publicado_em
     };
   }
 
   function validarRascunho(dados) {
     var erros = [];
+    if (!dados.autor_id) erros.push("Falta escolher o autor.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dados.data)) erros.push("Data inválida.");
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(dados.hora)) erros.push("Hora inválida (HH:MM).");
     if (!dados.manchete) erros.push("Falta a manchete.");
@@ -751,17 +986,29 @@
 
   /* ---------- Ações ---------- */
 
-  function adicionarPalpite() {
+  async function adicionarPalpite() {
+    if (adicionandoPalpite) return;
     var dados = lerFormulario();
     if (!dados) return;
-    var ids = todosIds(rascunho.numero).concat(dados.tips.map(function (t) { return t.id; }));
-    dados.tips.push(novaTip(proximoId(ids), dados.hora || horaLisboa()));
-    rascunho = Object.assign({}, rascunho, dados, { tips: dados.tips });
-    render();
-    var blocos = document.querySelectorAll("[data-palpite]");
-    if (blocos.length) {
-      var primeiro = blocos[blocos.length - 1].querySelector('[data-campo="id"]');
-      if (primeiro) primeiro.focus({ preventScroll: false });
+    adicionandoPalpite = true;
+    try {
+      var novoId = String(await pedir("/rest/v1/rpc/proximo_id_palpite", { method: "POST", body: "{}" }) || "");
+      if (!novoId) throw new Error("A base de dados não devolveu um ID.");
+      dados.tips.push(novaTip(novoId, dados.hora || horaLisboa()));
+      rascunho = Object.assign({}, rascunho, dados, { tips: dados.tips });
+      adicionandoPalpite = false;
+      if (!document.getElementById("form-editor")) return;
+      render();
+      var blocos = document.querySelectorAll("[data-palpite]");
+      if (blocos.length) {
+        var ultimo = blocos[blocos.length - 1];
+        var foco = ultimo.querySelector('[data-campo="competicao"]');
+        if (foco) foco.focus({ preventScroll: false });
+      }
+    } catch (e) {
+      adicionandoPalpite = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      mostrarErroEditor("Não foi possível adicionar o palpite: " + (e.message || "erro desconhecido"));
     }
   }
 
@@ -853,7 +1100,8 @@
     if (!dados) return;
     var erros = validarRascunho(dados);
     if (erros.length) { mostrarErroEditor(erros.join(" ")); return; }
-    var original = edicoes.find(function (e) { return Number(e.numero) === Number(dados.numero); }) || null;
+    var numero = dados.numero;
+    var original = edicoes.find(function (e) { return Number(e.numero) === Number(numero); }) || null;
     var estadoOriginal = original ? estadoPublicacao(original) : "rascunho";
     var alvo = resolverAgendamento(modo, dados, original);
     if (alvo.erro) { mostrarErroEditor(alvo.erro); return; }
@@ -867,29 +1115,66 @@
         return;
       }
 
-      await pedir("/rest/v1/editions?on_conflict=numero", {
-        method: "POST",
-        headers: { Prefer: "resolution=merge-duplicates,return=representation" },
-        body: JSON.stringify({
-          numero: dados.numero, data: dados.data, hora: dados.hora,
-          manchete: dados.manchete, intro: dados.intro, nota: dados.nota,
-          publicado: alvo.publicado, publicado_em: alvo.publicado_em
-        })
-      });
+      var corpoEdicao = {
+        autor_id: dados.autor_id, data: dados.data, hora: dados.hora,
+        manchete: dados.manchete, intro: dados.intro, nota: dados.nota,
+        publicado: alvo.publicado, publicado_em: alvo.publicado_em
+      };
+      var respostaEdicao;
+      if (rascunho._novo) {
+        corpoEdicao.numero = numero;
+        respostaEdicao = await pedir("/rest/v1/editions", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify(corpoEdicao)
+        });
+        // A partir daqui a edição já existe: uma nova tentativa tem de atualizar, não inserir.
+        rascunho._novo = false;
+      } else {
+        respostaEdicao = await pedir("/rest/v1/editions?numero=eq." + encodeURIComponent(numero), {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify(corpoEdicao)
+        });
+      }
+      if (Array.isArray(respostaEdicao) && respostaEdicao.length === 0) {
+        throw new Error("A edição não foi guardada (sem permissão ou já não existe).");
+      }
 
-      var tipsCorpo = dados.tips.map(function (t, i) {
-        return {
-          id: t.id, edicao: dados.numero, ordem: i, destaque: t.destaque,
+      var tipsOriginais = original ? (original.tips || []) : [];
+      var idsOriginais = {};
+      tipsOriginais.forEach(function (t) { idsOriginais[String(t.id)] = true; });
+      var novos = [], existentes = [];
+      dados.tips.forEach(function (t, i) {
+        var linha = {
+          id: t.id, edicao: numero, ordem: i, destaque: t.destaque,
           unidades: Number(t.unidades), competicao: t.competicao, evento: t.evento,
           mercado: t.mercado, selecao: t.selecao, odd_ref: Number(t.odd), hora_ref: t.horaRef,
           risco: t.risco, tese: t.tese, estado: t.estado, nota_estado: t.notaEstado
         };
+        if (idsOriginais[String(t.id)]) existentes.push(linha);
+        else novos.push(linha);
       });
-      await pedir("/rest/v1/tips?on_conflict=id", {
-        method: "POST",
-        headers: { Prefer: "resolution=merge-duplicates,return=representation" },
-        body: JSON.stringify(tipsCorpo)
-      });
+      if (novos.length) {
+        // Só inserimos palpites novos (nunca upsert): um ID de outra edição falha em vez de a roubar.
+        await pedir("/rest/v1/tips", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify(novos)
+        });
+      }
+      for (var j = 0; j < existentes.length; j++) {
+        var camposTip = Object.assign({}, existentes[j]);
+        delete camposTip.id;
+        delete camposTip.edicao;
+        var respostaTip = await pedir(
+          "/rest/v1/tips?id=eq." + encodeURIComponent(existentes[j].id) + "&edicao=eq." + encodeURIComponent(numero),
+          { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(camposTip) }
+        );
+        if (Array.isArray(respostaTip) && respostaTip.length === 0) {
+          throw new Error("O palpite " + existentes[j].id + " não foi atualizado (sem permissão ou já não existe).");
+        }
+      }
 
       var avisoRemocao = "";
       if (original) {
@@ -898,7 +1183,7 @@
         var removidos = (original.tips || []).filter(function (t) { return !atuais[String(t.id)]; });
         for (var i = 0; i < removidos.length; i++) {
           try {
-            await pedir("/rest/v1/tips?id=eq." + encodeURIComponent(removidos[i].id) + "&edicao=eq." + encodeURIComponent(dados.numero), { method: "DELETE" });
+            await pedir("/rest/v1/tips?id=eq." + encodeURIComponent(removidos[i].id) + "&edicao=eq." + encodeURIComponent(numero), { method: "DELETE" });
           } catch (eRem) {
             avisoRemocao = " O palpite " + removidos[i].id + " não foi removido: " + (eRem.message || "erro");
           }
@@ -908,21 +1193,31 @@
       await carregarEdicoes();
       rascunho = null;
       vista = "painel";
-      if (modo === "despublicar") mensagem = { tipo: "ok", texto: "Edição n.º " + dados.numero + " despublicada. Deixou de aparecer no site." };
-      else if (modo === "cancelar_agendamento") mensagem = { tipo: "ok", texto: "Agendamento da edição n.º " + dados.numero + " cancelado. Ficou como rascunho." + avisoRemocao };
-      else if (modo === "rascunho") mensagem = { tipo: "ok", texto: "Rascunho da edição n.º " + dados.numero + " guardado." + avisoRemocao };
+      if (modo === "despublicar") mensagem = { tipo: "ok", texto: "Edição n.º " + numero + " despublicada. Deixou de aparecer no site." };
+      else if (modo === "cancelar_agendamento") mensagem = { tipo: "ok", texto: "Agendamento da edição n.º " + numero + " cancelado. Ficou como rascunho." + avisoRemocao };
+      else if (modo === "rascunho") mensagem = { tipo: "ok", texto: "Rascunho da edição n.º " + numero + " guardado." + avisoRemocao };
       else if (alvo.agendada) {
-        mensagem = { tipo: "ok", texto: (modo === "guardar" ? "Edição n.º " + dados.numero + " guardada. Continua agendada para " : "Edição n.º " + dados.numero + " agendada para ") +
+        mensagem = { tipo: "ok", texto: (modo === "guardar" ? "Edição n.º " + numero + " guardada. Continua agendada para " : "Edição n.º " + numero + " agendada para ") +
           fmtLisboa(alvo.publicado_em) + " (hora de Lisboa). Aparece sozinha no site à hora marcada." + avisoRemocao };
-      } else if (modo === "publicar_agora") mensagem = { tipo: "ok", texto: "Edição n.º " + dados.numero + " publicada agora. O site já está atualizado." + avisoRemocao };
+      } else if (modo === "publicar_agora") mensagem = { tipo: "ok", texto: "Edição n.º " + numero + " publicada agora. O site já está atualizado." + avisoRemocao };
       else if (original && estadoOriginal === "publicada") mensagem = { tipo: "ok", texto: "Alterações guardadas. O site já está atualizado." + avisoRemocao };
-      else mensagem = { tipo: "ok", texto: "Edição n.º " + dados.numero + " publicada. O site já está atualizado." + avisoRemocao };
+      else mensagem = { tipo: "ok", texto: "Edição n.º " + numero + " publicada. O site já está atualizado." + avisoRemocao };
       render();
     } catch (e) {
       bloquearBotoes(false);
       if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
       var texto = e.message || "erro desconhecido";
-      if (/row-level security|permission denied/i.test(texto)) texto = "A tua conta não tem permissão para esta operação (confirma admin_emails).";
+      if (e.code === "23505" || /duplicate key/i.test(texto)) {
+        if (/tips|Key \(id\)/i.test(texto)) texto = "O ID de um palpite já existe noutra edição. Remove esse palpite e volta a adicioná-lo para receber um ID novo. (" + texto + ")";
+        else if (/Key \(numero\)/i.test(texto)) texto = "O número de edição já existe. Volta ao painel e cria novamente a edição. (" + texto + ")";
+        else texto = "Já existe um registo com esses dados. (" + texto + ")";
+      } else if (/row-level security|permission denied/i.test(texto)) {
+        texto = "A tua conta não tem permissão para esta operação.";
+      }
+      // Mantém no editor o que estava no formulário e ressincroniza a lista com a base de dados.
+      rascunho = Object.assign({}, rascunho, dados);
+      try { await carregarEdicoes(); } catch (e2) {}
+      render();
       mostrarErroEditor("Não foi possível guardar: " + texto);
     }
   }
@@ -995,6 +1290,123 @@
     }
   }
 
+  /* ---------- Autores (só o proprietário) ---------- */
+
+  function mostrarErroAutor(texto) {
+    var alvo = document.getElementById("admin-erro-autor");
+    if (alvo) {
+      alvo.textContent = texto;
+      if (texto) alvo.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }
+
+  function lerFormAutor() {
+    var form = document.getElementById("form-autor");
+    if (!form) return null;
+    function val(nome) {
+      var c = form.querySelector('[name="' + nome + '"]');
+      return c ? c.value.trim() : "";
+    }
+    var ativoEl = form.querySelector('[name="ativo"]');
+    return {
+      nome: val("nome"),
+      slug: val("slug").toLowerCase(),
+      email: val("email").toLowerCase(),
+      bio: val("bio"),
+      ativo: ativoEl ? !!ativoEl.checked : true
+    };
+  }
+
+  async function guardarAutor() {
+    if (guardandoAutor || !autorForm) return;
+    var dados = lerFormAutor();
+    if (!dados) return;
+    var idAtual = autorForm.id || "";
+    var erros = [];
+    if (!dados.nome) erros.push("Falta o nome.");
+    if (!slugValido(dados.slug)) erros.push('Slug inválido: usa minúsculas, números e hífens (2 a 40 caracteres), ex.: "ana-silva".');
+    if (!emailValido(dados.email)) erros.push("Email inválido.");
+    if (dados.bio.length > 600) erros.push("A biografia não pode ter mais de 600 caracteres.");
+    if (autores.some(function (a) { return a.id !== idAtual && a.slug === dados.slug; })) erros.push('Já existe um autor com o slug "' + dados.slug + '".');
+    if (autores.some(function (a) { return a.id !== idAtual && String(a.email).toLowerCase() === dados.email; })) erros.push('Já existe um autor com o email "' + dados.email + '".');
+    if (erros.length) { mostrarErroAutor(erros.join(" ")); return; }
+
+    guardandoAutor = true;
+    var botao = document.querySelector('#form-autor button[type="submit"]');
+    if (botao) botao.disabled = true;
+    try {
+      if (idAtual) {
+        await pedir("/rest/v1/rpc/admin_atualizar_autor", {
+          method: "POST",
+          body: JSON.stringify({
+            p_id: idAtual, p_nome: dados.nome, p_slug: dados.slug,
+            p_email: dados.email, p_bio: dados.bio, p_ativo: dados.ativo
+          })
+        });
+        if (idAtual === autorAtual.id) {
+          autorAtual.nome = dados.nome;
+          autorAtual.slug = dados.slug;
+          autorAtual.bio = dados.bio;
+        }
+      } else {
+        await pedir("/rest/v1/rpc/admin_criar_autor", {
+          method: "POST",
+          body: JSON.stringify({ p_nome: dados.nome, p_slug: dados.slug, p_email: dados.email, p_bio: dados.bio })
+        });
+      }
+      guardandoAutor = false;
+      await Promise.all([carregarAutores(), carregarEdicoes()]);
+      mensagem = {
+        tipo: "ok",
+        texto: idAtual
+          ? 'Autor "' + dados.nome + '" atualizado.'
+          : 'Autor "' + dados.nome + '" criado. Já pode pedir a ligação mágica em /admin com o email ' + dados.email + "."
+      };
+      autorForm = null;
+      render();
+    } catch (e) {
+      guardandoAutor = false;
+      if (botao) botao.disabled = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      var texto = e.message || "erro desconhecido";
+      if (/row-level security|permission denied/i.test(texto)) texto = "Só o proprietário pode gerir autores.";
+      mostrarErroAutor("Não foi possível guardar: " + texto);
+    }
+  }
+
+  async function alternarAutorAtivo(id) {
+    var a = autores.find(function (x) { return x.id === id; });
+    if (!a) return;
+    if (a.papel === "proprietario") {
+      mensagem = { tipo: "erro", texto: "O proprietário não pode ser desativado." };
+      render();
+      return;
+    }
+    var ativar = !a.ativo;
+    var pergunta = ativar
+      ? "Reativar " + a.nome + "? Volta a poder entrar em /admin e publicar as suas edições."
+      : "Desativar " + a.nome + "? Deixa de conseguir entrar em /admin e o perfil sai da lista pública de autores. As edições publicadas continuam no site e podes reativá-lo quando quiseres.";
+    if (!window.confirm(pergunta)) return;
+    try {
+      await pedir("/rest/v1/rpc/admin_atualizar_autor", {
+        method: "POST",
+        body: JSON.stringify({
+          p_id: a.id, p_nome: a.nome, p_slug: a.slug, p_email: a.email,
+          p_bio: a.bio || "", p_ativo: ativar
+        })
+      });
+      await Promise.all([carregarAutores(), carregarEdicoes()]);
+      mensagem = {
+        tipo: "ok",
+        texto: ativar ? 'Autor "' + a.nome + '" reativado. Já pode voltar a entrar.' : 'Autor "' + a.nome + '" desativado. Já não consegue entrar em /admin.'
+      };
+    } catch (e) {
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      mensagem = { tipo: "erro", texto: "Não foi possível atualizar o autor: " + (e.message || "erro desconhecido") };
+    }
+    render();
+  }
+
   /* ---------- Eventos ---------- */
 
   el.admin.addEventListener("submit", function (e) {
@@ -1009,13 +1421,57 @@
         return;
       }
       pedirLink(email);
+    } else if (e.target && e.target.id === "form-autor") {
+      guardarAutor();
     }
   });
 
   el.admin.addEventListener("click", function (e) {
     var alvo;
     if ((alvo = e.target.closest("[data-sair]"))) { sair(); return; }
+    if ((alvo = e.target.closest("[data-aba]"))) {
+      aba = alvo.getAttribute("data-aba") === "autores" ? "autores" : "edicoes";
+      autorForm = null;
+      mensagem = null;
+      render();
+      return;
+    }
     if (e.target.closest("[data-nova]")) { novoRascunho(); return; }
+    if (e.target.closest("[data-novo-autor]")) {
+      autorForm = { id: "", nome: "", slug: "", email: "", bio: "", ativo: true, papel: "tipster" };
+      render();
+      var campoNome = document.getElementById("autor-nome");
+      if (campoNome) {
+        campoNome.focus();
+        campoNome.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+      return;
+    }
+    if ((alvo = e.target.closest("[data-editar-autor]"))) {
+      var autorSel = autores.find(function (a) { return a.id === alvo.getAttribute("data-editar-autor"); });
+      if (!autorSel) return;
+      autorForm = {
+        id: autorSel.id, nome: autorSel.nome, slug: autorSel.slug, email: autorSel.email,
+        bio: autorSel.bio || "", ativo: !!autorSel.ativo, papel: autorSel.papel
+      };
+      mensagem = null;
+      render();
+      var campoNomeEd = document.getElementById("autor-nome");
+      if (campoNomeEd) {
+        campoNomeEd.focus();
+        campoNomeEd.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+      return;
+    }
+    if (e.target.closest("[data-fechar-autor]")) {
+      autorForm = null;
+      render();
+      return;
+    }
+    if ((alvo = e.target.closest("[data-alternar-autor]"))) {
+      alternarAutorAtivo(alvo.getAttribute("data-alternar-autor"));
+      return;
+    }
     if ((alvo = e.target.closest("[data-editar]"))) { editarEdicao(alvo.getAttribute("data-editar")); return; }
     if ((alvo = e.target.closest("[data-publicar]"))) { alternarPublicacao(alvo.getAttribute("data-publicar"), true); return; }
     if ((alvo = e.target.closest("[data-despublicar]"))) { alternarPublicacao(alvo.getAttribute("data-despublicar"), false); return; }
@@ -1040,6 +1496,13 @@
       mensagem = null;
       render();
       return;
+    }
+  });
+
+  el.admin.addEventListener("change", function (e) {
+    if (e.target && e.target.id === "filtro-autor") {
+      filtroAutor = e.target.value || "todos";
+      render();
     }
   });
 

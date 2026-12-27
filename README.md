@@ -1,8 +1,8 @@
 # O Caderno
 
-Jornal pessoal de apostas: palpites em prosa, contas em linha. Um único tipster, interface só de texto, sem logótipos nem dependências.
+Jornal coletivo de apostas: palpites em prosa, contas em linha. Vários tipsters, cada um com assinatura própria, interface só de texto, sem logótipos nem dependências.
 
-**Estado:** online em <https://coisasdobrilha.github.io/o-caderno/>. Edição n.º 13 (26/12/2026) publicada e liquidada (palpite 050, ganha). **Fase 1 concluída:** o site lê as edições do Supabase e o autor publica, agenda, corrige odds e liquida em `/admin.html` sem commit nem deploy. O **agendamento de publicação** está implementado (código pronto; requer aplicar a migração `20261227000002_agendamento.sql` no projeto Supabase). Se a base falhar, o site usa a cópia estática `data.js`. Contas de leitores e sincronização do Livro ficam para a Fase 2.
+**Estado:** online em <https://coisasdobrilha.github.io/o-caderno/>. Edição n.º 13 (26/12/2026) publicada e liquidada (palpite 050, ganha), assinada por Redação. **Fase 1 concluída:** o site lê as edições do Supabase e os autores publicam, agendam, corrigem odds e liquidam em `/admin.html` sem commit nem deploy. O **agendamento de publicação** está ativo (migração `20261227000002_agendamento.sql` aplicada). O **modo de vários autores** está implementado no código e requer aplicar `supabase/migrations/20261227000003_autores.sql` no projeto Supabase; até lá, o `/admin` mostra "Falta uma migração" e o site público continua a funcionar com a assinatura de recurso (Redação). Se a base falhar, o site usa a cópia estática `data.js`. Contas de leitores e sincronização do Livro ficam para a Fase 2.
 
 ## Abrir localmente
 
@@ -18,25 +18,25 @@ O Livro, a banca e o tema ficam no `localStorage` do navegador onde abrires o si
 ## Estrutura
 
 ```
-index.html                  site público (SPA por hash)
-admin.html                  área privada do autor: publicar, agendar, corrigir odds, liquidar
+index.html                  site público (SPA por hash): edição, arquivo, autores, Livro, expediente e páginas legais
+admin.html                  área privada dos autores: edições, agendamento, liquidação e gestão de autores
 styles.css                  identidade: papel e tinta, tipografia, carimbos, responsivo
-app.js                      site: conteúdo (Supabase → fallback data.js), talão, Livro, exportação
-admin.js                    administração: login por ligação mágica, editor de edições e palpites
+app.js                      site: conteúdo (Supabase → fallback data.js), assinaturas, autores, talão, Livro, exportação
+admin.js                    administração: login por ligação mágica, editor de edições e palpites, separador Autores
 config.js                   URL + chave anon do Supabase (público; nunca a service_role)
-data.js                     GERADO por scripts/gerar-data.js — cópia estática de emergência
+data.js                     GERADO por scripts/gerar-data.js — cópia estática de emergência (inclui autores)
 fonts/                      Fraunces + JetBrains Mono (self-hosted, OFL)
 conteudo/
-  config.json               banca inicial por omissão e interruptor de demos
-  demo/edicoes.json         4 edições fictícias (marcadas como demo no site)
-  edicoes/                  edições em JSON (arquivo/semente do modo estático)
+  config.json               banca inicial, interruptor de demos e autor por omissão (fallback)
+  demo/edicoes.json         4 edições fictícias (marcadas como demo no site; usam o autor por omissão)
+  edicoes/                  edições em JSON (arquivo/semente do modo estático), cada uma com o seu autor
   modelo-edicao.json        modelo para copiar ao criar uma edição em JSON
 scripts/gerar-data.js       valida conteudo/, regenera data.js e os ?v=hash dos assets (Node, sem dependências)
-scripts/nova-edicao.js      cria o rascunho da próxima edição em JSON (n.º, data e IDs seguintes)
+scripts/nova-edicao.js      cria o rascunho da próxima edição em JSON (n.º, data, IDs e autor por omissão)
 supabase/
-  migrations/               esquema SQL: editions, tips, admin_emails, RLS, agendamento (+ Fase 2: profiles, bets)
-  seed.sql                  copia a edição n.º 13 para a base de dados (opcional)
-  README.md                 guia passo a passo do Supabase e da administração
+  migrations/               esquema SQL: base, agendamento e autores (editions, tips, autores, admin_emails, RLS, RPCs)
+  seed.sql                  copia a edição n.º 13 para a base de dados (opcional, assinada pelo proprietário)
+  README.md                 guia passo a passo do Supabase, das migrações e da administração
 .github/workflows/          validação automática: conteúdo, data.js/HTML em sincronia, sintaxe
 _headers                    cabeçalhos de segurança/cache (Cloudflare Pages e Netlify)
 .nojekyll                   diz ao GitHub Pages para servir os ficheiros tal como estão
@@ -45,36 +45,42 @@ robots.txt                  indexação
 
 ## Publicar pelo site (Supabase)
 
-1. Segue o guia em [`supabase/README.md`](supabase/README.md): criar o projeto, correr as migrações e o `seed.sql`, autorizar o email em `admin_emails` e preencher `config.js`. Num projeto já existente, falta só aplicar `supabase/migrations/20261227000002_agendamento.sql`.
-2. Abre `https://coisasdobrilha.github.io/o-caderno/admin.html` e entra com o email de administração (ligação mágica).
-3. **Nova edição** → preenche os campos e os palpites → **Publicar edição** (ou guardar rascunho). Sem commit, sem deploy.
-4. **Agendar:** no editor, preenche **Publicar em** com uma data/hora futura de Lisboa → o botão passa a **Agendar para …** → clicar. A edição fica **Agendada** (invisível no site) e aparece sozinha à hora marcada, no primeiro carregamento da página. A Data e a Hora da edição acompanham a data escolhida. Numa agendada: **Guardar alterações** reagenda, **Publicar agora** publica já e **Cancelar agendamento** volta a rascunho.
-5. **Liquidar:** *Editar / liquidar* → muda o **Estado** do palpite e escreve a **Nota de estado** → **Guardar alterações**. O carimbo aparece logo a todos os leitores.
-6. **Corrigir a odd:** edita o campo **Odd de referência** e guarda. Os talões já registados mantêm a odd que cada pessoa introduziu.
+1. Segue o guia em [`supabase/README.md`](supabase/README.md): criar o projeto, correr as migrações por ordem (`20261226000001_esquema_inicial.sql`, `20261227000002_agendamento.sql`, `20261227000003_autores.sql`), o `seed.sql` e preencher `config.js`. Num projeto que já tem a Fase 1 e o agendamento, falta só aplicar `supabase/migrations/20261227000003_autores.sql`.
+2. Abre `https://coisasdobrilha.github.io/o-caderno/admin.html` e entra com o email de administração (ligação mágica). O proprietário inicial é **Redação** (`#redacao`), ligado a `ocadernodeapostas@gmail.com`.
+3. **Convidar um tipster:** separador **Autores** (só o proprietário vê) → **Novo autor** → nome (assinatura), slug (endereço público em `#/autor/:slug`), email de entrada e biografia curta → **Criar autor**. Não há emails automáticos: diz ao tipster para pedir a ligação mágica em `/admin.html` com esse email. O email nunca aparece no site público. O próprio proprietário pode editar o seu perfil em **Autores** (para mudar o próprio email, altera `admin_emails` no SQL Editor).
+4. **Nova edição** → o proprietário escolhe o **Autor (assinatura)**; cada tipster assina sempre com o seu próprio perfil. Preenche os campos e os palpites → **Publicar edição** (ou guardar rascunho). Sem commit, sem deploy.
+5. **Numeração automática:** ao abrir *Nova edição* e ao adicionar palpites, a base de dados atribui o próximo número de edição e o próximo ID de palpite (`proximo_numero_edicao()` / `proximo_id_palpite()`), numa sequência global partilhada por todos os autores. O campo do ID é só de leitura. Rascunhos abandonados e palpites removidos podem deixar buracos na numeração (é aceite).
+6. **Quem vê o quê:** o proprietário vê e gere todas as edições (com filtro por autor e possibilidade de mudar a assinatura de qualquer edição); cada tipster só vê e edita as suas. Os números e IDs nunca colidem entre autores.
+7. **Agendar:** no editor, preenche **Publicar em** com uma data/hora futura de Lisboa → o botão passa a **Agendar para …** → clicar. A edição fica **Agendada** (invisível no site) e aparece sozinha à hora marcada, no primeiro carregamento da página. A Data e a Hora da edição acompanham a data escolhida. Numa agendada: **Guardar alterações** reagenda, **Publicar agora** publica já e **Cancelar agendamento** volta a rascunho.
+8. **Liquidar:** *Editar / liquidar* → muda o **Estado** do palpite e escreve a **Nota de estado** → **Guardar alterações**. O carimbo aparece logo a todos os leitores.
+9. **Corrigir a odd:** edita o campo **Odd de referência** e guarda. Os talões já registados mantêm a odd que cada pessoa introduziu.
+10. **Desativar um autor:** separador **Autores** → **Desativar**. Deixa de conseguir entrar no `/admin` (mostra "Sem permissão"), o perfil sai da lista pública de autores e `#/autor/:slug` passa a mostrar "Perfil arquivado". As edições publicadas continuam no site. **Reativar** repõe o acesso. O proprietário não pode ser desativado.
+11. **Páginas públicas:** `#/autores` lista os autores ativos (com contagem de edições e biografia); `#/autor/:slug` mostra a biografia e as edições publicadas desse autor; cada edição, linha do arquivo e talão do Livro indica o autor.
 
-O site público lê `GET /rest/v1/editions?...&publicado=eq.true` com a chave anon. Por RLS, só recebe edições publicadas e já devidas (`publicado_em <= now()` do servidor, ou nulo em publicações antigas); as agendadas ficam escondidas até à hora. Se a base não responder em 6 segundos, mostra a cópia estática `data.js` e avisa o leitor. O agendamento não precisa de cron: é a própria base que decide quando a edição passa a ser visível.
+O site público lê `GET /rest/v1/editions?...&publicado=eq.true&select=...,autor:autores(...)` com a chave anon. Por RLS, só recebe edições publicadas e já devidas (`publicado_em <= now()` do servidor, ou nulo em publicações antigas); as agendadas ficam escondidas até à hora. Se a base não responder em 6 segundos, mostra a cópia estática `data.js` e avisa o leitor. O agendamento não precisa de cron: é a própria base que decide quando a edição passa a ser visível. Antes da migração de autores, o site público deteta a ausência da relação com `autores` e usa a consulta antiga (sem assinatura da base; mostra Redação como recurso).
 
 ## Fluxo estático / cópia de emergência (`conteudo/` e `data.js`)
 
 Continua a servir para testes locais sem Supabase, para o arquivo em JSON e como rede de segurança se a base falhar. O fluxo antigo mantém-se:
 
 1. Cria o rascunho: `node scripts/nova-edicao.js` (data de hoje) ou `node scripts/nova-edicao.js 2026-12-28 --palpites 3`.
-   - O script lê as edições existentes, escolhe o próximo `numero` e os próximos `id` de palpite, e cria `conteudo/edicoes/AAAA-MM-DD.json` com `"rascunho": true`.
+   - O script lê as edições existentes, escolhe o próximo `numero` e os próximos `id` de palpite, copia o autor por omissão de `conteudo/config.json` e cria `conteudo/edicoes/AAAA-MM-DD.json` com `"rascunho": true`.
    - Enquanto `"rascunho": true` estiver no ficheiro, `gerar-data.js` recusa publicar.
-2. Edita o ficheiro (manchete, intro, nota, equipas, mercado, seleção, odd, risco, tese) e **apaga a linha `"rascunho": true`**. Regras validadas:
+2. Edita o ficheiro (manchete, intro, nota, equipas, mercado, seleção, odd, risco, tese e, se quiseres, o bloco `autor` com `slug`, `nome` e `bio`) e **apaga a linha `"rascunho": true`**. Regras validadas:
    - `numero` inteiro único; `data` `AAAA-MM-DD`; `hora` `HH:MM`;
+   - `autor` opcional (por omissão usa o de `conteudo/config.json`): `slug` em minúsculas/números/hífens (2–40 caracteres), `nome` (1–80) e `bio` (até 600); o mesmo `slug` tem de ter o mesmo `nome` e a mesma `bio` em todas as edições;
    - `id` de palpite único em todas as edições (texto, ex.: `"050"`);
    - `estado` em `pendente | ganha | perde | anulada | meia-ganha | meia-perde`;
    - `risco` em `baixo | médio | alto`; `odd >= 1.01`; `unidades > 0`.
-3. Corre `node scripts/gerar-data.js`. Se houver erros, o `data.js` não é tocado. O script também atualiza os `?v=hash` de `styles.css`, `config.js`, `data.js` e `app.js` no `index.html` e os de `styles.css`, `config.js` e `admin.js` no `admin.html`.
-4. Abre o site e confirma a edição de hoje, o arquivo e o talão.
+3. Corre `node scripts/gerar-data.js`. Se houver erros, o `data.js` não é tocado. O script gera também a lista `autores` (um perfil por slug) e atualiza os `?v=hash` de `styles.css`, `config.js`, `data.js` e `app.js` no `index.html` e os de `styles.css`, `config.js` e `admin.js` no `admin.html`.
+4. Abre o site e confirma a edição de hoje, a assinatura, o arquivo, `#/autores` e o talão.
 5. Commit e push — o deploy publica em ~1 minuto. O GitHub Actions (`Validar conteúdo`) confirma o conteúdo e a sincronia.
 
 Nota: uma edição publicada pelo `/admin` **não** atualiza sozinha o `data.js` de emergência; este fica com o último retrato estático. Para o atualizar, replica a edição em `conteudo/edicoes/` e corre o gerador.
 
-As edições são ordenadas por `data` (mais recente primeiro); a primeira é a "edição de hoje". Para esconder as edições de demonstração no modo estático, põe `"incluirDemos": false` em `conteudo/config.json` e volta a correr o script.
+As edições são ordenadas por `data` (mais recente primeiro); a mais recente é a "edição de hoje". Para esconder as edições de demonstração no modo estático, põe `"incluirDemos": false` em `conteudo/config.json` e volta a correr o script.
 
-Estados e liquidação: `ganha` → `valor × (odd − 1)`; `perde` → `−valor`; `anulada` → `0`; `meia-ganha` → metade do lucro; `meia-perde` → metade do valor perdido. No modo dinâmico o autor define o estado no `/admin` e todos os leitores o herdam; o botão "Liquidar à mão (demo)" no Livro é só uma simulação local do leitor.
+Estados e liquidação: `ganha` → `valor × (odd − 1)`; `perde` → `−valor`; `anulada` → `0`; `meia-ganha` → metade do lucro; `meia-perde` → metade do valor perdido. No modo dinâmico o autor da edição define o estado no `/admin` e todos os leitores o herdam; o botão "Liquidar à mão (demo)" no Livro é só uma simulação local do leitor.
 
 ## Publicar online (0 €)
 
@@ -96,7 +102,7 @@ Estados e liquidação: `ganha` → `valor × (odd − 1)`; `perde` → `−valo
 
 ## Base de dados (Supabase)
 
-Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL no Supabase; `editions`/`tips` são a fonte de verdade do conteúdo e `admin_emails` + `sou_admin()` + RLS restringem a escrita ao autor. O agendamento usa `publicado_em` no futuro: a política pública só mostra edições com `publicado_em <= now()`, por isso a edição aparece sozinha à hora marcada sem cron. `profiles`/`bets`/`v_apostas_resumo` ficam prontos para a Fase 2 (contas e Livro sincronizado). A chave `anon` é pública; a `service_role` nunca vai para o browser.
+Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL no Supabase; `editions`/`tips` são a fonte de verdade do conteúdo; `autores` guarda os perfis públicos (slug, nome, bio, ativo; sem emails); `admin_emails` liga cada email autorizado a um autor (`autor_id`) e a um papel (`proprietario` ou `tipster`). As políticas RLS deixam cada tipster ler e escrever apenas as suas edições e palpites, o proprietário gere tudo e o público só vê o que já está publicado. A gestão de autores passa por RPCs (`eu_autor`, `admin_listar_autores`, `admin_criar_autor`, `admin_atualizar_autor`, `multi_autor_ativo`); a numeração global por `proximo_numero_edicao()` e `proximo_id_palpite()`. O agendamento usa `publicado_em` no futuro: a política pública só mostra edições com `publicado_em <= now()`, por isso a edição aparece sozinha à hora marcada sem cron. `profiles`/`bets`/`v_apostas_resumo` ficam prontos para a Fase 2 (contas e Livro sincronizado). A chave `anon` é pública; a `service_role` nunca vai para o browser.
 
 ## Antes de publicar a sério — checklist
 
@@ -104,9 +110,11 @@ Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL 
 - [x] Publicado em GitHub Pages: <https://coisasdobrilha.github.io/o-caderno/>.
 - [x] Primeira edição real (n.º 13) publicada e liquidada; demos escondidas (`incluirDemos: false`).
 - [ ] Rever os textos legais com apoio jurídico antes do lançamento comercial.
-- [ ] Testar no telemóvel: edição, talão, Livro, arquivo.
+- [ ] Testar no telemóvel: edição, talão, Livro, arquivo, autores.
 - [x] (Fase 1) criar projeto Supabase, correr migração + seed, preencher `config.js`, testar `/admin` (login, publicar rascunho, editar odd, liquidar, despublicar).
-- [ ] (Agendamento) aplicar `supabase/migrations/20261227000002_agendamento.sql` no Supabase e testar uma edição agendada (invisível até à hora, visível depois).
+- [x] (Agendamento) aplicar `supabase/migrations/20261227000002_agendamento.sql` no Supabase.
+- [ ] (Vários autores) aplicar `supabase/migrations/20261227000003_autores.sql` no Supabase e confirmar no `/admin` o separador **Autores**, a numeração automática e as páginas `#/autores` e `#/autor/redacao`.
+- [ ] (Vários autores) criar um tipster de teste no separador **Autores**, entrar com outra conta e confirmar que só vê e edita as suas edições; testar desativar e reativar.
 - [ ] (Fase 2) contas de leitores, sync do Livro e proteção de dados pessoais.
 - [ ] Domínio próprio (opcional).
 - [ ] Mover `_headers` para Cloudflare Pages/Netlify se quiseres CSP ativa (o GitHub Pages ignora `_headers`).
@@ -122,14 +130,15 @@ git commit -m "Edição n.º 14"
 git push
 ```
 
-Depois de ligado o Supabase, publicar conteúdo **não** precisa de Git: é tudo no `/admin.html`. O Git só muda quando alteras código, `config.js` ou a cópia estática.
+Depois de ligado o Supabase, publicar conteúdo **não** precisa de Git: é tudo no `/admin.html`. O Git só muda quando alteras código, `config.js`, migrações ou a cópia estática.
 
 ## Roadmap
 
 - **Fase 1 (feita):** site editorial, páginas legais, publicação em GitHub Pages, fluxo de edição e validação automática.
 - **Fase 1b — conteúdo dinâmico (feita):** Supabase com `editions`/`tips`, `/admin.html` com ligação mágica, publicar/corrigir odd/liquidar sem deploy, fallback para `data.js`.
-- **Fase 1c — agendamento (código pronto; falta aplicar a migração):** campo **Publicar em** no `/admin`; a edição aparece sozinha à hora marcada por RLS (`publicado_em <= now()`), sem cron nem chave de publicação dedicada.
-- **Fase 2 (em curso):** primeira edição real (feita), testes no telemóvel, 10–20 utilizadores, feedback, iterar UX.
+- **Fase 1c — agendamento (feita):** campo **Publicar em** no `/admin`; a edição aparece sozinha à hora marcada por RLS (`publicado_em <= now()`), sem cron nem chave de publicação dedicada.
+- **Fase 1d — vários autores (código pronto; falta aplicar a migração `20261227000003_autores.sql`):** autores com perfil público, assinaturas nas edições, `/admin` por autor com RLS, gestão de autores pelo proprietário, numeração global automática.
+- **Fase 2 (em curso):** testes no telemóvel, 10–20 utilizadores, feedback, iterar UX.
 - **Fase 2b:** contas de leitores, Livro sincronizado, migração dos talões locais.
 - **Fase 3:** notificações, liquidação automática por resultados (opcional, só se o volume o justificar), PWA.
 - **Fase 4:** subscrições, tips premium, domínio próprio.

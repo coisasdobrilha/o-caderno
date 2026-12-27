@@ -1,10 +1,13 @@
 -- O Caderno — dados iniciais (opcional, mas recomendado)
--- Copia para a base de dados a edição n.º 13 já publicada no site estático.
--- Correr no SQL Editor do Supabase depois da migração. Pode ser corrido mais de uma vez.
+-- Copia para a base de dados a edição n.º 13 já publicada no site estático,
+-- assinada pelo autor proprietário (criado na migração 20261227000003_autores.sql).
+-- Correr no SQL Editor do Supabase depois de TODAS as migrações por ordem.
+-- Pode ser corrido mais de uma vez.
 
-insert into public.editions (numero, data, hora, manchete, intro, nota, publicado, publicado_em)
-values (
+insert into public.editions (numero, autor_id, data, hora, manchete, intro, nota, publicado, publicado_em)
+select
   13,
+  ae.autor_id,
   '2026-12-26',
   '19:20',
   'Uma entrada para fechar o Boxing Day: o City em Newcastle.',
@@ -12,7 +15,10 @@ values (
   'O Newcastle não manteve a baliza a zero em casa esta época para o campeonato.',
   true,
   '2026-12-26T19:20:00Z'
-)
+from public.admin_emails ae
+where ae.papel = 'proprietario'
+order by (ae.email = 'ocadernodeapostas@gmail.com') desc, ae.email
+limit 1
 on conflict (numero) do nothing;
 
 insert into public.tips (

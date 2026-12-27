@@ -1,5 +1,10 @@
 {
-  "numero": 13,
+  "numero": 14,
+  "autor": {
+    "slug": "redacao",
+    "nome": "Redação",
+    "bio": "Ideias e contas de quem abre O Caderno."
+  },
   "data": "2026-12-27",
   "hora": "09:00",
   "manchete": "Uma manchete curta para a edição de hoje.",
@@ -7,7 +12,7 @@
   "nota": "Opcional: uma nota de rodapé (um jogo que ficou de fora, uma regra, uma correção). Podes apagar esta linha.",
   "tips": [
     {
-      "id": "050",
+      "id": "051",
       "destaque": true,
       "unidades": 2,
       "competicao": "Premier League",
@@ -21,7 +26,7 @@
       "tese": "A análise em prosa: porque é que este é o palpite, em duas ou três frases. Sem promessas de lucro."
     },
     {
-      "id": "051",
+      "id": "052",
       "unidades": 1,
       "competicao": "NBA",
       "evento": "Equipa C – Equipa D",

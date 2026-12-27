@@ -1,4 +1,9 @@
 {
   "bancaInicial": 200,
-  "incluirDemos": false
+  "incluirDemos": false,
+  "autor": {
+    "slug": "redacao",
+    "nome": "Redação",
+    "bio": "Ideias e contas de quem abre O Caderno."
+  }
 }
