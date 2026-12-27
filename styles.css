@@ -1064,6 +1064,13 @@ a.tema:hover { color: var(--papel); }
   letter-spacing: 0.04em; text-transform: none; color: var(--tinta);
   padding: 0.45rem 0; cursor: pointer;
 }
+.admin-agendamento { border-top: 1px dotted var(--linha-forte); padding-top: 0.8rem; }
+.admin-nota-publicacao {
+  margin: 0.1rem 0 0.9rem; padding: 0.55rem 0.7rem;
+  border-left: 3px solid var(--ganha); background: rgba(47, 93, 58, 0.07);
+  font-family: var(--mono); font-size: 0.72rem; line-height: 1.5; color: var(--tinta-suave);
+}
+.admin-nota-publicacao strong { color: var(--ganha); }
 
 .admin-grelha { display: grid; gap: 0.2rem 1rem; }
 .admin-grelha--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1103,6 +1110,7 @@ a.tema:hover { color: var(--papel); }
   gap: 0.8rem 1.5rem; padding: 1rem 0; border-bottom: 1px solid var(--linha);
 }
 .admin-item--rascunho { background: linear-gradient(90deg, rgba(178, 58, 42, 0.05), transparent 60%); }
+.admin-item--agendada { background: linear-gradient(90deg, rgba(47, 93, 58, 0.05), transparent 60%); }
 .admin-item-info { flex: 1 1 22rem; min-width: 0; }
 .admin-item-info h2 {
   margin: 0.15rem 0 0.3rem; font-size: 1.25rem; font-weight: 650;
@@ -1116,6 +1124,7 @@ a.tema:hover { color: var(--papel); }
   padding: 0.12rem 0.4rem; border: 1px solid currentColor;
 }
 .admin-etiqueta--publicada { color: var(--ganha); }
+.admin-etiqueta--agendada { color: var(--ganha); border-style: dashed; }
 .admin-etiqueta--rascunho { color: var(--acento); }
 
 @media (max-width: 720px) {

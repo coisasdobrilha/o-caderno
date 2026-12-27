@@ -62,6 +62,76 @@
     } catch (e) { return new Date().toTimeString().slice(0, 5); }
   }
 
+  /* ---------- Datas em Europe/Lisbon (o agendamento é sempre hora de Lisboa) ---------- */
+
+  var FUSO = "Europe/Lisbon";
+
+  function partesLisboa(data) {
+    try {
+      var fmt = new Intl.DateTimeFormat("en-GB", {
+        timeZone: FUSO, year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+      });
+      if (typeof fmt.formatToParts === "function") {
+        var partes = {};
+        fmt.formatToParts(data).forEach(function (p) {
+          if (p.type !== "literal") partes[p.type] = p.value;
+        });
+        if (partes.year && partes.month && partes.day) return partes;
+      }
+    } catch (e) {}
+    function dois(n) { return (n < 10 ? "0" : "") + n; }
+    return {
+      year: String(data.getFullYear()), month: dois(data.getMonth() + 1), day: dois(data.getDate()),
+      hour: dois(data.getHours()), minute: dois(data.getMinutes()), second: dois(data.getSeconds())
+    };
+  }
+
+  // Diferença (em ms) entre a hora de Lisboa e o UTC no instante dado.
+  function desvioLisboa(ms) {
+    var p = partesLisboa(new Date(ms));
+    var base = Math.floor(ms / 1000) * 1000;
+    var comoSeFosseUTC = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second));
+    return comoSeFosseUTC - base;
+  }
+
+  // Converte o valor de <input type="datetime-local"> (hora de Lisboa) para ISO UTC.
+  function lisboaInputParaISO(valor) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2})?$/.exec(String(valor || "").trim());
+    if (!m) return { ok: false, erro: "Data de publicação inválida." };
+    var alvo = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+    var ms = alvo - desvioLisboa(alvo);
+    ms = alvo - desvioLisboa(ms);
+    var p = partesLisboa(new Date(ms));
+    var volta = p.year + "-" + p.month + "-" + p.day + "T" + p.hour + ":" + p.minute;
+    var pedido = m[1] + "-" + m[2] + "-" + m[3] + "T" + m[4] + ":" + m[5];
+    if (volta !== pedido) {
+      return { ok: false, erro: "Essa data/hora não é válida em Lisboa (pode não existir na mudança de hora). Escolhe outra." };
+    }
+    return { ok: true, iso: new Date(ms).toISOString() };
+  }
+
+  function isoParaInputLisboa(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d.getTime())) return "";
+    var p = partesLisboa(d);
+    return p.year + "-" + p.month + "-" + p.day + "T" + p.hour + ":" + p.minute;
+  }
+
+  function fmtLisboa(iso, curto) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d.getTime())) return "";
+    var p = partesLisboa(d);
+    return p.day + "/" + p.month + (curto ? "" : "/" + p.year) + " às " + p.hour + ":" + p.minute;
+  }
+
+  // rascunho (não publicado) · agendada (publicado_em no futuro) · publicada (no ar)
+  function estadoPublicacao(ed) {
+    if (!ed || !ed.publicado) return "rascunho";
+    var t = new Date(ed.publicado_em || "").getTime();
+    return Number.isFinite(t) && t > Date.now() ? "agendada" : "publicada";
+  }
+
   function msgHTML() {
     if (!mensagem) return "";
     var ok = mensagem.tipo === "ok";
@@ -332,7 +402,7 @@
       data: hojeLisboa(),
       hora: horaLisboa(),
       manchete: "", intro: "", nota: "",
-      publicado: false, publicado_em: null,
+      publicado: false, publicado_em: null, agendarPara: "",
       tips: [novaTip(proximoId(ids))],
       _novo: true
     };
@@ -353,6 +423,7 @@
       nota: ed.nota || "",
       publicado: !!ed.publicado,
       publicado_em: ed.publicado_em || null,
+      agendarPara: estadoPublicacao(ed) === "agendada" ? isoParaInputLisboa(ed.publicado_em) : "",
       tips: (ed.tips || []).map(function (t) {
         return {
           id: String(t.id), destaque: !!t.destaque, unidades: numTexto(t.unidades),
@@ -377,7 +448,7 @@
         '<p>Esta área publica edições numa base de dados Supabase. Para a ligar:</p>' +
         '<ol class="admin-passos">' +
           '<li>Cria um projeto em <strong>supabase.com</strong> (plano gratuito).</li>' +
-          '<li>No <strong>SQL Editor</strong>, corre <code>supabase/migrations/20261226000001_esquema_inicial.sql</code> e depois <code>supabase/seed.sql</code>.</li>' +
+          '<li>No <strong>SQL Editor</strong>, corre as migrações por ordem (<code>20261226000001_esquema_inicial.sql</code> e <code>20261227000002_agendamento.sql</code>) e depois <code>supabase/seed.sql</code>.</li>' +
           '<li>Em <strong>Authentication → URL Configuration</strong>, adiciona como Redirect URL o endereço desta página (<code>admin.html</code>).</li>' +
           '<li>Em <strong>Project Settings → API</strong>, copia o <em>Project URL</em> e a chave <em>anon / publishable</em> para <code>config.js</code>.</li>' +
         '</ol>' +
@@ -419,24 +490,34 @@
 
   function htmlPainel() {
     var itens = edicoes.map(function (ed) {
-      var publicada = !!ed.publicado;
+      var estado = estadoPublicacao(ed);
+      var classeItem = "", etiqueta = "", meta = "", acoes = "";
+      if (estado === "publicada") {
+        etiqueta = '<span class="admin-etiqueta admin-etiqueta--publicada">Publicada</span>';
+        acoes = '<button class="botao" type="button" data-editar="' + esc(ed.numero) + '">Editar / liquidar</button>' +
+          '<button class="botao botao--texto" type="button" data-despublicar="' + esc(ed.numero) + '">Despublicar</button>' +
+          '<a class="botao botao--texto" href="index.html#/edicao/' + encodeURIComponent(ed.numero) + '" target="_blank" rel="noopener">Ver no site ↗</a>';
+      } else if (estado === "agendada") {
+        classeItem = " admin-item--agendada";
+        etiqueta = '<span class="admin-etiqueta admin-etiqueta--agendada">Agendada</span>';
+        meta = " · Agendada para " + esc(fmtLisboa(ed.publicado_em)) + " (hora de Lisboa)";
+        acoes = '<button class="botao" type="button" data-editar="' + esc(ed.numero) + '">Editar / liquidar</button>' +
+          '<button class="botao botao--texto" type="button" data-publicar-agora="' + esc(ed.numero) + '">Publicar agora</button>' +
+          '<button class="botao botao--texto" type="button" data-cancelar-agendamento="' + esc(ed.numero) + '">Cancelar agendamento</button>';
+      } else {
+        classeItem = " admin-item--rascunho";
+        etiqueta = '<span class="admin-etiqueta admin-etiqueta--rascunho">Rascunho</span>';
+        acoes = '<button class="botao" type="button" data-editar="' + esc(ed.numero) + '">Editar / liquidar</button>' +
+          '<button class="botao botao--acento" type="button" data-publicar="' + esc(ed.numero) + '">Publicar</button>';
+      }
       return '' +
-        '<li class="admin-item' + (publicada ? "" : " admin-item--rascunho") + '">' +
+        '<li class="admin-item' + classeItem + '">' +
           '<div class="admin-item-info">' +
             '<p class="kicker">Edição n.º ' + esc(ed.numero) + ' · ' + esc(fmtDataISO(ed.data)) + ' · ' + esc(ed.hora) + '</p>' +
             "<h2>" + esc(ed.manchete || "(sem manchete)") + "</h2>" +
-            '<p class="admin-item-meta">' +
-              '<span class="admin-etiqueta ' + (publicada ? "admin-etiqueta--publicada" : "admin-etiqueta--rascunho") + '">' + (publicada ? "Publicada" : "Rascunho") + '</span> ' +
-              esc(resumoPalpites(ed)) +
-            "</p>" +
+            '<p class="admin-item-meta">' + etiqueta + ' ' + esc(resumoPalpites(ed)) + meta + "</p>" +
           "</div>" +
-          '<div class="admin-item-acoes">' +
-            '<button class="botao" type="button" data-editar="' + esc(ed.numero) + '">Editar / liquidar</button>' +
-            (publicada
-              ? '<button class="botao botao--texto" type="button" data-despublicar="' + esc(ed.numero) + '">Despublicar</button>' +
-                '<a class="botao botao--texto" href="index.html#/edicao/' + encodeURIComponent(ed.numero) + '" target="_blank" rel="noopener">Ver no site ↗</a>'
-              : '<button class="botao botao--acento" type="button" data-publicar="' + esc(ed.numero) + '">Publicar</button>') +
-          "</div>" +
+          '<div class="admin-item-acoes">' + acoes + "</div>" +
         "</li>";
     }).join("");
 
@@ -449,7 +530,7 @@
         '</div>' +
       '</div>' +
       msgHTML() +
-      '<p class="admin-intro">Publica uma edição nova ou abre uma existente para corrigir a odd, liquidar palpites ou despublicar. O site público lê esta lista em tempo real.</p>' +
+      '<p class="admin-intro">Publica uma edição nova, agenda-a para uma data futura ou abre uma existente para corrigir a odd, liquidar palpites ou despublicar. O site público lê esta lista em tempo real; as edições agendadas só aparecem à hora marcada.</p>' +
       (edicoes.length
         ? '<ul class="admin-lista">' + itens + "</ul>"
         : '<div class="vazio"><p>Ainda não há edições na base de dados.</p><p>Cria a primeira com <strong>Nova edição</strong> ou corre o <code>supabase/seed.sql</code> para copiar a edição n.º 13.</p></div>');
@@ -490,21 +571,46 @@
 
   function htmlEditor() {
     var r = rascunho;
-    var publicada = !!r.publicado;
+    var estado = estadoPublicacao(r);
+    var publicada = estado === "publicada";
+    var agendada = estado === "agendada";
+    var rotuloEstado = publicada ? "Edição publicada" : agendada ? "Edição agendada" : (r._novo ? "Nova edição" : "Rascunho");
     var acoes;
     if (publicada) {
       acoes = '<button class="botao botao--acento" type="button" data-guardar="guardar">Guardar alterações (site atualiza já)</button>' +
-        '<button class="botao botao--texto" type="button" data-despublicar-editor>Despublicar</button>';
+        '<button class="botao botao--texto" type="button" data-guardar="despublicar">Despublicar</button>';
+    } else if (agendada) {
+      acoes = '<button class="botao botao--acento" type="button" data-guardar="guardar">Guardar alterações</button>' +
+        '<button class="botao" type="button" data-guardar="publicar_agora">Publicar agora</button>' +
+        '<button class="botao botao--texto" type="button" data-guardar="cancelar_agendamento">Cancelar agendamento</button>';
     } else {
       acoes = '<button class="botao" type="button" data-guardar="rascunho">Guardar rascunho</button>' +
-        '<button class="botao botao--acento" type="button" data-guardar="publicar">Publicar edição</button>' +
+        '<button class="botao botao--acento" type="button" data-guardar="publicar" id="botao-publicar">' + (r.agendarPara ? "Agendar publicação" : "Publicar edição") + '</button>' +
         (r._novo ? "" : '<button class="botao botao--texto" type="button" data-apagar-edicao>Apagar rascunho</button>');
+    }
+    var publicacaoHTML;
+    if (publicada) {
+      publicacaoHTML = '<p class="admin-nota-publicacao">No ar desde <strong>' + esc(fmtLisboa(r.publicado_em)) + '</strong> (hora de Lisboa). Para agendar de novo, despublica primeiro.</p>';
+    } else if (agendada) {
+      publicacaoHTML = '' +
+        '<div class="campo admin-agendamento">' +
+          '<label for="ed-publicar-em">Publicar em (hora de Lisboa)</label>' +
+          '<input id="ed-publicar-em" name="publicarEm" type="datetime-local" value="' + esc(r.agendarPara || "") + '" aria-describedby="ajuda-publicar-em">' +
+          '<span class="campo-ajuda" id="ajuda-publicar-em">Esta edição está agendada e ainda não aparece no site. Muda a data/hora para reagendar (a Data e a Hora da edição acompanham); <strong>Guardar alterações</strong> mantém o agendamento. Para publicar já, usa <strong>Publicar agora</strong>.</span>' +
+        '</div>';
+    } else {
+      publicacaoHTML = '' +
+        '<div class="campo admin-agendamento">' +
+          '<label for="ed-publicar-em">Publicar em (opcional — hora de Lisboa)</label>' +
+          '<input id="ed-publicar-em" name="publicarEm" type="datetime-local" value="' + esc(r.agendarPara || "") + '" aria-describedby="ajuda-publicar-em">' +
+          '<span class="campo-ajuda" id="ajuda-publicar-em">Escolhe uma data futura para a edição aparecer sozinha à hora marcada; a Data e a Hora da edição acompanham. Vazio ou no passado: publica assim que guardares.</span>' +
+        '</div>';
     }
     return '' +
       '<form id="form-editor" class="admin-form" novalidate>' +
         '<div class="admin-cabeca">' +
           '<div>' +
-            '<p class="kicker kicker--acento">' + (publicada ? "Edição publicada" : (r._novo ? "Nova edição" : "Rascunho")) + '</p>' +
+            '<p class="kicker kicker--acento">' + rotuloEstado + '</p>' +
             '<h1>Edição n.º ' + esc(r.numero) + '</h1>' +
           '</div>' +
           '<div class="admin-acoes"><button class="botao botao--texto" type="button" data-voltar>← Voltar</button></div>' +
@@ -516,6 +622,7 @@
             '<div class="campo"><label for="ed-data">Data</label><input id="ed-data" name="data" type="date" required value="' + esc(r.data) + '"></div>' +
             '<div class="campo"><label for="ed-hora">Hora</label><input id="ed-hora" name="hora" type="time" required value="' + esc(r.hora) + '"></div>' +
           '</div>' +
+          publicacaoHTML +
           '<div class="campo"><label for="ed-manchete">Manchete</label><input id="ed-manchete" name="manchete" type="text" required maxlength="180" value="' + esc(r.manchete) + '" placeholder="Uma frase que abre a edição."></div>' +
           '<div class="campo"><label for="ed-intro">Intro</label><textarea id="ed-intro" name="intro" rows="3" required placeholder="O parágrafo de abertura.">' + esc(r.intro) + '</textarea></div>' +
           '<div class="campo"><label for="ed-nota">Nota da edição (opcional)</label><textarea id="ed-nota" name="nota" rows="2">' + esc(r.nota) + '</textarea></div>' +
@@ -527,7 +634,7 @@
         '<div id="admin-palpites">' + r.tips.map(tipFormHTML).join("") + '</div>' +
         '<p class="erro" id="admin-erro-editor" role="alert"></p>' +
         '<div class="admin-acoes admin-acoes--fim">' + acoes + '</div>' +
-        '<p class="campo-ajuda">Ao publicar — ou ao guardar uma edição já publicada — o site mostra a alteração de imediato. Os rascunhos ficam só visíveis aqui. Para liquidar um palpite, muda o campo <strong>Estado</strong> (e escreve a nota de estado) e guarda.</p>' +
+        '<p class="campo-ajuda">Ao publicar, o site mostra a alteração de imediato; se escolheres uma data futura em <strong>Publicar em</strong>, a edição fica agendada e aparece sozinha à hora marcada. Rascunhos e edições agendadas ficam só visíveis aqui. Para liquidar um palpite, muda o campo <strong>Estado</strong> (e escreve a nota de estado) e guarda.</p>' +
       '</form>';
   }
 
@@ -539,6 +646,20 @@
     else if (vista === "painel") el.admin.innerHTML = htmlPainel();
     else if (vista === "editor") el.admin.innerHTML = htmlEditor();
     else el.admin.innerHTML = "";
+    if (vista === "editor") atualizarBotaoPublicar();
+  }
+
+  function atualizarBotaoPublicar() {
+    var botao = document.getElementById("botao-publicar");
+    if (!botao) return;
+    var campo = document.getElementById("ed-publicar-em");
+    var valor = campo ? campo.value : "";
+    if (!valor) { botao.textContent = "Publicar edição"; return; }
+    var conv = lisboaInputParaISO(valor);
+    if (!conv.ok) { botao.textContent = "Agendar publicação"; return; }
+    botao.textContent = new Date(conv.iso).getTime() > Date.now()
+      ? "Agendar para " + fmtLisboa(conv.iso, true)
+      : "Publicar edição";
   }
 
   /* ---------- Leitura/validação do formulário ---------- */
@@ -573,7 +694,7 @@
     return {
       numero: rascunho.numero, data: val("data"), hora: val("hora"),
       manchete: val("manchete"), intro: val("intro"), nota: val("nota"),
-      tips: tips,
+      tips: tips, agendarPara: val("publicarEm"),
       publicado: rascunho.publicado, publicado_em: rascunho.publicado_em, _novo: rascunho._novo
     };
   }
@@ -657,26 +778,102 @@
     render();
   }
 
+  function resolverAgendamento(modo, dados, original) {
+    var estadoOriginal = original ? estadoPublicacao(original) : "rascunho";
+    var campo = String(dados.agendarPara || "").trim();
+    var conv = campo ? lisboaInputParaISO(campo) : null;
+    var agora = new Date().toISOString();
+    var res = { publicado: false, publicado_em: null, agendada: false, erro: "" };
+
+    if (modo === "rascunho" || modo === "cancelar_agendamento" || modo === "despublicar") return res;
+
+    if (modo === "publicar_agora") {
+      res.publicado = true;
+      res.publicado_em = agora;
+      return res;
+    }
+
+    if (modo === "guardar") {
+      if (estadoOriginal === "publicada") {
+        res.publicado = true;
+        res.publicado_em = (original && original.publicado_em) || agora;
+        return res;
+      }
+      if (estadoOriginal === "agendada") {
+        if (!campo) { res.erro = "Define a data em Publicar em, ou usa Publicar agora / Cancelar agendamento."; return res; }
+        if (!conv || !conv.ok) { res.erro = (conv && conv.erro) || "Data de publicação inválida."; return res; }
+        var t = new Date(conv.iso).getTime();
+        var tOriginal = new Date(original.publicado_em).getTime();
+        res.publicado = true;
+        if (Number.isFinite(tOriginal) && Math.abs(t - tOriginal) < 1000) {
+          res.publicado_em = original.publicado_em;
+          res.agendada = tOriginal > Date.now();
+          return res;
+        }
+        if (t <= Date.now()) { res.erro = "A nova data de publicação tem de ser no futuro. Usa Publicar agora para publicar já."; return res; }
+        res.publicado_em = conv.iso;
+        res.agendada = true;
+        return res;
+      }
+      res.publicado = true;
+      res.publicado_em = agora;
+      return res;
+    }
+
+    if (modo === "publicar") {
+      if (campo) {
+        if (!conv || !conv.ok) { res.erro = (conv && conv.erro) || "Data de publicação inválida."; return res; }
+        if (new Date(conv.iso).getTime() > Date.now()) {
+          res.publicado = true;
+          res.publicado_em = conv.iso;
+          res.agendada = true;
+          return res;
+        }
+      }
+      res.publicado = true;
+      res.publicado_em = agora;
+      return res;
+    }
+
+    res.erro = "Operação de publicação desconhecida.";
+    return res;
+  }
+
+  async function agendamentoDisponivel() {
+    try {
+      var ativo = await pedir("/rest/v1/rpc/agendamento_ativo", { method: "POST", body: "{}" });
+      return ativo === true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async function guardarEdicao(modo) {
     var dados = lerFormulario();
     if (!dados) return;
     var erros = validarRascunho(dados);
     if (erros.length) { mostrarErroEditor(erros.join(" ")); return; }
+    var original = edicoes.find(function (e) { return Number(e.numero) === Number(dados.numero); }) || null;
+    var estadoOriginal = original ? estadoPublicacao(original) : "rascunho";
+    var alvo = resolverAgendamento(modo, dados, original);
+    if (alvo.erro) { mostrarErroEditor(alvo.erro); return; }
     mostrarErroEditor("");
     bloquearBotoes(true);
 
-    var original = edicoes.find(function (e) { return Number(e.numero) === Number(dados.numero); }) || null;
-    var publicado = modo === "publicar" || modo === "guardar";
-    var publicadoEm = publicado ? ((original && original.publicado_em) || new Date().toISOString()) : null;
-
     try {
+      if (alvo.agendada && !(await agendamentoDisponivel())) {
+        bloquearBotoes(false);
+        mostrarErroEditor("O agendamento ainda não está ativo na base de dados. Aplica o ficheiro supabase/migrations/20261227000002_agendamento.sql no SQL Editor do Supabase e tenta outra vez. Nada foi guardado.");
+        return;
+      }
+
       await pedir("/rest/v1/editions?on_conflict=numero", {
         method: "POST",
         headers: { Prefer: "resolution=merge-duplicates,return=representation" },
         body: JSON.stringify({
           numero: dados.numero, data: dados.data, hora: dados.hora,
           manchete: dados.manchete, intro: dados.intro, nota: dados.nota,
-          publicado: publicado, publicado_em: publicadoEm
+          publicado: alvo.publicado, publicado_em: alvo.publicado_em
         })
       });
 
@@ -712,8 +909,14 @@
       rascunho = null;
       vista = "painel";
       if (modo === "despublicar") mensagem = { tipo: "ok", texto: "Edição n.º " + dados.numero + " despublicada. Deixou de aparecer no site." };
-      else if (publicado) mensagem = { tipo: "ok", texto: (original && original.publicado ? "Alterações guardadas" : "Edição n.º " + dados.numero + " publicada") + ". O site já está atualizado." + avisoRemocao };
-      else mensagem = { tipo: "ok", texto: "Rascunho da edição n.º " + dados.numero + " guardado." + avisoRemocao };
+      else if (modo === "cancelar_agendamento") mensagem = { tipo: "ok", texto: "Agendamento da edição n.º " + dados.numero + " cancelado. Ficou como rascunho." + avisoRemocao };
+      else if (modo === "rascunho") mensagem = { tipo: "ok", texto: "Rascunho da edição n.º " + dados.numero + " guardado." + avisoRemocao };
+      else if (alvo.agendada) {
+        mensagem = { tipo: "ok", texto: (modo === "guardar" ? "Edição n.º " + dados.numero + " guardada. Continua agendada para " : "Edição n.º " + dados.numero + " agendada para ") +
+          fmtLisboa(alvo.publicado_em) + " (hora de Lisboa). Aparece sozinha no site à hora marcada." + avisoRemocao };
+      } else if (modo === "publicar_agora") mensagem = { tipo: "ok", texto: "Edição n.º " + dados.numero + " publicada agora. O site já está atualizado." + avisoRemocao };
+      else if (original && estadoOriginal === "publicada") mensagem = { tipo: "ok", texto: "Alterações guardadas. O site já está atualizado." + avisoRemocao };
+      else mensagem = { tipo: "ok", texto: "Edição n.º " + dados.numero + " publicada. O site já está atualizado." + avisoRemocao };
       render();
     } catch (e) {
       bloquearBotoes(false);
@@ -721,6 +924,21 @@
       var texto = e.message || "erro desconhecido";
       if (/row-level security|permission denied/i.test(texto)) texto = "A tua conta não tem permissão para esta operação (confirma admin_emails).";
       mostrarErroEditor("Não foi possível guardar: " + texto);
+    }
+  }
+
+  async function atualizarPublicacao(numero, campos, textoOk, textoErro) {
+    try {
+      await pedir("/rest/v1/editions?numero=eq." + encodeURIComponent(numero), {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify(campos)
+      });
+      await carregarEdicoes();
+      mensagem = { tipo: "ok", texto: textoOk };
+      render();
+    } catch (e) {
+      falha(e, textoErro);
     }
   }
 
@@ -733,21 +951,26 @@
       return;
     }
     if (!publicar && !window.confirm("Despublicar a edição n.º " + numero + "? Deixa de aparecer no site até voltares a publicar.")) return;
-    try {
-      await pedir("/rest/v1/editions?numero=eq." + encodeURIComponent(numero), {
-        method: "PATCH",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({
-          publicado: publicar,
-          publicado_em: publicar ? (ed.publicado_em || new Date().toISOString()) : null
-        })
-      });
-      await carregarEdicoes();
-      mensagem = { tipo: "ok", texto: publicar ? "Edição n.º " + numero + " publicada. O site já está atualizado." : "Edição n.º " + numero + " despublicada." };
-      render();
-    } catch (e) {
-      falha(e, "Não foi possível atualizar a edição.");
-    }
+    await atualizarPublicacao(numero,
+      { publicado: publicar, publicado_em: publicar ? new Date().toISOString() : null },
+      publicar ? "Edição n.º " + numero + " publicada. O site já está atualizado." : "Edição n.º " + numero + " despublicada.",
+      "Não foi possível atualizar a edição.");
+  }
+
+  async function publicarAgora(numero) {
+    if (!window.confirm("Publicar agora a edição n.º " + numero + "? Deixa de estar agendada e fica visível de imediato.")) return;
+    await atualizarPublicacao(numero,
+      { publicado: true, publicado_em: new Date().toISOString() },
+      "Edição n.º " + numero + " publicada agora. O site já está atualizado.",
+      "Não foi possível publicar a edição.");
+  }
+
+  async function cancelarAgendamento(numero) {
+    if (!window.confirm("Cancelar o agendamento da edição n.º " + numero + "? Fica como rascunho e não aparece no site.")) return;
+    await atualizarPublicacao(numero,
+      { publicado: false, publicado_em: null },
+      "Agendamento da edição n.º " + numero + " cancelado. Ficou como rascunho.",
+      "Não foi possível cancelar o agendamento.");
   }
 
   async function apagarRascunho() {
@@ -796,12 +1019,17 @@
     if ((alvo = e.target.closest("[data-editar]"))) { editarEdicao(alvo.getAttribute("data-editar")); return; }
     if ((alvo = e.target.closest("[data-publicar]"))) { alternarPublicacao(alvo.getAttribute("data-publicar"), true); return; }
     if ((alvo = e.target.closest("[data-despublicar]"))) { alternarPublicacao(alvo.getAttribute("data-despublicar"), false); return; }
+    if ((alvo = e.target.closest("[data-publicar-agora]"))) { publicarAgora(alvo.getAttribute("data-publicar-agora")); return; }
+    if ((alvo = e.target.closest("[data-cancelar-agendamento]"))) { cancelarAgendamento(alvo.getAttribute("data-cancelar-agendamento")); return; }
     if (e.target.closest("[data-adicionar-palpite]")) { adicionarPalpite(); return; }
     if ((alvo = e.target.closest("[data-remover-palpite]"))) { removerPalpite(alvo.closest("[data-palpite]")); return; }
-    if ((alvo = e.target.closest("[data-guardar]"))) { guardarEdicao(alvo.getAttribute("data-guardar")); return; }
-    if (e.target.closest("[data-despublicar-editor]")) {
-      if (!window.confirm("Despublicar? A edição deixa de aparecer no site (as alterações do formulário são guardadas).")) return;
-      guardarEdicao("despublicar");
+    if ((alvo = e.target.closest("[data-guardar]"))) {
+      var modo = alvo.getAttribute("data-guardar");
+      var numero = rascunho ? rascunho.numero : "";
+      if (modo === "despublicar" && !window.confirm("Despublicar? A edição deixa de aparecer no site (as alterações do formulário são guardadas).")) return;
+      if (modo === "publicar_agora" && !window.confirm("Publicar agora a edição n.º " + numero + "? Deixa de estar agendada e fica visível de imediato (as alterações do formulário são guardadas).")) return;
+      if (modo === "cancelar_agendamento" && !window.confirm("Cancelar o agendamento da edição n.º " + numero + "? Fica como rascunho e não aparece no site (as alterações do formulário são guardadas).")) return;
+      guardarEdicao(modo);
       return;
     }
     if (e.target.closest("[data-apagar-edicao]")) { apagarRascunho(); return; }
@@ -816,10 +1044,24 @@
   });
 
   el.admin.addEventListener("input", function (e) {
-    if (e.target && e.target.getAttribute && e.target.getAttribute("data-campo") === "id") {
+    if (!e.target || !e.target.getAttribute) return;
+    if (e.target.getAttribute("data-campo") === "id") {
       var bloco = e.target.closest("[data-palpite]");
       var rotulo = bloco && bloco.querySelector("[data-palpite-numero]");
       if (rotulo) rotulo.textContent = e.target.value.trim() || "—";
+      return;
+    }
+    if (e.target.id === "ed-publicar-em") {
+      atualizarBotaoPublicar();
+      // A Data e a Hora da edição (cabeçalho) acompanham a publicação agendada.
+      var conv = lisboaInputParaISO(e.target.value);
+      if (conv.ok && new Date(conv.iso).getTime() > Date.now()) {
+        var p = partesLisboa(new Date(conv.iso));
+        var campoData = document.getElementById("ed-data");
+        var campoHora = document.getElementById("ed-hora");
+        if (campoData) campoData.value = p.year + "-" + p.month + "-" + p.day;
+        if (campoHora) campoHora.value = p.hour + ":" + p.minute;
+      }
     }
   });
 
