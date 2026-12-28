@@ -8,14 +8,15 @@
   (auth.users e auth.identities), junta um manifesto com contagens e checksums,
   comprime em ZIP e encripta com GPG (AES-256) para um ficheiro .zip.gpg.
 
-  O ficheiro final é guardado fora do repositório (por omissão na pasta do
-  OneDrive, em Backups\o-caderno) e os backups antigos são podados.
+  O ficheiro final é guardado fora do repositório (por omissão no OneDrive
+  pessoal, em Backups\o-caderno) e os backups antigos são podados.
 
   Guia completo (configuração, Task Scheduler e restauro): supabase/BACKUPS.md
 
 .PARAMETER Destino
-  Pasta onde guardar os backups. Por omissão: <OneDrive>\Backups\o-caderno ou,
-  sem OneDrive, <Perfil>\Backups\o-caderno. Não pode estar dentro do repositório.
+  Pasta onde guardar os backups. Por omissão: <OneDrive pessoal>\Backups\o-caderno
+  (ou o OneDrive disponível; sem OneDrive, <Perfil>\Backups\o-caderno).
+  Não pode estar dentro do repositório.
 
 .PARAMETER Manter
   Quantos backups recentes manter (por omissão 30). Os mais antigos são apagados.
@@ -402,16 +403,14 @@ $bd = ConvertFrom-LigacaoBD $url
 # Pasta de destino e log
 # ---------------------------------------------------------------------------
 if (-not $Destino) {
-  $base = $env:OneDrive
-  if (-not $base -or -not (Test-Path -LiteralPath $base)) {
-    if ($env:OneDriveConsumer -and (Test-Path -LiteralPath $env:OneDriveConsumer)) {
-      $base = $env:OneDriveConsumer
-    } elseif ($env:OneDriveCommercial -and (Test-Path -LiteralPath $env:OneDriveCommercial)) {
-      $base = $env:OneDriveCommercial
-    } else {
-      $base = $env:USERPROFILE
-      if (-not $base) { $base = [Environment]::GetFolderPath('UserProfile') }
-    }
+  # Preferir o OneDrive pessoal (OneDriveConsumer) ao OneDrive da conta escolar/profissional.
+  $base = $null
+  foreach ($candidato in @($env:OneDriveConsumer, $env:OneDrive, $env:OneDriveCommercial)) {
+    if ($candidato -and (Test-Path -LiteralPath $candidato)) { $base = $candidato; break }
+  }
+  if (-not $base) {
+    $base = $env:USERPROFILE
+    if (-not $base) { $base = [Environment]::GetFolderPath('UserProfile') }
   }
   $Destino = Join-Path (Join-Path $base 'Backups') 'o-caderno'
 }

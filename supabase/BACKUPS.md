@@ -31,7 +31,7 @@ O arquivo ZIP é encriptado com **GPG simétrico AES-256** (com integridade Open
 
 - **Uma vez por dia**, através do Agendador de Tarefas do Windows.
 - São mantidos os **30 backups mais recentes** (`-Manter 30`); os anteriores são apagados pelo próprio script.
-- Por omissão o destino é `<OneDrive>\Backups\o-caderno` (neste computador a variável `OneDrive` já aponta para a pasta sincronizada). O script recusa gravar dentro do repositório.
+- Por omissão o destino é `<OneDrive pessoal>\Backups\o-caderno` (o script prefere a pasta `OneDriveConsumer`; sem OneDrive pessoal usa o OneDrive disponível ou `<Perfil>\Backups\o-caderno`). Neste computador a tarefa agendada aponta para `C:\Users\Brilhante\OneDrive\Backups\o-caderno`. O script recusa gravar dentro do repositório.
 - O ficheiro `backup.log` na pasta de destino registra cada execução (sem segredos).
 - **Regra 3-2-1 recomendada:** além do OneDrive, copia de vez em quando o `.zip.gpg` mais recente para um disco externo ou outra localização. Mantém a frase-senha no gestor de palavras-passe, nunca junto do backup.
 

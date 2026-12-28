@@ -160,7 +160,7 @@ No site público, o aviso e a manutenção são lidos de `GET /rest/v1/definicoe
 
 O plano gratuito da Supabase **não tem backups automáticos**. Para proteger o conteúdo editorial e os dados dos leitores a custo zero, o repositório inclui:
 
-- `scripts/backup.ps1` — faz o dump das tabelas de `public` e de `auth.users`/`auth.identities` (contas de leitor), junta um `manifest.json` com contagens e checksums, comprime em ZIP e encripta com GPG (AES-256) para `o-caderno-AAAAMMDD-HHMMSS.zip.gpg`, fora do repositório (por omissão em `<OneDrive>\Backups\o-caderno`), mantendo os 30 backups mais recentes.
+- `scripts/backup.ps1` — faz o dump das tabelas de `public` e de `auth.users`/`auth.identities` (contas de leitor), junta um `manifest.json` com contagens e checksums, comprime em ZIP e encripta com GPG (AES-256) para `o-caderno-AAAAMMDD-HHMMSS.zip.gpg`, fora do repositório (por omissão em `<OneDrive pessoal>\Backups\o-caderno`), mantendo os 30 backups mais recentes.
 - `scripts/decifrar-backup.ps1` — pede a frase-senha e extrai o `dados.sql`, `schema-public.sql` e `manifest.json` para uma pasta de restauro (fora do repositório).
 - [`BACKUPS.md`](BACKUPS.md) — guia completo: preparação única (`-Configurar` com segredos DPAPI), Agendador de Tarefas, restauro num projeto Supabase novo e teste periódico.
 
