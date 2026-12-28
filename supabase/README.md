@@ -59,7 +59,7 @@ As migrações são idempotentes (podem ser corridas mais de uma vez). Cada uma 
 | `migrations/20261227000002_agendamento.sql` | Agendamento: `publicado_em <= now()` nas políticas públicas, `agendamento_ativo()`. | Projetos da Fase 1 sem agendamento. Se já está aplicada, salta. |
 | `migrations/20261227000003_autores.sql` | Vários autores: `autores`, `admin_emails` com `autor_id`/`papel`, `editions.autor_id`, RLS por autor, RPCs de autores e numeração global. | Projetos sem o modo de vários autores. |
 | `migrations/20261227000004_plataforma.sql` | Plataforma: `editions.eliminado_em`, `auditoria`, `edicoes_versoes`, `papeis_capacidades`, `definicoes`, RLS sem edições na lixeira, funções do painel/pesquisa/lixeira/versões/auditoria/definições/papéis e gatilhos de auditoria. | Projetos com as três anteriores; já aplicada no projeto online. |
-| `migrations/20261228000005_contas_leitor.sql` | Contas de leitor: gatilho/backfill de `profiles`, atualização só de `nome`/`banca_inicial`, `palpite_publico(tip_id)` e política de inserção de `bets` só em palpites públicos, `apagar_conta()` e `contas_ativas()`. | **Agora**, num projeto já com a `000004`. Idempotente. |
+| `migrations/20261228000005_contas_leitor.sql` | Contas de leitor: gatilho/backfill de `profiles`, atualização só de `nome`/`banca_inicial`, `palpite_publico(tip_id)` e política de inserção de `bets` só em palpites públicos, `apagar_conta()` e `contas_ativas()`. | Projetos com a `000004`; **já aplicada e testada no projeto online**. Idempotente. |
 
 Ordem num projeto novo: `000001` → `000002` → `000003` → `000004` → `000005` → `seed.sql`.
 
@@ -72,7 +72,7 @@ Ordem num projeto novo: `000001` → `000002` → `000003` → `000004` → `000
    - `migrations/20261227000003_autores.sql`
    - `migrations/20261227000004_plataforma.sql`
    - `migrations/20261228000005_contas_leitor.sql`
-   **Se o projeto já tem as migrações 1 a 4 (como o projeto online), basta correr `migrations/20261228000005_contas_leitor.sql`.**
+   **O projeto online já tem as migrações 1 a 5 aplicadas**, tal como as Redirect URLs do passo 5; num projeto novo, corre as cinco por ordem. Num projeto que só tenha as migrações 1 a 4, falta só a `migrations/20261228000005_contas_leitor.sql`.
 3. **SQL Editor → New query**: cola `seed.sql` e corre. Copia a edição n.º 13 e o palpite 050 (já publicados no site estático), assinada pelo autor proprietário. Podes saltar este passo se preferires criar a edição no `/admin`.
 4. **Email de proprietário:** confirma em `admin_emails` que está o teu email ligado ao autor Redação com papel `proprietario`:
    ```sql
@@ -92,7 +92,7 @@ Ordem num projeto novo: `000001` → `000002` → `000003` → `000004` → `000
    - *Site URL*: `https://coisasdobrilha.github.io/o-caderno/` (endereço público do caderno).
    - *Redirect URLs*: adiciona `https://coisasdobrilha.github.io/o-caderno/`, `https://coisasdobrilha.github.io/o-caderno/admin.html` e, se abrires o site por `index.html`, também `https://coisasdobrilha.github.io/o-caderno/index.html`. O site público pede a ligação de leitor com o endereço exato onde está aberto (`location.origin + location.pathname`); o `/admin` usa `/admin.html`.
    - (opcional, para testes locais: adiciona também o endereço exato que abres no browser, p. ex. `http://localhost:8123/`, `http://localhost:8123/index.html` e `http://localhost:8123/admin.html`).
-6. **Authentication → Providers → Email**: confirma que Email está ativo e que **Allow new users to sign up** está ligado (é preciso para criar o utilizador no primeiro acesso de cada autor e no primeiro pedido de ligação de cada leitor). O envio de ligações mágicas funciona por omissão; o remetente gratuito da Supabase tem limite de poucos emails por hora — chega para vários autores em uso normal; em testes com muitas contas, espera entre pedidos ou liga um SMTP próprio. As ligações de leitor e de autor usam o mesmo provider e o mesmo limite.
+6. **Authentication → Providers → Email**: confirma que Email está ativo e que **Allow new users to sign up** está ligado (é preciso para criar o utilizador no primeiro acesso de cada autor e no primeiro pedido de ligação de cada leitor). O envio de ligações mágicas funciona por omissão, mas o **remetente gratuito da Supabase** tem limites muito apertados: cerca de 2 emails por hora (partilhados entre autores e leitores) e só entrega a endereços da equipa do projeto. **Para produção, configura SMTP próprio** em **Authentication → SMTP Settings** (por exemplo Brevo ou Resend, com limites gratuitos na ordem das centenas de emails por dia); depois podes ajustar os limites em **Authentication → Rate Limits** (o intervalo de 60 segundos por utilizador mantém-se). As ligações de leitor e de autor usam o mesmo provider e o mesmo SMTP.
 7. **Project Settings → API**: copia o **Project URL** e a chave **anon / publishable** para `config.js` na raiz do repositório:
    ```js
    window.CADERNO_CONFIG = {
@@ -156,6 +156,18 @@ O separador **Plataforma** só aparece a quem tem a capacidade `plataforma.ver` 
 
 No site público, o aviso e a manutenção são lidos de `GET /rest/v1/definicoes?select=chave,valor&publico=eq.true` (chave anon, `cache: "no-store"`), em paralelo com as edições e com tolerância a falhas: se essa leitura falhar (por exemplo, antes de a migração `000004` estar aplicada), o site mostra as edições normalmente, sem aviso e sem manutenção.
 
+## Backups e restauro
+
+O plano gratuito da Supabase **não tem backups automáticos**. Para proteger o conteúdo editorial e os dados dos leitores a custo zero, o repositório inclui:
+
+- `scripts/backup.ps1` — faz o dump das tabelas de `public` e de `auth.users`/`auth.identities` (contas de leitor), junta um `manifest.json` com contagens e checksums, comprime em ZIP e encripta com GPG (AES-256) para `o-caderno-AAAAMMDD-HHMMSS.zip.gpg`, fora do repositório (por omissão em `<OneDrive>\Backups\o-caderno`), mantendo os 30 backups mais recentes.
+- `scripts/decifrar-backup.ps1` — pede a frase-senha e extrai o `dados.sql`, `schema-public.sql` e `manifest.json` para uma pasta de restauro (fora do repositório).
+- [`BACKUPS.md`](BACKUPS.md) — guia completo: preparação única (`-Configurar` com segredos DPAPI), Agendador de Tarefas, restauro num projeto Supabase novo e teste periódico.
+
+O backup inclui esquema/dados de `public`, `auth.users` e `auth.identities`; **exclui** sessões e refresh tokens (basta um novo pedido de ligação mágica), bem como as definições do painel da Supabase (SMTP, Redirect URLs, chaves), que estão documentadas neste README. A chave `service_role` nunca é usada no browser nem guardada no repositório. Os backups encriptados contêm dados pessoais e são destruídos pela retenção de 30 dias; a política de privacidade menciona esse prazo.
+
+> **Importante:** o restauro faz-se num projeto novo (migrações 1–5 → limpar as linhas de exemplo de `public` → `psql --single-transaction -f dados.sql`), nunca por cima do projeto online. O `schema-public.sql` é cópia de referência/emergência; o caminho normal usa as migrações do Git.
+
 ## Resolução de problemas
 
 - **O `/admin` mostra "Falta uma migração":** o texto indica o ficheiro em falta. Se aponta `20261227000004_plataforma.sql`, corre-o no SQL Editor e confirma que `select public.plataforma_ativa();` devolve `true`; se aponta `20261227000003_autores.sql`, confirma `select public.multi_autor_ativo();`. Espera alguns segundos pelo recarregamento do esquema e volta a entrar. O site público não é afetado.
@@ -187,7 +199,8 @@ No site público, o aviso e a manutenção são lidos de `GET /rest/v1/definicoe
 - **"Sessão sem autor ativo" ao criar edição ou palpite:** a sessão não pertence a um autor ativo (desativado ou email removido). Volta a entrar com um email autorizado.
 - **Alteração a uma edição de outro autor não pega:** a RLS só deixa cada tipster escrever nas suas edições; o `/admin` mostra um erro em vez de confirmar. O proprietário pode editar todas.
 - **"Could not find the table 'public.editions' in the schema cache" (PGRST205) ou relação `autores` em falta:** a migração não foi aplicada ou o esquema ainda não recarregou. Confirma no SQL Editor (`select * from public.editions;`, `select * from public.autores;`) e espera alguns segundos.
-- **"Demasiados pedidos seguidos":** limite de emails da Supabase; espera um minuto (com vários autores, os pedidos de ligação partilham o mesmo limite).
+- **"Demasiados pedidos seguidos" / não chega a ligação a um email fora da equipa:** o remetente gratuito da Supabase tem limites muito baixos (cerca de 2 emails/hora por projeto e só entrega a endereços da equipa do projeto). Configura SMTP próprio em **Authentication → SMTP Settings** (Brevo, Resend, etc.) e ajusta os limites em **Authentication → Rate Limits** se for preciso.
+- **Os backups não estão a ser criados / não sei restaurar:** vê `backup.log` na pasta de destino e o guia [`BACKUPS.md`](BACKUPS.md) (instalação, Agendador de Tarefas, erros comuns e restauro).
 - **"O agendamento ainda não está ativo na base de dados" (ou o botão não agenda):** falta correr `migrations/20261227000002_agendamento.sql` no SQL Editor. O `/admin` bloqueia o agendamento enquanto a função `agendamento_ativo()` não existir, para não publicar antes da hora. Nada fica guardado nessa tentativa.
 - **A edição agendada não aparece à hora marcada:** confirma que o projeto não está pausado e que `publicado_em` está no passado em UTC (`select numero, autor_id, publicado, publicado_em, now() from public.editions;`). A página aberta antes da hora só mostra a edição no carregamento/recarregamento seguinte.
 - **O site público mostra a cópia antiga:** se a base falhar, o site usa `data.js` e avisa no rodapé; confirma o projeto (pode estar pausado) e `config.js`.
@@ -198,4 +211,5 @@ No site público, o aviso e a manutenção são lidos de `GET /rest/v1/definicoe
 - O plano gratuito da Supabase pausa projetos sem atividade ao fim de ~7 dias. Com publicações regulares não acontece; se acontecer, o site mostra a cópia estática `data.js` até reativares o projeto no painel.
 - A Plataforma é a base do backoffice antes de qualquer fase de subscrições: nesta fase não há pagamentos, planos nem faturação. Quando essa fase avançar, os segredos do fornecedor de pagamento ficam só em Edge Functions, os dados de pagamento ficam no fornecedor e as tabelas de planos/subscrições/eventos de faturação serão próprias, com webhooks idempotentes e entitlement verificado por RLS.
 - `conteudo/` e `data.js` continuam a ser a cópia estática de emergência/arquivo. O fluxo de JSON + `scripts/gerar-data.js` mantém-se válido para testes locais e para reconstruir a base (`seed`); cada edição JSON pode ter o seu bloco `autor` (`slug`, `nome`, `bio`).
-- Contas de leitor e Livro sincronizado (Fase 2b): o código do site está pronto e a migração `20261228000005_contas_leitor.sql` cria o que falta na base de dados. Requer aplicá-la no Supabase e autorizar o endereço público do site nas *Redirect URLs*; sem isso, a página **A minha conta** avisa da migração em falta e o resto do site continua igual.
+- Contas de leitor e Livro sincronizado (Fase 2b): a migração `20261228000005_contas_leitor.sql` está aplicada e as *Redirect URLs* configuradas no projeto online; a página **A minha conta** está ativa. Sem a migração (por exemplo, num projeto novo antes de a correr), a página **A minha conta** avisa da migração em falta e o resto do site continua igual.
+- Backups: o guia [`BACKUPS.md`](BACKUPS.md) cobre o backup completo encriptado diário e o restauro; não há backups automáticos no plano gratuito da Supabase.

@@ -40,3 +40,17 @@ jobs:
           node --check data.js
           node --check scripts/gerar-data.js
           node --check scripts/nova-edicao.js
+
+      - name: Sintaxe dos scripts PowerShell
+        shell: pwsh
+        run: |
+          $falhou = $false
+          foreach ($f in @('scripts/backup.ps1', 'scripts/decifrar-backup.ps1')) {
+            $erros = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $f), [ref]$null, [ref]$erros)
+            if ($erros.Count -gt 0) {
+              $falhou = $true
+              foreach ($e in $erros) { Write-Host "::error file=$f::$($e.Message)" }
+            }
+          }
+          if ($falhou) { exit 1 }

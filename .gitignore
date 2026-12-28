@@ -12,3 +12,11 @@ supabase/.temp/
 .env
 .env.*
 *.log
+
+# Backups e dumps (nunca versionar; ver supabase/BACKUPS.md)
+backups/
+*.dump
+*.sql.gz
+*.sql.gpg
+*.zip.gpg
+*.zip.gpg.tmp
