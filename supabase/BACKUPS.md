@@ -56,8 +56,9 @@ O arquivo ZIP é encriptado com **GPG simétrico AES-256** (com integridade Open
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\backup.ps1 -Configurar
 ```
 
-- Cola a connection string quando pedida (não aparece no ecrã).
-- Escolhe uma frase-senha com **pelo menos 16 caracteres ASCII** (sem acentos nem símbolos fora do teclado inglês, sem espaços no início/fim) e repete-a. Guarda-a já no gestor de palavras-passe: sem ela não há restauro.
+- **Connection string:** no dashboard da Supabase, em **Connect → Session pooler** (ou Direct), substitui `[YOUR-PASSWORD]` pela password real da base e usa o botão **Copy**. Depois, no prompt do script, carrega apenas **Enter** — o script lê o URL da área de transferência (não aparece no ecrã; aceita também o formato `psql "postgresql://..."`).
+- **Frase-senha:** escolhe uma frase com **pelo menos 16 caracteres ASCII** (sem acentos nem símbolos fora do teclado inglês, sem espaços no início/fim), copia-a para a área de transferência e carrega **Enter** (ou escreve-a e Enter, ficando visível). No pedido de repetição, volta a carregar Enter com a mesma frase na área de transferência. Guarda-a já no gestor de palavras-passe: sem ela não há restauro.
+- Nos prompts seguintes, sempre que quiseres colar sem risco de a colagem ser truncada, copia o valor para a área de transferência e carrega **Enter sem escrever nada**.
 - Os dois segredos ficam encriptados com DPAPI (âmbito do utilizador Windows atual) em `%USERPROFILE%\.caderno-backup\segredos.json`. Só o teu utilizador neste computador os consegue ler; noutro computador volta a correr `-Configurar` (a frase-senha continua a ser a mesma para abrir os backups).
 
 Alternativa sem ficheiro DPAPI: variáveis de ambiente `CADERNO_DB_URL` e `CADERNO_BACKUP_PASSPHRASE`. Evita passar a password ou a frase-senha com `-LigacaoBD`/`-FraseSecreta` na linha de comandos (fica no histórico).
@@ -76,7 +77,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\decifrar-backup.ps1 
   -Destino "$env:USERPROFILE\restauro-teste"
 ```
 
-O script pede a frase-senha, extrai `dados.sql`, `schema-public.sql` e `manifest.json` (mostra a data e o projeto) e avisa que os ficheiros têm dados pessoais. No fim, apaga a pasta `restauro-teste` com `Remove-Item -Recurse -Force`.
+O script pede a frase-senha: copia-a para a área de transferência e carrega **Enter** (ou escreve-a visível e Enter). Extrai `dados.sql`, `schema-public.sql` e `manifest.json` (mostra a data e o projeto) e avisa que os ficheiros têm dados pessoais. No fim, apaga a pasta `restauro-teste` com `Remove-Item -Recurse -Force`.
 
 ### 5. Agendar no Agendador de Tarefas (diariamente)
 
@@ -188,6 +189,8 @@ Um backup que nunca foi restaurado não é garantia. A cada trimestre (ou antes 
 - **`pg_dump.exe não encontrado` / `psql.exe não encontrado`** — instala o cliente PostgreSQL ou indica `-PgBin "C:\Program Files\PostgreSQL\18\bin"`.
 - **`GPG não encontrado`** — instala o Git para Windows ou o Gpg4win, ou indica `-Gpg "C:\Program Files\Git\usr\bin\gpg.exe"`.
 - **`Não foi possível decifrar o backup`** — a frase-senha não confere (tem de ser exatamente a mesma, ASCII, sem espaços nas pontas) ou o ficheiro está danificado. Confirma também que o `gpg` usado é o mesmo que consegue ler o arquivo.
+- **`Connection string inválida` logo após colar num prompt escondido** — em Windows PowerShell 5.1 a colagem em `Read-Host -AsSecureString` pode entregar só um caractere. Os scripts já foram ajustados: copia o valor para a área de transferência e carrega **Enter sem escrever** no prompt.
+- **`A connection string ainda contém [YOUR-PASSWORD]`** — copiaste o URL antes de o substituir pela password real; edita o URL no bloco de notas, substitui o texto pela password e copia outra vez.
 - **A tarefa agendada não criou backup** — abre o Agendador de Tarefas → histórico da tarefa e vê `backup.log`; confirma que a tarefa está definida para “só quando o utilizador tiver sessão iniciada”, que o portátil não estava suspenso (ou liga “Executar o mais rapidamente possível após um início falhado”) e que o OneDrive está a sincronizar.
 - **Ficou um `o-caderno-....zip.gpg.tmp`** — o script grava primeiro para `.tmp` e só renomeia para `.zip.gpg` no fim; um `.tmp` é um backup incompleto e pode ser apagado. A poda ignora-o.
 - **`dados.sql` falha com `duplicate key`** — o projeto de destino não estava limpo (passo 4) ou já tinha utilizadores em `auth.users`. Cria um projeto novo e repete desde o passo 2; não carregues o `seed.sql` antes.

@@ -140,13 +140,18 @@ function Save-SegredosGuardados {
 
 function Read-Segredo {
   param([string]$Mensagem)
-  $seguro = Read-Host -Prompt $Mensagem -AsSecureString
-  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($seguro)
+  Write-Host '  Copia o valor para a área de transferência e carrega Enter (ou escreve-o visível e Enter).'
+  $linha = Read-Host -Prompt $Mensagem
+  if ($linha) { return $linha }
   try {
-    return [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-  } finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    $clip = Get-Clipboard -Raw -ErrorAction Stop
+  } catch {
+    throw 'Não foi possível ler a área de transferência.'
   }
+  if (-not $clip -or -not $clip.Trim()) {
+    throw 'A área de transferência está vazia. Copia o valor e corre outra vez.'
+  }
+  return $clip.Trim()
 }
 
 function Assert-FraseSecreta {
@@ -163,16 +168,43 @@ function Assert-FraseSecreta {
 }
 
 function Read-NovaFraseSecreta {
-  $p1 = Read-Segredo 'Frase-senha do backup (mínimo 16 caracteres ASCII; não aparece no ecrã)'
+  Write-Host 'Frase-senha do backup: mínimo 16 caracteres ASCII (sem acentos), sem espaços no início/fim.'
+  Write-Host 'Copia agora a frase-senha para a área de transferência (não a connection string).'
+  $p1 = $null
+  while (-not $p1) {
+    $valor = Read-Segredo 'Frase-senha do backup'
+    if ($valor -match '^psql\s|postgres(?:ql)?://') {
+      Write-Host 'Isso parece a connection string, não a frase-senha. Copia a frase-senha para a área de transferência e tenta outra vez.'
+      continue
+    }
+    $p1 = $valor
+  }
+  Assert-FraseSecreta $p1
   $p2 = Read-Segredo 'Repete a frase-senha do backup'
   if ($p1 -ne $p2) { throw 'As frases-senha não coincidem.' }
-  Assert-FraseSecreta $p1
   return $p1
+}
+
+function Clean-LigacaoBD {
+  param([string]$Url)
+  $Url = $Url.Trim()
+  $Url = $Url -replace '(?s)^psql\s+', ''
+  if ($Url.Length -ge 2) {
+    $primeiro = $Url.Substring(0, 1)
+    $ultimo = $Url.Substring($Url.Length - 1, 1)
+    if (($primeiro -eq '"' -and $ultimo -eq '"') -or ($primeiro -eq "'" -and $ultimo -eq "'")) {
+      $Url = $Url.Substring(1, $Url.Length - 2).Trim()
+    }
+  }
+  if ($Url -match 'YOUR-PASSWORD|\[YOUR-PASSWORD\]') {
+    throw 'A connection string ainda contém [YOUR-PASSWORD]. Substitui-o pela palavra-passe real da base de dados antes de copiar.'
+  }
+  return $Url
 }
 
 function ConvertFrom-LigacaoBD {
   param([string]$Url)
-  $Url = $Url.Trim()
+  $Url = Clean-LigacaoBD $Url
   $padrao = '^(?<scheme>postgres(?:ql)?)://(?<userinfo>[^@\s]+)@(?<host>[^:/\s?#]+)(?::(?<port>\d+))?/(?<db>[^?\s#]*)(?:\?(?<query>\S*))?$'
   $m = [regex]::Match($Url, $padrao)
   if (-not $m.Success) {
@@ -314,10 +346,11 @@ if ($Configurar) {
     throw '-Configurar precisa de interação; não pode ser usado com -NaoInterativo.'
   }
   Write-Host 'Configuração dos segredos do backup (O Caderno)'
-  Write-Host 'Obtém a connection string em Supabase → Connect → Session pooler (ou Direct).'
-  $urlConfig = Read-Segredo 'Connection string PostgreSQL (postgresql://...)'
+  Write-Host 'Obtém a connection string em Supabase → Connect → Session pooler (ou Direct) e copia-a'
+  Write-Host 'para a área de transferência (botão Copy, já com a password real em vez de [YOUR-PASSWORD]).'
+  $urlConfig = Read-Segredo 'Connection string PostgreSQL (Enter sem escrever = usar a área de transferência)'
   if (-not $urlConfig -or -not $urlConfig.Trim()) { throw 'A connection string não pode ficar vazia.' }
-  $urlConfig = $urlConfig.Trim()
+  $urlConfig = Clean-LigacaoBD $urlConfig
   [void](ConvertFrom-LigacaoBD $urlConfig)
   $fraseConfig = Read-NovaFraseSecreta
   Save-SegredosGuardados -Url $urlConfig -Frase $fraseConfig
@@ -350,7 +383,7 @@ if (-not $url) {
   if ($NaoInterativo) {
     throw 'Falta a connection string. Corre uma vez com -Configurar ou define CADERNO_DB_URL.'
   }
-  $url = Read-Segredo 'Connection string PostgreSQL do Supabase (postgresql://...)'
+  $url = Read-Segredo 'Connection string PostgreSQL do Supabase (Enter sem escrever = usar a área de transferência)'
 }
 if (-not $url -or -not $url.Trim()) { throw 'A connection string não pode ficar vazia.' }
 $url = $url.Trim()

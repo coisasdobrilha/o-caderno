@@ -46,13 +46,18 @@ $ErrorActionPreference = 'Stop'
 
 function Read-Segredo {
   param([string]$Mensagem)
-  $seguro = Read-Host -Prompt $Mensagem -AsSecureString
-  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($seguro)
+  Write-Host '  Copia o valor para a área de transferência e carrega Enter (ou escreve-o visível e Enter).'
+  $linha = Read-Host -Prompt $Mensagem
+  if ($linha) { return $linha }
   try {
-    return [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-  } finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    $clip = Get-Clipboard -Raw -ErrorAction Stop
+  } catch {
+    throw 'Não foi possível ler a área de transferência.'
   }
+  if (-not $clip -or -not $clip.Trim()) {
+    throw 'A área de transferência está vazia. Copia o valor e corre outra vez.'
+  }
+  return $clip.Trim()
 }
 
 function Find-Gpg {
@@ -98,7 +103,8 @@ if (-not $frase) {
   if ($NaoInterativo) {
     throw 'Falta a frase-senha do backup (usa CADERNO_BACKUP_PASSPHRASE ou corre sem -NaoInterativo).'
   }
-  $frase = Read-Segredo 'Frase-senha do backup'
+  Write-Host 'Copia a frase-senha do backup para a área de transferência.'
+  $frase = Read-Segredo 'Frase-senha do backup (Enter sem escrever = usar a área de transferência)'
 }
 if (-not $frase -or $frase.Length -lt 16) {
   throw 'A frase-senha do backup tem de ter pelo menos 16 caracteres.'
