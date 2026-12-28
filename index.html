@@ -7,7 +7,7 @@
   <meta name="description" content="Palpites em prosa, contas em linha. Um caderno com vários tipsters: sugestões de apostas argumentadas e registo de talões.">
   <meta name="theme-color" content="#f2ecdf">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23f2ecdf'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-weight='700' font-size='44' text-anchor='middle' fill='%231b1814'%3EC%3C/text%3E%3Ccircle cx='52' cy='44' r='4' fill='%23b23a2a'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=6e278c7040">
+  <link rel="stylesheet" href="styles.css?v=026df24ce7">
   <script>
     try {
       if (localStorage.getItem("caderno.v1.tema") === "escuro") {
@@ -22,7 +22,10 @@
   <header class="masthead">
     <div class="masthead-topo">
       <p class="kicker">Jornal de apostas &middot; desde dezembro de 2026</p>
-      <button class="tema" id="botao-tema" type="button" aria-label="Alternar entre página clara e página escura">Página escura</button>
+      <div class="masthead-acoes">
+        <button class="conta-acesso" id="botao-conta" type="button">Entrar</button>
+        <button class="tema" id="botao-tema" type="button" aria-label="Alternar entre página clara e página escura">Página escura</button>
+      </div>
     </div>
     <div class="masthead-meio">
       <a class="marca" href="#/hoje">O Caderno<span class="marca-ponto">.</span></a>
@@ -48,7 +51,7 @@
   <footer class="rodape">
     <p><strong>+18.</strong> Jogo responsável. Este caderno não recebe apostas, não intermedeia pagamentos e não garante resultados.</p>
     <p class="rodape-links"><a href="#/termos">Termos</a> &middot; <a href="#/privacidade">Privacidade</a> &middot; <a href="#/jogo-responsavel">Jogo responsável</a> &middot; <a href="#/expediente">Expediente</a></p>
-    <p>Edições publicadas pelos autores &middot; o teu livro fica guardado apenas neste navegador.</p>
+    <p>Edições publicadas pelos autores &middot; o teu livro fica neste navegador ou na tua conta.</p>
   </footer>
 
   <dialog class="dialogo" id="dialogo" aria-labelledby="dlg-titulo">
@@ -59,6 +62,6 @@
 
   <script src="config.js?v=4926577ac1"></script>
   <script src="data.js?v=94389ee0aa"></script>
-  <script src="app.js?v=9030717f89"></script>
+  <script src="app.js?v=54850a5031"></script>
 </body>
 </html>

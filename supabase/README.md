@@ -1,4 +1,4 @@
-# Supabase — base de dados (conteúdo dinâmico, vários autores e Plataforma)
+# Supabase — base de dados (conteúdo dinâmico, vários autores, Plataforma e contas de leitor)
 
 As edições e os palpites vivem na base de dados e são publicados pela área **`/admin.html`**. O site público lê-os em tempo real pela API REST do Supabase.
 
@@ -31,7 +31,12 @@ As edições e os palpites vivem na base de dados e são publicados pela área *
 | `multi_autor_ativo()` | Sinal de que a migração de autores foi aplicada. |
 | `e_proprietario()` / `sou_admin()` | Indicam se a sessão é do proprietário ativo. Agora `e_proprietario()` é `pode('admin.total')` e `sou_admin()` mantém-se como sinónimo. |
 | `agendamento_ativo()` | Marca que a migração de agendamento foi aplicada; o `/admin` consulta-a antes de agendar. |
-| `profiles`, `bets`, `v_apostas_resumo` | Preparados para a Fase 2 (contas e Livro sincronizado). Ainda não usados pelo site. |
+| `profiles` | Perfil de cada conta de leitor (ligada a `auth.users`): `nome` (até 80 caracteres) e `banca_inicial` (até 100 000 000). Criado por gatilho em `auth.users`; o leitor só altera `nome` e `banca_inicial` do próprio perfil. |
+| `bets` | Talões do Livro sincronizado: `user_id`, `tip_id`, `odd` (1.01–1000), `valor` (> 0), `criado_em`. Cada leitor lê, cria, atualiza e apaga apenas os seus; a criação exige que o palpite seja de uma edição publicada e fora da lixeira. |
+| `v_apostas_resumo` | View `security_invoker` que junta cada talão ao palpite e calcula lucro/retorno; por RLS só mostra os talões do próprio leitor. |
+| `palpite_publico(tip_id)` | Testa se o palpite existe numa edição `publicado = true` e `eliminado_em is null`; usada pela política de inserção de `bets`. Só `authenticated`. |
+| `apagar_conta()` | Elimina o perfil, os talões (cascade) e o utilizador de `auth.users` da sessão atual (RGPD). Só `authenticated`; sem sessão lança `28000`. |
+| `contas_ativas()` | Marcador de que a migração 5 das contas de leitor foi aplicada; o site público consulta-a para detetar a migração em falta. `anon` e `authenticated`. |
 
 Regras de acesso (RLS):
 
@@ -39,7 +44,8 @@ Regras de acesso (RLS):
 - **Autor ativo (tipster):** lê as suas edições fora da lixeira (incluindo rascunhos e agendadas) e os seus palpites, e pode inserir/atualizar/apagar apenas esses. Pode enviar para a lixeira os seus próprios rascunhos (`admin_eliminar_edicao`); não vê a lixeira, não restaura e não elimina definitivamente. Vê as edições públicas dos outros como qualquer leitor. Não pode gerir autores nem definições.
 - **Proprietário ativo:** tem `admin.total` e todas as capacidades: lê e gere todas as edições (incluindo lixeira, restauro e eliminação definitiva), palpites, autores, papéis, definições, versões e auditoria. Não pode ser desativado.
 - **Autor desativado ou email não autorizado:** na prática é tratado como anon para escrita; não entra no `/admin` (`eu_autor()` devolve `null`). As edições já publicadas mantêm-se visíveis.
-- **Qualquer outro autenticado:** não escreve nada; na Fase 2 só verá os próprios perfis/talões.
+- **Leitor autenticado (conta de leitor):** só vê e altera o próprio perfil (`profiles`, apenas `nome` e `banca_inicial`) e os próprios talões (`bets`); a inserção de talões exige `user_id = auth.uid()` e um palpite público (`palpite_publico(tip_id)`). Não tem acesso ao conteúdo privado dos autores/admin. `apagar_conta()` apaga a própria conta e os respetivos dados. As contas de leitor são criadas só pela ligação mágica do site público (`#/conta`); não há auto-registo no `/admin`.
+- **Qualquer outro autenticado sem conta de leitor nem autor ativo:** na prática não escreve nada; sem perfil em `profiles` não consegue criar talões.
 - `auditoria`, `edicoes_versoes` e `papeis_capacidades` não têm `select`/`insert`/`update`/`delete` para `anon` nem `authenticated`: só são alcançáveis pelas funções `security definer` que verificam capacidades. `definicoes` só tem `select` (linhas públicas); a escrita passa por `admin_guardar_definicao`.
 - A chave `service_role` **nunca** entra no browser nem no repositório.
 
@@ -52,19 +58,21 @@ As migrações são idempotentes (podem ser corridas mais de uma vez). Cada uma 
 | `migrations/20261226000001_esquema_inicial.sql` | Esquema base (`editions`, `tips`, `admin_emails`, `profiles`, `bets`, view), RLS inicial, `sou_admin()`. | Só em projetos novos (ou que nunca correram a Fase 1). |
 | `migrations/20261227000002_agendamento.sql` | Agendamento: `publicado_em <= now()` nas políticas públicas, `agendamento_ativo()`. | Projetos da Fase 1 sem agendamento. Se já está aplicada, salta. |
 | `migrations/20261227000003_autores.sql` | Vários autores: `autores`, `admin_emails` com `autor_id`/`papel`, `editions.autor_id`, RLS por autor, RPCs de autores e numeração global. | Projetos sem o modo de vários autores. |
-| `migrations/20261227000004_plataforma.sql` | Plataforma: `editions.eliminado_em`, `auditoria`, `edicoes_versoes`, `papeis_capacidades`, `definicoes`, RLS sem edições na lixeira, funções do painel/pesquisa/lixeira/versões/auditoria/definições/papéis e gatilhos de auditoria. | **Agora**, num projeto já com as três anteriores. |
+| `migrations/20261227000004_plataforma.sql` | Plataforma: `editions.eliminado_em`, `auditoria`, `edicoes_versoes`, `papeis_capacidades`, `definicoes`, RLS sem edições na lixeira, funções do painel/pesquisa/lixeira/versões/auditoria/definições/papéis e gatilhos de auditoria. | Projetos com as três anteriores; já aplicada no projeto online. |
+| `migrations/20261228000005_contas_leitor.sql` | Contas de leitor: gatilho/backfill de `profiles`, atualização só de `nome`/`banca_inicial`, `palpite_publico(tip_id)` e política de inserção de `bets` só em palpites públicos, `apagar_conta()` e `contas_ativas()`. | **Agora**, num projeto já com a `000004`. Idempotente. |
 
-Ordem num projeto novo: `000001` → `000002` → `000003` → `000004` → `seed.sql`.
+Ordem num projeto novo: `000001` → `000002` → `000003` → `000004` → `000005` → `seed.sql`.
 
 ## Criar o projeto (uma vez, ~5 minutos)
 
 1. Em <https://supabase.com>, cria um projeto novo (plano gratuito). Nome sugerido: `o-caderno`; região: West EU (Ireland) ou Central EU (Frankfurt). Guarda a password da base de dados.
-2. **SQL Editor → New query**: corre as quatro migrações por ordem:
+2. **SQL Editor → New query**: corre as cinco migrações por ordem:
    - `migrations/20261226000001_esquema_inicial.sql`
    - `migrations/20261227000002_agendamento.sql`
    - `migrations/20261227000003_autores.sql`
    - `migrations/20261227000004_plataforma.sql`
-   **Se o projeto já tem as três primeiras, basta correr `migrations/20261227000004_plataforma.sql`.**
+   - `migrations/20261228000005_contas_leitor.sql`
+   **Se o projeto já tem as migrações 1 a 4 (como o projeto online), basta correr `migrations/20261228000005_contas_leitor.sql`.**
 3. **SQL Editor → New query**: cola `seed.sql` e corre. Copia a edição n.º 13 e o palpite 050 (já publicados no site estático), assinada pelo autor proprietário. Podes saltar este passo se preferires criar a edição no `/admin`.
 4. **Email de proprietário:** confirma em `admin_emails` que está o teu email ligado ao autor Redação com papel `proprietario`:
    ```sql
@@ -81,10 +89,10 @@ Ordem num projeto novo: `000001` → `000002` → `000003` → `000004` → `see
    ```
    O email tem de estar em minúsculas e ser exatamente o mesmo com que pedes a ligação mágica.
 5. **Authentication → URL Configuration**:
-   - *Site URL*: `https://coisasdobrilha.github.io/o-caderno/admin.html` (é o destino de recurso das ligações mágicas; não é usado pelos leitores).
-   - *Redirect URLs*: adiciona `https://coisasdobrilha.github.io/o-caderno/admin.html`
-   - (opcional, para testes locais: adiciona também o endereço exato que abres no browser, p. ex. `http://localhost:8123/admin.html`).
-6. **Authentication → Providers → Email**: confirma que Email está ativo e que **Allow new users to sign up** está ligado (é preciso para criar o utilizador no primeiro acesso de cada autor). O envio de ligações mágicas funciona por omissão; o remetente gratuito da Supabase tem limite de poucos emails por hora — chega para vários autores em uso normal; em testes com muitas contas, espera entre pedidos ou liga um SMTP próprio.
+   - *Site URL*: `https://coisasdobrilha.github.io/o-caderno/` (endereço público do caderno).
+   - *Redirect URLs*: adiciona `https://coisasdobrilha.github.io/o-caderno/`, `https://coisasdobrilha.github.io/o-caderno/admin.html` e, se abrires o site por `index.html`, também `https://coisasdobrilha.github.io/o-caderno/index.html`. O site público pede a ligação de leitor com o endereço exato onde está aberto (`location.origin + location.pathname`); o `/admin` usa `/admin.html`.
+   - (opcional, para testes locais: adiciona também o endereço exato que abres no browser, p. ex. `http://localhost:8123/`, `http://localhost:8123/index.html` e `http://localhost:8123/admin.html`).
+6. **Authentication → Providers → Email**: confirma que Email está ativo e que **Allow new users to sign up** está ligado (é preciso para criar o utilizador no primeiro acesso de cada autor e no primeiro pedido de ligação de cada leitor). O envio de ligações mágicas funciona por omissão; o remetente gratuito da Supabase tem limite de poucos emails por hora — chega para vários autores em uso normal; em testes com muitas contas, espera entre pedidos ou liga um SMTP próprio. As ligações de leitor e de autor usam o mesmo provider e o mesmo limite.
 7. **Project Settings → API**: copia o **Project URL** e a chave **anon / publishable** para `config.js` na raiz do repositório:
    ```js
    window.CADERNO_CONFIG = {
@@ -120,7 +128,18 @@ Ordem num projeto novo: `000001` → `000002` → `000003` → `000004` → `see
 
 A página pública pede os dados com `cache: "no-store"`; uma alteração publicada — ou uma edição agendada a chegar à hora — aparece no cliente assim que a página é carregada/recarregada (o HTML/JS em si só muda em deploys de código, não em publicações de conteúdo).
 
-> **Ordem importante:** aplica as migrações pela ordem `000001` → `000002` → `000003` → `000004`. Sem a `000003`, o `/admin` mostra "Falta uma migração" e o site público usa a consulta antiga com a assinatura de recurso (Redação). Sem a `000004`, o `/admin` mostra "Falta uma migração" (não deixa publicar nem abrir a Plataforma) e o site público continua a funcionar normalmente, com o aviso global e a manutenção desligados. O agendamento requer a `000002`; sem ela, o `/admin` recusa agendar.
+> **Ordem importante:** aplica as migrações pela ordem `000001` → `000002` → `000003` → `000004` → `000005`. Sem a `000003`, o `/admin` mostra "Falta uma migração" e o site público usa a consulta antiga com a assinatura de recurso (Redação). Sem a `000004`, o `/admin` mostra "Falta uma migração" (não deixa publicar nem abrir a Plataforma) e o site público continua a funcionar normalmente, com o aviso global e a manutenção desligados. Sem a `000005`, a página pública **A minha conta** explica que falta a migração das contas de leitor e o Livro local continua a funcionar; o `/admin` e o site público não são afetados. O agendamento requer a `000002`; sem ela, o `/admin` recusa agendar.
+
+## Contas de leitor e Livro sincronizado
+
+A página pública **A minha conta** (`#/conta`) e o botão **Entrar** do cabeçalho usam a Supabase Auth com **ligação mágica por email** (sem palavras-passe). As contas de leitor são independentes das contas de autores/admin: qualquer email pode pedir uma ligação, que cria o utilizador em `auth.users` e, por gatilho (`criar_perfil_novo_utilizador`), o respetivo perfil em `profiles`. O site público lê e grava diretamente pela API REST com o token do leitor:
+
+- `GET /rest/v1/profiles?id=eq.<uid>` e `GET /rest/v1/bets?order=criado_em.asc` ao entrar (RLS devolve só os dados do próprio);
+- `POST /rest/v1/bets` ao registar um talão, `DELETE /rest/v1/bets?id=eq.<id>` ao remover, `PATCH /rest/v1/profiles?id=eq.<uid>` ao ajustar a banca inicial;
+- `POST /rest/v1/rpc/apagar_conta` para apagar a conta (perfil, talões e utilizador de autenticação);
+- `POST /rest/v1/rpc/contas_ativas` para detetar se a migração `000005` está aplicada.
+
+A sessão do leitor fica em `localStorage` (`caderno.v1.leitor.sessao`), separada da sessão do `/admin`. O token é renovado automaticamente quando expira; se a renovação falhar, o site limpa a sessão e pede novo link. Sem sessão, o Livro continua guardado no `localStorage` (`caderno.v1.apostas`, `caderno.v1.banca`, `caderno.v1.resultados`); ao entrar, o Livro passa a ler a conta e os talões locais podem ser migrados com confirmação (sem duplicar; os que falharem ficam locais; a banca local é proposta ao perfil). O botão **Liquidar à mão (demo)** é sempre local. O leitor pode exportar os dados em JSON, sair (volta ao Livro local desse navegador) e apagar a conta escrevendo `APAGAR`.
 
 ## Plataforma (proprietário)
 
@@ -144,7 +163,7 @@ No site público, o aviso e a manutenção são lidos de `GET /rest/v1/definicoe
 - **O aviso global ou a manutenção não aparecem no site:** confirma em **Plataforma → Definições** que estão ativos e guardados; no SQL Editor, `select chave, publico, valor from public.definicoes;` (as duas linhas têm de ter `publico = true`); recarrega a página (o site pede os dados com `no-store`, mas separadores já abertos só atualizam ao recarregar). Se a leitura das definições falhar, o site ignora-as de propósito e mostra o site normal.
 - **O site público está em manutenção e não consigo desligar:** o `/admin` continua a funcionar durante a manutenção; entra em `/admin.html` → **Plataforma → Definições** → desliga **Modo de manutenção** → **Guardar**. Em último recurso, no SQL Editor: `update public.definicoes set valor = jsonb_set(valor, '{ativa}', 'false') where chave = 'manutencao';`.
 - **"Confirmação inválida: escreve o número da edição (N).":** a eliminação definitiva exige escrever exatamente o número da edição; nada foi apagado.
-- **"Não é possível eliminar: há apostas de leitores ligadas a palpites desta edição.":** a edição tem apostas em `bets` ligadas aos seus palpites (Fase 2). A FK `bets_tip_id_fkey` é `on delete restrict`; a edição continua na lixeira e nada foi apagado. Só é possível eliminá-la definitivamente se essas apostas forem removidas no âmbito da política de dados da Fase 2.
+- **"Não é possível eliminar: há apostas de leitores ligadas a palpites desta edição.":** a edição tem talões em `bets` ligadas aos seus palpites (de contas de leitor). A FK `bets_tip_id_fkey` é `on delete restrict`; a edição continua na lixeira e nada foi apagado. Só é possível eliminá-la definitivamente depois de esses leitores apagarem os talões ou a conta (em **A minha conta → Apagar conta**); o proprietário pode consultar os talões afetados pelo SQL Editor.
 - **"Tem de existir pelo menos um proprietário ativo. Promove primeiro outro autor a proprietário.":** proteção do último proprietário; promove outro autor em **Autores → Papel → Proprietário** antes de despromover o atual.
 - **"O proprietário não pode ser desativado.":** um autor com papel `proprietario` tem de ser primeiro despromovido para `tipster` (com outro proprietário ativo) antes de poder ser desativado.
 - **"Sem permissão para esta operação (…)" ou 403 numa chamada à Plataforma:** a sessão não tem a capacidade necessária (p. ex. um tipster a tentar `admin_painel_estado` ou `admin_listar_lixeira`). Só o proprietário ativo tem acesso à Plataforma.
@@ -152,9 +171,15 @@ No site público, o aviso e a manutenção são lidos de `GET /rest/v1/definicoe
 - **Um palpite apagado "desapareceu" mas a edição continua igual:** cada gravação guarda o estado anterior como versão; vê em **Plataforma → Versões → escolher edição** e repõe a versão pretendida.
 - **A reposição de uma versão falha com "O palpite X desta versão já pertence a outra edição" ou "…há apostas de leitores ligadas a um palpite que esta versão já não tem":** validação prévia da reposição; nada foi alterado. Remove/ajusta o palpite em conflito ou escolhe outra versão.
 - **Depois de eliminar definitivamente, alguns registos de auditoria aparecem sem dados:** é esperado — o rasto (quem, quando, ação) fica, mas `dados_antes`/`dados_depois` dessa edição são apagados.
-- **O login diz que o endereço de retorno não está autorizado:** falta adicionar `https://coisasdobrilha.github.io/o-caderno/admin.html` às *Redirect URLs* (passo 5). Confirmar que o endereço está escrito exatamente assim, com `https`.
+- **O login diz que o endereço de retorno não está autorizado:** falta adicionar o endereço às *Redirect URLs* da Supabase Auth (passo 5). No `/admin`, é `https://coisasdobrilha.github.io/o-caderno/admin.html`; no site público (**A minha conta**), é o endereço exato onde o site está aberto: `https://coisasdobrilha.github.io/o-caderno/` (ou `.../index.html` se abrires por esse caminho). Confirmar que o endereço está escrito exatamente assim, com `https` e a barra final quando aplicável.
+- **A minha conta mostra "Contas de leitor indisponíveis. Falta aplicar a migração…":** a migração `20261228000005_contas_leitor.sql` ainda não foi aplicada (ou o esquema ainda não recarregou). Corre-a no SQL Editor e confirma que `select public.contas_ativas();` devolve `true`. Até lá, o Livro local e o `/admin` continuam a funcionar.
+- **A minha conta mostra "Não foi possível confirmar o estado das contas de leitor":** a chamada a `contas_ativas()` falhou por rede ou o projeto Supabase está pausado. O site está a usar o Livro local; tenta novamente quando a ligação voltar.
 - **O link do email abre uma página em branco ou com erro:** o link expira ao fim de ~1 hora e só pode ser usado uma vez; pede outro. Se abrires num navegador diferente daquele onde o pediste, a sessão fica nesse navegador (não há mal — repete o pedido onde quiseres entrar).
-- **"Signups not allowed for this instance":** liga *Allow new users to sign up* em Authentication → Providers → Email.
+- **A conta de leitor entra mas o Livro não aparece / "Perfil não encontrado":** o perfil não foi criado (por exemplo, o utilizador foi criado antes da migração `000005`). A migração faz backfill dos utilizadores existentes; corre-a de novo ou confirma `select * from public.profiles where id = '<uid>';`. Em último recurso, o leitor apaga a conta e volta a entrar.
+- **Um talão local não migra e a mensagem diz "o palpite já não está publicado":** a migração só aceita talões de palpites de edições publicadas e fora da lixeira (`palpite_publico(tip_id)`). O talão fica guardado localmente (podes exportá-lo no Livro) e o restante é migrado; se a edição for republicada, tenta novamente em **A minha conta**.
+- **A migração de talões locais não duplica:** o site compara palpite/odd/valor/data com os talões já na conta e reutiliza o ID local; se a resposta se perder, uma nova tentativa não cria duplicados.
+- **"Não foi possível apagar a conta":** a função `apagar_conta()` exige sessão de leitor válida; se a sessão tiver expirado, pede novo link e tenta outra vez. A conta só é considerada apagada quando a mensagem de confirmação aparece; nesse momento o email, o perfil, os talões e os dados locais do Livro nesse navegador são removidos.
+- **"Signups not allowed for this instance":** liga *Allow new users to sign up* em Authentication → Providers → Email (necessário para autores e para o primeiro acesso de cada leitor).
 - **"Sem permissão" depois de entrar:** o email da sessão não está em `admin_emails`, não está ligado a um autor ativo, ou o autor foi desativado. Confirma com a consulta do passo 4 e o estado em **Autores**; para reativar pelo SQL Editor: `update public.autores set ativo = true where slug = 'o-slug';` (ou usa **Reativar**). Se o autor foi acabado de reativar, sai e volta a entrar.
 - **Um tipster diz que "não há edições":** é o esperado se ainda não publicou nenhuma — cada tipster só vê as suas. Se a edição existe mas foi assinada por outro autor, o proprietário pode mudar o **Autor (assinatura)** no editor. Se o tipster enviou um rascunho para a lixeira, deixa de o ver na lista; só o proprietário o pode restaurar.
 - **"Já existe um autor com o slug/email …":** slug e email são únicos; escolhe outro slug ou confirma se o autor já existe no separador **Autores**.
@@ -173,4 +198,4 @@ No site público, o aviso e a manutenção são lidos de `GET /rest/v1/definicoe
 - O plano gratuito da Supabase pausa projetos sem atividade ao fim de ~7 dias. Com publicações regulares não acontece; se acontecer, o site mostra a cópia estática `data.js` até reativares o projeto no painel.
 - A Plataforma é a base do backoffice antes de qualquer fase de subscrições: nesta fase não há pagamentos, planos nem faturação. Quando essa fase avançar, os segredos do fornecedor de pagamento ficam só em Edge Functions, os dados de pagamento ficam no fornecedor e as tabelas de planos/subscrições/eventos de faturação serão próprias, com webhooks idempotentes e entitlement verificado por RLS.
 - `conteudo/` e `data.js` continuam a ser a cópia estática de emergência/arquivo. O fluxo de JSON + `scripts/gerar-data.js` mantém-se válido para testes locais e para reconstruir a base (`seed`); cada edição JSON pode ter o seu bloco `autor` (`slug`, `nome`, `bio`).
-- Fase 2 (contas de leitores e Livro sincronizado): as tabelas `profiles`, `bets` e a view `v_apostas_resumo` já estão criadas e com RLS; falta a interface de login no site e a migração dos talões locais.
+- Contas de leitor e Livro sincronizado (Fase 2b): o código do site está pronto e a migração `20261228000005_contas_leitor.sql` cria o que falta na base de dados. Requer aplicá-la no Supabase e autorizar o endereço público do site nas *Redirect URLs*; sem isso, a página **A minha conta** avisa da migração em falta e o resto do site continua igual.

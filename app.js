@@ -4,12 +4,16 @@
 
   var DADOS = null;
   var CONFIG = window.CADERNO_CONFIG || {};
+  var API = String(CONFIG.supabaseUrl || "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
+  var KEY = String(CONFIG.supabaseAnonKey || "").trim();
   var CHAVES = {
     apostas: "caderno.v1.apostas",
     tema: "caderno.v1.tema",
     banca: "caderno.v1.banca",
-    resultados: "caderno.v1.resultados"
+    resultados: "caderno.v1.resultados",
+    sessaoLeitor: "caderno.v1.leitor.sessao"
   };
+  var CHAVE_MIGRACAO = "caderno.v1.leitor.migracao.";
 
   var el = {
     conteudo: document.getElementById("conteudo"),
@@ -18,8 +22,28 @@
     aviso: document.getElementById("aviso"),
     avisoGlobal: document.getElementById("aviso-global"),
     botaoTema: document.getElementById("botao-tema"),
+    botaoConta: document.getElementById("botao-conta"),
     contador: document.getElementById("nav-contador")
   };
+
+  /* Conta de leitor (opcional): sessão, perfil e Livro sincronizado.
+     Sem conta, o Livro continua a viver apenas no localStorage deste navegador. */
+  var leitor = {
+    sessao: null,
+    perfil: null,
+    apostas: [],
+    email: "",
+    disponivel: null,       // true / false (migração em falta) / null (sem rede)
+    carregando: false,
+    erroRede: false,
+    mensagem: null,
+    migracaoIgnorada: false
+  };
+  var envioTalao = false;
+  var envioLink = false;
+  var migracaoEmCurso = false;
+  var contaOperacao = false;
+  var refrescarLeitorEmCurso = null;
 
   /* Definições do site (aviso global e manutenção), lidas da tabela definicoes.
      Se a tabela ainda não existir ou a leitura falhar, ficam os valores por omissão. */
@@ -106,11 +130,15 @@
       });
     } catch (e) { return []; }
   }
-  function guardarApostas() { gravar(CHAVES.apostas, JSON.stringify(apostas)); }
+  function guardarApostas() {
+    if (leitorAtivo()) return; // com conta, os talões vivem na base de dados
+    gravar(CHAVES.apostas, JSON.stringify(apostas));
+  }
 
   function carregarBanca() {
     var n = parseFloat(ler(CHAVES.banca));
-    return Number.isFinite(n) && n > 0 ? n : DADOS.bankrollInicial;
+    if (Number.isFinite(n) && n > 0) return n;
+    return DADOS && Number.isFinite(DADOS.bankrollInicial) && DADOS.bankrollInicial > 0 ? DADOS.bankrollInicial : 200;
   }
 
   /* Resultados carimbados à mão no protótipo (mapa tipId -> estado). */
@@ -294,8 +322,18 @@
     DADOS.edicoes.forEach(function (ed) {
       ed.tips.forEach(function (tip) { todasTips.set(tip.id, { tip: tip, edicao: ed }); });
     });
-    apostas = carregarApostas();
-    bancaInicial = carregarBanca();
+    sincronizarEstadoLivro();
+  }
+
+  /* Escolhe a fonte do Livro: a conta (se houver sessão ativa) ou o navegador. */
+  function sincronizarEstadoLivro() {
+    if (leitorAtivo()) {
+      apostas = leitor.apostas.slice();
+      bancaInicial = Number(leitor.perfil.banca_inicial) || 200;
+    } else {
+      apostas = carregarApostas();
+      bancaInicial = carregarBanca();
+    }
     resultados = carregarResultados();
   }
 
@@ -691,6 +729,8 @@
     return '' +
       '<div class="vista-cabeca"><h1>O Livro</h1>' +
       '<p class="kicker">As tuas apostas, em conta corrente</p></div>' +
+      estadoLivroContaHTML() +
+      htmlAvisoMigracao(false) +
       resumoHTML + barraHTML + listaHTML;
   }
 
@@ -748,9 +788,9 @@
         '<section class="expediente-secao">' +
           '<span class="kicker kicker--acento">Sobre este caderno</span>' +
           '<h2>O que é público e o que fica no teu navegador</h2>' +
-          '<p>As edições e os palpites são publicados pelos autores numa base de dados (Supabase) e aparecem aqui assim que são publicados. O ficheiro <code>data.js</code> fica como cópia estática de emergência, usada apenas se a base de dados não responder. Os teus talões e a tua banca ficam guardados apenas neste navegador (localStorage) e nunca saem daqui. Usa <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>' +
-          '<p>O carimbo de cada palpite (em aberto, ganha, perde…) é definido pelo autor da edição e aplica-se a todos os leitores. O botão <strong>Liquidar à mão (demo)</strong> no Livro é apenas uma simulação local para testares o ciclo completo — não altera o estado público do palpite.</p>' +
-          '<p class="expediente-nota">Sem contas de leitor, sem custos. A sincronização do Livro entre dispositivos está prevista para quando houver utilizadores suficientes.</p>' +
+          '<p>As edições e os palpites são publicados pelos autores numa base de dados (Supabase) e aparecem aqui assim que são publicados. O ficheiro <code>data.js</code> fica como cópia estática de emergência, usada apenas se a base de dados não responder. Sem conta, os teus talões e a tua banca ficam guardados apenas neste navegador (localStorage) e nunca saem daqui. Com uma conta de leitor, ficam associados ao teu email e sincronizam-se entre dispositivos. Usa <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>' +
+          '<p>O carimbo de cada palpite (em aberto, ganha, perde…) é definido pelo autor da edição e aplica-se a todos os leitores. O botão <strong>Liquidar à mão (demo)</strong> no Livro é apenas uma simulação local para testares o ciclo completo — não altera o estado público do palpite nem sai deste navegador.</p>' +
+          '<p class="expediente-nota">A conta de leitor é opcional e gratuita, por ligação mágica enviada ao teu email, na página <a href="#/conta">A minha conta</a>. Podes exportar ou apagar os teus dados a qualquer momento.</p>' +
         '</section>' +
       '</div>';
   }
@@ -764,9 +804,10 @@
           "<p>O Caderno é uma publicação editorial de sugestões de apostas desportivas. Cada palpite é uma opinião argumentada do seu autor, publicada antes do evento, e não uma garantia de resultado.</p>" +
           "<p>O Caderno não é um operador de jogo, não recebe apostas, não intermedeia pagamentos e não executa qualquer aposta por conta do utilizador. Quem aposta fá-lo por conta própria, junto de entidades licenciadas.</p>"],
         ["2 · Elegibilidade", "Só para maiores de 18 anos",
-          "<p>Este conteúdo destina-se exclusivamente a maiores de 18 anos. Ao utilizá-lo, confirmas que tens idade legal para apostar e que o acesso a conteúdo de apostas é permitido na tua jurisdição.</p>"],
+          "<p>Este conteúdo destina-se exclusivamente a maiores de 18 anos. Ao utilizá-lo, confirmas que tens idade legal para apostar e que o acesso a conteúdo de apostas é permitido na tua jurisdição.</p>" +
+          "<p>A conta de leitor é opcional, pessoal e gratuita. És responsável por manter o acesso ao teu email; podes sair ou apagar a conta a qualquer momento.</p>"],
         ["3 · Registo de talões e banca", "O talão é um registo pessoal",
-          "<p>As odds, os valores e a banca são introduzidos por ti e guardados no teu navegador. O talão é um instrumento de acompanhamento: não é um bilhete de aposta nem um comprovativo de pagamento, e não cria qualquer direito sobre prémios.</p>" +
+          "<p>As odds, os valores e a banca são introduzidos por ti e guardados no teu navegador ou, se optares por uma conta de leitor, associados a essa conta. O talão é um instrumento de acompanhamento: não é um bilhete de aposta nem um comprovativo de pagamento, e não cria qualquer direito sobre prémios.</p>" +
           "<p>A liquidação dos palpites e o cálculo de lucros seguem as regras publicadas no Expediente.</p>"],
         ["4 · Conteúdo", "Textos, marca e identidade",
           "<p>Os textos são da responsabilidade de quem os assina. A marca e a identidade visual do Caderno pertencem ao seu proprietário. Podes ler e partilhar ligações; não podes republicar o conteúdo comercialmente nem apresentá-lo como teu.</p>"],
@@ -780,18 +821,21 @@
       h1: "Privacidade",
       kicker: "Política de privacidade",
       secoes: [
-        ["1 · Resumo", "Os talões ficam no teu navegador; o conteúdo vem de uma base de dados",
-          "<p>O Caderno não tem contas de leitor nem recolhe dados pessoais de quem visita. Os teus talões, a banca inicial, os resultados simulados e a preferência de tema ficam guardados apenas no teu dispositivo, em <code>localStorage</code>, e não são enviados aos autores. O conteúdo editorial (edições, palpites, nomes e biografias dos autores) é servido por uma base de dados alojada na Supabase.</p>"],
+        ["1 · Resumo", "O Livro pode ficar no teu navegador ou na tua conta",
+          "<p>O Caderno não exige conta para ser lido. Sem conta, os teus talões, a banca inicial, os resultados simulados e a preferência de tema ficam guardados apenas no teu dispositivo, em <code>localStorage</code>, e não são enviados aos autores. Se optares por criar uma conta de leitor, guardamos o teu email e os dados do teu Livro para o sincronizar entre dispositivos. O conteúdo editorial (edições, palpites, nomes e biografias dos autores) é servido por uma base de dados alojada na Supabase.</p>"],
         ["2 · Dados no teu dispositivo", "O que é guardado localmente",
-          "<ul><li>Talões: palpite associado, odd, valor e data de registo.</li><li>Banca inicial e resultados carimbados em modo de demonstração.</li><li>Preferência de tema claro ou escuro.</li></ul>" +
-          "<p>Se limpares os dados do navegador, perdes o acesso a esses dados. Usa o botão <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>"],
-        ["3 · Alojamento", "Registos técnicos dos fornecedores",
-          "<p>O site é alojado no GitHub Pages e o conteúdo editorial é servido através da Supabase (base de dados). Estes fornecedores podem registar dados técnicos habituais (endereço IP, tipo de navegador, data e hora dos pedidos) por razões de segurança e funcionamento, nos termos das respetivas políticas de privacidade.</p>"],
-        ["4 · Cookies e analítica", "Sem rastreadores",
-          "<p>Esta versão não usa cookies, pixéis nem ferramentas de analítica. A área de administração — reservada aos autores — guarda a sessão de entrada no armazenamento local desse navegador. Se algo mudar para os leitores, esta política será atualizada antes de qualquer recolha.</p>"],
-        ["5 · Quando existirem contas", "Sincronização entre dispositivos e acesso dos autores",
-          "<p>Para sincronizar o Livro será pedido o teu email (autenticação por ligação mágica) e guardados o email e os dados do Livro associados à conta. Finalidade: prestar o serviço de sincronização. Base legal: execução do contrato. Os dados não são vendidos. Podes pedir acesso, retificação, eliminação ou portabilidade, e reclamar junto da CNPD. O subcontratante para a base de dados e autenticação é a Supabase. Os emails dos autores são usados apenas para a autenticação da área de administração e nunca são mostrados no site.</p>"],
-        ["6 · Alterações", "Revisão desta política",
+          "<ul><li>Talões: palpite associado, odd, valor e data de registo (sem conta ou como cópia de trabalho).</li><li>Banca inicial e resultados carimbados em modo de demonstração.</li><li>Preferência de tema claro ou escuro.</li><li>Se tiveres conta: a sessão de entrada no teu navegador.</li></ul>" +
+          "<p>Se limpares os dados do navegador, perdes o acesso a esses dados locais. Usa o botão <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>"],
+        ["3 · Conta de leitor", "O que guardamos se criares conta",
+          "<p>A conta é opcional e usa autenticação por ligação mágica enviada por email, sem palavras-passe. Guardamos: o teu email; o nome de perfil (se o indicares); a banca inicial; os talões que registas (palpite, odd, valor e data); e as datas de criação e atualização da conta. Finalidade: prestar o serviço de sincronização do Livro entre dispositivos. Base legal: execução do contrato. Os dados não são vendidos nem usados para publicidade.</p>" +
+          "<p>Os emails dos autores servem apenas para a autenticação da área de administração e nunca são mostrados no site.</p>"],
+        ["4 · Conservação, direitos e eliminação", "Exportar, apagar e reclamar",
+          "<p>Podes exportar os dados da tua conta em JSON ou apagá-la a qualquer momento na página <strong>A minha conta</strong>. Apagar a conta elimina de imediato o email, o perfil e todos os talões sincronizados. Podes também pedir acesso, retificação, eliminação ou portabilidade dos dados através do contacto indicado no Expediente, e reclamar junto da CNPD. O subcontratante para a base de dados e autenticação é a Supabase.</p>"],
+        ["5 · Alojamento", "Registos técnicos dos fornecedores",
+          "<p>O site é alojado no GitHub Pages e o conteúdo editorial e as contas são servidos através da Supabase (base de dados e autenticação). Estes fornecedores podem registar dados técnicos habituais (endereço IP, tipo de navegador, data e hora dos pedidos) por razões de segurança e funcionamento, nos termos das respetivas políticas de privacidade.</p>"],
+        ["6 · Cookies e analítica", "Sem rastreadores",
+          "<p>Esta versão não usa cookies, pixéis nem ferramentas de analítica. O tema e o Livro local usam o armazenamento local do navegador; a sessão de leitor e a sessão de administração guardam apenas os tokens de entrada nesse armazenamento.</p>"],
+        ["7 · Alterações", "Revisão desta política",
           "<p>Esta política é revista sempre que o tratamento de dados mude. A data da última revisão aparece no fim da página.</p>"]
       ]
     },
@@ -836,6 +880,602 @@
       '<div class="vista-cabeca"><h1>Página não encontrada</h1><p class="kicker">Fora do caderno</p></div>' +
       '<div class="vazio"><p>' + (mensagem || "Esta página não existe.") + '</p>' +
       '<p><a href="#/hoje">Voltar à edição de hoje</a></p></div>';
+  }
+
+  /* ---------- Conta de leitor (sincronização opcional do Livro) ---------- */
+
+  function leitorAtivo() {
+    return !!(leitor.sessao && leitor.perfil && leitor.email);
+  }
+
+  function lerSessaoLeitor() {
+    try {
+      var s = JSON.parse(ler(CHAVES.sessaoLeitor) || "null");
+      if (s && typeof s.access_token === "string" && s.access_token) return s;
+    } catch (e) {}
+    return null;
+  }
+
+  function guardarSessaoLeitor(s) {
+    leitor.sessao = s;
+    if (s) {
+      gravar(CHAVES.sessaoLeitor, JSON.stringify(s));
+    } else {
+      delete memoria[CHAVES.sessaoLeitor];
+      try { window.localStorage.removeItem(CHAVES.sessaoLeitor); } catch (e) {}
+    }
+  }
+
+  function extrairSessaoLeitorDoHash() {
+    var hash = location.hash && location.hash.charAt(0) === "#" ? location.hash.slice(1) : "";
+    if (!hash || (hash.indexOf("access_token=") === -1 && hash.indexOf("error_description=") === -1 && hash.indexOf("error=") === -1)) return false;
+    var p = new URLSearchParams(hash);
+    var access = p.get("access_token");
+    var refresh = p.get("refresh_token");
+    var erro = p.get("error_description") || p.get("error");
+    if (access) {
+      guardarSessaoLeitor({
+        access_token: access,
+        refresh_token: refresh || "",
+        expires_at: Date.now() + (Number(p.get("expires_in")) || 3600) * 1000
+      });
+      try { history.replaceState(null, "", location.pathname + location.search + "#/livro"); } catch (e) { location.hash = "#/livro"; }
+      return "ok";
+    }
+    if (erro) {
+      leitor.mensagem = { tipo: "erro", texto: "Não foi possível entrar: " + erro + ". Pede um novo link." };
+      try { history.replaceState(null, "", location.pathname + location.search + "#/conta"); } catch (e) { location.hash = "#/conta"; }
+      return "erro";
+    }
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    return false;
+  }
+
+  function cabecalhosLeitor(extra, semAuth) {
+    var h = { apikey: KEY, "Content-Type": "application/json", Accept: "application/json" };
+    var token = leitor.sessao && leitor.sessao.access_token && !semAuth ? leitor.sessao.access_token : "";
+    if (token) h.Authorization = "Bearer " + token;
+    if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
+    return h;
+  }
+
+  async function lerRespostaLeitor(res) {
+    var texto = await res.text();
+    var corpo = null;
+    if (texto) {
+      try { corpo = JSON.parse(texto); } catch (e) { corpo = texto; }
+    }
+    if (!res.ok) {
+      var msg = corpo && (corpo.message || corpo.msg || corpo.error_description || corpo.error || corpo.hint);
+      if (corpo && corpo.details && corpo.message) msg += " (" + corpo.details + ")";
+      if (!msg && typeof corpo === "string") msg = corpo.slice(0, 200);
+      var erro = new Error(msg || ("HTTP " + res.status));
+      erro.status = res.status;
+      if (corpo && corpo.code) erro.code = corpo.code;
+      throw erro;
+    }
+    return corpo;
+  }
+
+  function podeRenovarLeitor(caminho) {
+    return caminho.indexOf("/auth/v1/token") !== 0 && caminho.indexOf("/auth/v1/otp") !== 0;
+  }
+
+  async function pedirHttpLeitor(url, opcoes) {
+    var controlador = typeof window.AbortController === "function" ? new window.AbortController() : null;
+    var limite = window.setTimeout(function () { if (controlador) controlador.abort(); }, 8000);
+    try {
+      return await window.fetch(url, Object.assign({
+        cache: "no-store",
+        signal: controlador ? controlador.signal : undefined
+      }, opcoes || {}));
+    } catch (e) {
+      if (e && (e.name === "AbortError" || /aborted|timeout/i.test(String(e.message || "")))) {
+        throw new Error("A ligação demorou demasiado. Tenta novamente.");
+      }
+      throw new Error("Sem ligação à base de dados. Verifica a internet.");
+    } finally {
+      window.clearTimeout(limite);
+    }
+  }
+
+  function refrescarSessaoLeitor() {
+    if (refrescarLeitorEmCurso) return refrescarLeitorEmCurso;
+    if (!leitor.sessao || !leitor.sessao.refresh_token) return Promise.reject(new Error("Sessão expirada."));
+    var refreshToken = leitor.sessao.refresh_token;
+    refrescarLeitorEmCurso = (async function () {
+      var res = await pedirHttpLeitor(API + "/auth/v1/token?grant_type=refresh_token", {
+        method: "POST",
+        headers: { apikey: KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken })
+      });
+      var corpo = await lerRespostaLeitor(res);
+      if (!corpo || !corpo.access_token) throw new Error("Sessão expirada.");
+      guardarSessaoLeitor({
+        access_token: corpo.access_token,
+        refresh_token: corpo.refresh_token || refreshToken,
+        expires_at: Date.now() + (Number(corpo.expires_in) || 3600) * 1000
+      });
+    })();
+    refrescarLeitorEmCurso.catch(function () {}).then(function () {
+      refrescarLeitorEmCurso = null;
+    });
+    return refrescarLeitorEmCurso;
+  }
+
+  async function pedirLeitor(caminho, opcoes, jaTentou) {
+    opcoes = opcoes || {};
+    if (!API || !KEY) throw new Error("As contas de leitor não estão configuradas.");
+    var semAuth = opcoes.semAuth === true;
+    if (!semAuth && leitor.sessao && leitor.sessao.expires_at && Date.now() > leitor.sessao.expires_at - 60000 && podeRenovarLeitor(caminho)) {
+      try { await refrescarSessaoLeitor(); }
+      catch (e) { guardarSessaoLeitor(null); throw new Error("Sessão expirada. Entra de novo."); }
+    }
+    var res = await pedirHttpLeitor(API + caminho, {
+      method: opcoes.method || "GET",
+      headers: cabecalhosLeitor(opcoes.headers, semAuth),
+      body: opcoes.body
+    });
+    if (res.status === 401 && jaTentou !== true && !semAuth && podeRenovarLeitor(caminho) && leitor.sessao && leitor.sessao.refresh_token) {
+      try { await refrescarSessaoLeitor(); }
+      catch (e) { guardarSessaoLeitor(null); throw new Error("Sessão expirada. Entra de novo."); }
+      return await pedirLeitor(caminho, opcoes, true);
+    }
+    return lerRespostaLeitor(res);
+  }
+
+  async function verificarContas() {
+    if (leitor.disponivel !== null) return leitor.disponivel;
+    if (!API || !KEY) { leitor.disponivel = false; return false; }
+    try {
+      var ativo = await pedirLeitor("/rest/v1/rpc/contas_ativas", { method: "POST", body: "{}", semAuth: true });
+      leitor.disponivel = ativo === true;
+    } catch (e) {
+      if (e && (e.status === 404 || /could not find|does not exist|schema cache|PGRST202/i.test(e.message || ""))) leitor.disponivel = false;
+      else leitor.disponivel = null;
+    }
+    return leitor.disponivel;
+  }
+
+  function apostaDeLinha(linha) {
+    if (!linha || !linha.tip_id) return null;
+    var odd = Number(linha.odd);
+    var valor = Number(linha.valor);
+    if (!Number.isFinite(odd) || odd <= 1 || !Number.isFinite(valor) || valor <= 0) return null;
+    return {
+      id: String(linha.id),
+      tipId: String(linha.tip_id),
+      odd: odd,
+      stake: valor,
+      criadoEm: linha.criado_em || new Date().toISOString()
+    };
+  }
+
+  function migracaoIgnoradaGuardada(id) {
+    try { return window.localStorage.getItem(CHAVE_MIGRACAO + id) === "1"; } catch (e) { return false; }
+  }
+
+  function limparEstadoLeitor(mensagem) {
+    guardarSessaoLeitor(null);
+    leitor.perfil = null;
+    leitor.apostas = [];
+    leitor.email = "";
+    leitor.erroRede = false;
+    leitor.migracaoIgnorada = false;
+    if (mensagem) leitor.mensagem = { tipo: "erro", texto: mensagem };
+    sincronizarEstadoLivro();
+  }
+
+  async function restaurarLeitor() {
+    if (!leitor.sessao) return;
+    leitor.carregando = true;
+    try {
+      var disponivel = await verificarContas();
+      if (disponivel !== true) {
+        leitor.perfil = null; leitor.apostas = []; leitor.email = "";
+        leitor.erroRede = disponivel === null;
+        if (!leitor.mensagem) {
+          leitor.mensagem = disponivel === false
+            ? { tipo: "erro", texto: "As contas de leitor ainda não estão ativas. Falta aplicar a migração supabase/migrations/20261228000005_contas_leitor.sql no Supabase." }
+            : { tipo: "erro", texto: "Sem ligação à base de dados. Não foi possível carregar a tua conta." };
+        }
+        return;
+      }
+      var user = await pedirLeitor("/auth/v1/user");
+      if (!user || !user.id) throw new Error("Sessão inválida.");
+      var res = await Promise.all([
+        pedirLeitor("/rest/v1/profiles?select=id,nome,banca_inicial,criado_em&id=eq." + encodeURIComponent(user.id)),
+        pedirLeitor("/rest/v1/bets?select=id,tip_id,odd,valor,criado_em&order=criado_em.asc")
+      ]);
+      var perfil = Array.isArray(res[0]) && res[0][0] ? res[0][0] : null;
+      if (!perfil) throw new Error("Perfil não encontrado. Contacta ocadernodeapostas@gmail.com.");
+      leitor.email = String(user.email || "");
+      leitor.perfil = {
+        id: perfil.id,
+        nome: perfil.nome || "",
+        banca_inicial: Number(perfil.banca_inicial) || 200,
+        criado_em: perfil.criado_em || ""
+      };
+      leitor.apostas = (Array.isArray(res[1]) ? res[1] : []).map(apostaDeLinha).filter(Boolean);
+      leitor.erroRede = false;
+      leitor.migracaoIgnorada = migracaoIgnoradaGuardada(leitor.perfil.id);
+      leitor.mensagem = null;
+    } catch (e) {
+      var msg = e && e.message ? e.message : "erro desconhecido";
+      if (/Sessão expirada/.test(msg) || (e && e.status === 401)) {
+        limparEstadoLeitor("A sessão expirou. Pede um novo link de entrada.");
+        mostrarAviso("A sessão expirou. Entra de novo em A minha conta.");
+      } else {
+        leitor.perfil = null; leitor.apostas = []; leitor.email = "";
+        leitor.erroRede = true;
+        leitor.mensagem = { tipo: "erro", texto: "Não foi possível carregar a tua conta: " + msg };
+      }
+    } finally {
+      leitor.carregando = false;
+      sincronizarEstadoLivro();
+    }
+  }
+
+  async function tentarContaDeNovo() {
+    leitor.mensagem = null;
+    leitor.disponivel = null;
+    if (leitor.sessao) {
+      await restaurarLeitor();
+    } else {
+      await verificarContas();
+    }
+    render();
+  }
+
+  async function pedirLinkLeitor(email) {
+    if (envioLink) return;
+    var limpo = String(email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(limpo)) {
+      leitor.mensagem = { tipo: "erro", texto: "Escreve um email válido." };
+      render();
+      return;
+    }
+    envioLink = true;
+    leitor.mensagem = null;
+    render();
+    try {
+      var alvo = location.origin + location.pathname;
+      await pedirLeitor("/auth/v1/otp?redirect_to=" + encodeURIComponent(alvo), {
+        method: "POST",
+        semAuth: true,
+        body: JSON.stringify({ email: limpo, create_user: true, data: {} })
+      });
+      leitor.mensagem = { tipo: "ok", texto: "Link enviado para " + limpo + ". Abre o email neste dispositivo e clica na ligação." };
+    } catch (e) {
+      var m = e.message || "erro desconhecido";
+      if (/rate limit|only request this after|security purposes|too many/i.test(m)) m = "Demasiados pedidos seguidos. Espera um minuto e tenta outra vez.";
+      else if (/invalid.*email|unable to validate email/i.test(m)) m = "Email inválido.";
+      else if (/redirect/i.test(m)) m = "O endereço de retorno não está autorizado na Supabase (Authentication → URL Configuration → Redirect URLs).";
+      leitor.mensagem = { tipo: "erro", texto: "Não foi possível enviar o link: " + m };
+    } finally {
+      envioLink = false;
+    }
+    render();
+  }
+
+  function sairLeitor() {
+    if (leitor.sessao && leitor.sessao.access_token && API && KEY) {
+      try {
+        fetch(API + "/auth/v1/logout", {
+          method: "POST",
+          headers: { apikey: KEY, Authorization: "Bearer " + leitor.sessao.access_token }
+        }).catch(function () {});
+      } catch (e) {}
+    }
+    guardarSessaoLeitor(null);
+    leitor.perfil = null;
+    leitor.apostas = [];
+    leitor.email = "";
+    leitor.erroRede = false;
+    leitor.migracaoIgnorada = false;
+    leitor.mensagem = { tipo: "ok", texto: "Saíste da conta. O Livro voltou a ficar guardado apenas neste navegador." };
+    sincronizarEstadoLivro();
+    render();
+  }
+
+  async function apagarContaLeitor() {
+    if (!leitorAtivo() || contaOperacao) return;
+    var resposta = window.prompt("Apagar a conta é definitivo: elimina o teu email, o perfil e todos os talões sincronizados. Os talões guardados apenas neste navegador também são apagados.\n\nEscreve APAGAR para confirmar:");
+    if (resposta === null) return;
+    if (resposta.trim().toUpperCase() !== "APAGAR") {
+      leitor.mensagem = { tipo: "erro", texto: "Confirmação inválida. A conta não foi apagada." };
+      render();
+      return;
+    }
+    contaOperacao = true;
+    leitor.mensagem = { tipo: "ok", texto: "A apagar a conta…" };
+    render();
+    try {
+      await pedirLeitor("/rest/v1/rpc/apagar_conta", { method: "POST", body: "{}" });
+      guardarSessaoLeitor(null);
+      leitor.perfil = null;
+      leitor.apostas = [];
+      leitor.email = "";
+      leitor.erroRede = false;
+      leitor.migracaoIgnorada = false;
+      try {
+        window.localStorage.removeItem(CHAVES.apostas);
+        window.localStorage.removeItem(CHAVES.banca);
+        window.localStorage.removeItem(CHAVES.resultados);
+      } catch (e) {}
+      memoria[CHAVES.apostas] = "[]";
+      memoria[CHAVES.banca] = "";
+      memoria[CHAVES.resultados] = "{}";
+      sincronizarEstadoLivro();
+      leitor.mensagem = { tipo: "ok", texto: "Conta apagada. Os teus dados foram eliminados." };
+      if (location.hash !== "#/conta") location.hash = "#/conta";
+    } catch (e) {
+      if (/Sessão expirada/.test(e.message || "")) {
+        limparEstadoLeitor("A sessão expirou. Pede um novo link para apagar a conta.");
+      } else {
+        leitor.mensagem = { tipo: "erro", texto: "Não foi possível apagar a conta: " + (e.message || "erro desconhecido") };
+      }
+    } finally {
+      contaOperacao = false;
+      render();
+    }
+  }
+
+  function descarregarJson(nomeFicheiro, dados) {
+    var blob = new Blob([JSON.stringify(dados, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = nomeFicheiro;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+
+  async function exportarContaLeitor() {
+    if (!leitorAtivo()) return;
+    leitor.mensagem = { tipo: "ok", texto: "A preparar a exportação…" };
+    render();
+    try {
+      var res = await Promise.all([
+        pedirLeitor("/rest/v1/profiles?select=id,nome,banca_inicial,moeda,fuso,criado_em,atualizado_em&id=eq." + encodeURIComponent(leitor.perfil.id)),
+        pedirLeitor("/rest/v1/bets?select=id,user_id,tip_id,odd,valor,criado_em&order=criado_em.asc")
+      ]);
+      var dados = {
+        caderno: "O Caderno",
+        exportadoEm: new Date().toISOString(),
+        conta: {
+          email: leitor.email,
+          perfil: Array.isArray(res[0]) && res[0][0] ? res[0][0] : null
+        },
+        apostas: Array.isArray(res[1]) ? res[1] : []
+      };
+      descarregarJson("o-caderno-conta.json", dados);
+      leitor.mensagem = { tipo: "ok", texto: "Dados da conta exportados em JSON." };
+    } catch (e) {
+      leitor.mensagem = { tipo: "erro", texto: "Não foi possível exportar: " + (e.message || "erro desconhecido") };
+    }
+    render();
+  }
+
+  function estadoLivroContaHTML() {
+    if (leitorAtivo()) {
+      return '<p class="livro-conta">Livro sincronizado com <strong>' + escaparHtml(leitor.email) + '</strong> · <a href="#/conta">A minha conta</a></p>';
+    }
+    if (leitor.sessao && leitor.erroRede) {
+      return '<p class="livro-conta livro-conta--aviso">Sem ligação à conta: a mostrar o livro guardado neste navegador · <a href="#/conta">Tentar novamente</a></p>';
+    }
+    if (leitor.sessao && leitor.disponivel === false) {
+      return '<p class="livro-conta livro-conta--aviso">Conta indisponível: falta aplicar a migração das contas de leitor no Supabase · <a href="#/conta">Ver detalhes</a></p>';
+    }
+    return '<p class="livro-conta">Livro guardado apenas neste navegador · <a href="#/conta">Entrar para sincronizar</a></p>';
+  }
+
+  function htmlAvisoMigracao(forcar) {
+    if (!leitorAtivo() || migracaoEmCurso) return "";
+    if (!forcar && leitor.migracaoIgnorada) return "";
+    var locais = carregarApostas();
+    if (!locais.length) return "";
+    var n = locais.length;
+    var texto = n === 1
+      ? "<strong>Há 1 talão guardado neste navegador.</strong> Queres juntá-lo à tua conta para ficares com tudo num só Livro?"
+      : "<strong>Há " + n + " talões guardados neste navegador.</strong> Queres juntá-los à tua conta para ficares com tudo num só Livro?";
+    return '<div class="conta-migrar" role="status">' +
+      '<p>' + texto + '</p>' +
+      '<div class="conta-migrar-acoes">' +
+        '<button class="botao botao--acento" type="button" data-migrar-locais' + (migracaoEmCurso ? " disabled" : "") + '>Migrar ' + (n === 1 ? "talão" : n + " talões") + '</button>' +
+        (forcar && leitor.migracaoIgnorada ? "" : '<button class="botao botao--texto" type="button" data-dispensar-migracao>Manter só neste navegador</button>') +
+      '</div>' +
+    '</div>';
+  }
+
+  function dispensarMigracao() {
+    if (!leitor.perfil) return;
+    leitor.migracaoIgnorada = true;
+    try { window.localStorage.setItem(CHAVE_MIGRACAO + leitor.perfil.id, "1"); } catch (e) {}
+    render();
+  }
+
+  async function migrarLocais() {
+    if (!leitorAtivo() || migracaoEmCurso) return;
+    var locais = carregarApostas();
+    if (!locais.length) { render(); return; }
+    migracaoEmCurso = true;
+    render();
+    var migrados = 0, jaExistiam = 0, falhados = 0, erroDetalhe = "";
+    try {
+      var remotasAgora = await pedirLeitor("/rest/v1/bets?select=id,tip_id,odd,valor,criado_em&order=criado_em.asc");
+      leitor.apostas = (Array.isArray(remotasAgora) ? remotasAgora : []).map(apostaDeLinha).filter(Boolean);
+    } catch (e) { /* usa o estado já carregado */ }
+
+    function jaExiste(local) {
+      var tLocal = Date.parse(local.criadoEm) || 0;
+      return leitor.apostas.some(function (r) {
+        if (r.tipId !== local.tipId) return false;
+        if (Math.abs(r.odd - local.odd) > 0.0006) return false;
+        if (Math.abs(r.stake - local.stake) > 0.006) return false;
+        var tRem = Date.parse(r.criadoEm) || 0;
+        if (tLocal && tRem) return Math.abs(tRem - tLocal) < 1000;
+        return r.id === local.id;
+      });
+    }
+
+    var restantes = [];
+    for (var i = 0; i < locais.length; i++) {
+      var local = locais[i];
+      if (jaExiste(local)) { jaExistiam += 1; continue; }
+      var corpo = { tip_id: local.tipId, odd: local.odd, valor: local.stake };
+      if (local.criadoEm) corpo.criado_em = local.criadoEm;
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(local.id)) corpo.id = local.id;
+      try {
+        var criada = await pedirLeitor("/rest/v1/bets?select=id,tip_id,odd,valor,criado_em", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify(corpo)
+        });
+        var linha = Array.isArray(criada) ? criada[0] : criada;
+        if (linha) {
+          var convertida = apostaDeLinha(linha);
+          if (convertida) leitor.apostas.push(convertida);
+        }
+        migrados += 1;
+      } catch (e) {
+        if (e && (e.code === "23505" || e.status === 409)) { jaExistiam += 1; continue; }
+        if (/Sessão expirada/.test((e && e.message) || "") || (e && e.status === 401)) {
+          migracaoEmCurso = false;
+          limparEstadoLeitor("A sessão expirou. Entra de novo para migrar os talões.");
+          render();
+          return;
+        }
+        falhados += 1;
+        if (!erroDetalhe) {
+          erroDetalhe = e && e.code === "42501"
+            ? "o palpite já não está publicado"
+            : ((e && e.message) || "erro desconhecido");
+        }
+        restantes.push(local);
+      }
+    }
+
+    var bancaMigrada = false;
+    if (falhados === 0) {
+      var bancaLocal = parseFloat(ler(CHAVES.banca));
+      if (Number.isFinite(bancaLocal) && bancaLocal > 0 && Math.abs(bancaLocal - leitor.perfil.banca_inicial) > 0.005) {
+        try {
+          var atualizado = await pedirLeitor("/rest/v1/profiles?id=eq." + encodeURIComponent(leitor.perfil.id) + "&select=id,nome,banca_inicial,criado_em", {
+            method: "PATCH",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify({ banca_inicial: bancaLocal })
+          });
+          var perfilNovo = Array.isArray(atualizado) ? atualizado[0] : atualizado;
+          if (perfilNovo) leitor.perfil.banca_inicial = Number(perfilNovo.banca_inicial) || leitor.perfil.banca_inicial;
+          bancaMigrada = true;
+        } catch (e) { /* a banca local fica guardada para nova tentativa */ }
+      } else {
+        bancaMigrada = true;
+      }
+    }
+
+    gravar(CHAVES.apostas, JSON.stringify(restantes));
+    if (restantes.length === 0 && bancaMigrada) gravar(CHAVES.banca, String(leitor.perfil.banca_inicial));
+    migracaoEmCurso = false;
+    if (falhados === 0) {
+      var partes = [];
+      if (migrados > 0) partes.push(migrados === 1 ? "1 talão migrado para a tua conta" : migrados + " talões migrados para a tua conta");
+      if (jaExistiam > 0) partes.push(jaExistiam === 1 ? "1 já estava na conta" : jaExistiam + " já estavam na conta");
+      leitor.mensagem = {
+        tipo: "ok",
+        texto: (partes.length ? partes.join("; ") : "Não havia talões para migrar") + "."
+      };
+    } else {
+      var resumo = [];
+      if (migrados > 0) resumo.push(migrados === 1 ? "1 talão migrado" : migrados + " talões migrados");
+      if (jaExistiam > 0) resumo.push(jaExistiam === 1 ? "1 já estava na conta" : jaExistiam + " já estavam na conta");
+      resumo.push((falhados === 1 ? "1 talão falhou" : falhados + " talões falharam") + (erroDetalhe ? " (" + erroDetalhe + ")" : ""));
+      leitor.mensagem = {
+        tipo: "erro",
+        texto: resumo.join("; ") + ". " + (falhados === 1 ? "O talão que falhou ficou" : "Os que falharam ficaram") + " neste navegador."
+      };
+    }
+    sincronizarEstadoLivro();
+    render();
+    mostrarAviso(leitor.mensagem.texto);
+  }
+
+  function htmlMensagemConta() {
+    if (!leitor.mensagem) return "";
+    var ok = leitor.mensagem.tipo === "ok";
+    return '<div class="conta-mensagem ' + (ok ? "conta-mensagem--ok" : "conta-mensagem--erro") + '" role="' + (ok ? "status" : "alert") + '">' +
+      escaparHtml(leitor.mensagem.texto) + '</div>';
+  }
+
+  function vistaConta() {
+    document.title = "A minha conta — O Caderno";
+    var cabeca = '<div class="vista-cabeca"><h1>A minha conta</h1>' +
+      '<p class="kicker">' + (leitorAtivo() ? escaparHtml(leitor.email) : "Conta de leitor · opcional") + '</p></div>';
+
+    if (!API || !KEY) {
+      return cabeca + '<div class="vazio"><p>As contas de leitor precisam da base de dados configurada. Sem conta, o Livro continua a funcionar neste navegador.</p></div>';
+    }
+    if (leitor.disponivel === false) {
+      return cabeca + '<div class="vazio"><p><strong>Contas de leitor indisponíveis.</strong> Falta aplicar a migração <code>supabase/migrations/20261228000005_contas_leitor.sql</code> no Supabase.</p><p>Entretanto, o Livro continua a funcionar neste navegador. <a href="#/livro">Ir para o Livro</a>.</p></div>';
+    }
+    if (leitor.disponivel === null) {
+      return cabeca + '<div class="vazio"><p>Não foi possível confirmar o estado das contas de leitor. Verifica a ligação e tenta novamente.</p>' +
+        '<p><button class="botao" type="button" data-tentar-conta>Tentar novamente</button></p></div>';
+    }
+    var msg = htmlMensagemConta();
+    if (leitor.carregando) {
+      return cabeca + msg + '<div class="vazio"><p class="kicker">A validar a sessão…</p></div>';
+    }
+    if (!leitorAtivo()) {
+      return cabeca + msg +
+        '<section class="conta-cartao">' +
+          '<h2>Entrar com uma ligação mágica</h2>' +
+          '<p>Sem conta, o Livro fica guardado apenas neste navegador. Com conta, os talões e a banca acompanham-te em qualquer dispositivo.</p>' +
+          '<p>Escreve o teu email e recebes uma ligação de entrada. Não há palavras-passe nem dados de pagamento.</p>' +
+          '<form class="conta-form" id="conta-form" novalidate>' +
+            '<label for="conta-email">Email</label>' +
+            '<div class="conta-form-linha">' +
+              '<input id="conta-email" name="email" type="email" inputmode="email" autocomplete="email" spellcheck="false" placeholder="nome@exemplo.pt" required' + (envioLink ? " disabled" : "") + '>' +
+              '<button class="botao botao--acento" type="submit"' + (envioLink ? " disabled" : "") + '>' + (envioLink ? "A enviar…" : "Receber ligação") + '</button>' +
+            '</div>' +
+            '<p class="campo-ajuda">Só para maiores de 18 anos. Ao entrar aceitas os <a href="#/termos">Termos</a> e a <a href="#/privacidade">Política de Privacidade</a>.</p>' +
+          '</form>' +
+        '</section>' +
+        '<p class="conta-nota">O Caderno nunca te pede dados de pagamento. Podes sair ou apagar a conta a qualquer momento.</p>';
+    }
+    var criada = leitor.perfil.criado_em ? fmtDataCurta.format(new Date(leitor.perfil.criado_em)) : "";
+    return cabeca + msg +
+      htmlAvisoMigracao(true) +
+      '<section class="conta-cartao">' +
+        '<h2>Conta sincronizada</h2>' +
+        '<dl class="dados conta-dados">' +
+          '<div class="dado"><dt>Email</dt><span class="pontos" aria-hidden="true"></span><dd>' + escaparHtml(leitor.email) + '</dd></div>' +
+          '<div class="dado"><dt>Talões</dt><span class="pontos" aria-hidden="true"></span><dd>' + apostas.length + '</dd></div>' +
+          '<div class="dado"><dt>Banca inicial</dt><span class="pontos" aria-hidden="true"></span><dd>' + fmtEur(Number(leitor.perfil.banca_inicial) || 200) + '</dd></div>' +
+          (criada ? '<div class="dado"><dt>Conta criada</dt><span class="pontos" aria-hidden="true"></span><dd>' + criada + '</dd></div>' : "") +
+        '</dl>' +
+        '<p>O teu Livro é sincronizado com esta conta: os talões registados num dispositivo aparecem nos outros, e os resultados vêm dos palpites publicados. O botão <strong>Liquidar à mão (demo)</strong> continua a ser uma simulação local.</p>' +
+        '<div class="conta-acoes">' +
+          '<button class="botao" type="button" data-exportar-conta' + (contaOperacao ? " disabled" : "") + '>Exportar os meus dados</button>' +
+          '<button class="botao botao--texto" type="button" data-sair-conta' + (contaOperacao ? " disabled" : "") + '>Sair da conta</button>' +
+          '<button class="botao botao--texto botao--perigo" type="button" data-apagar-conta' + (contaOperacao ? " disabled" : "") + '>Apagar conta</button>' +
+        '</div>' +
+        '<p class="campo-ajuda">“Apagar conta” elimina o email, o perfil e todos os talões sincronizados. É definitivo.</p>' +
+      '</section>';
+  }
+
+  function atualizarBotaoConta() {
+    if (!el.botaoConta) return;
+    if (leitorAtivo()) {
+      el.botaoConta.textContent = "A minha conta";
+      el.botaoConta.setAttribute("aria-label", "A minha conta (" + leitor.email + ")");
+    } else {
+      el.botaoConta.textContent = "Entrar";
+      el.botaoConta.setAttribute("aria-label", "Entrar na conta de leitor");
+    }
   }
 
   /* ---------- Navegação e contador ---------- */
@@ -884,6 +1524,7 @@
 
   function render() {
     if (!pronta) return;
+    atualizarBotaoConta();
     // Em manutenção o site público mostra só a página de manutenção (cabeçalho e
     // rodapé mantêm-se). O /admin continua a funcionar normalmente.
     if (DEFINICOES.manutencao.ativa) {
@@ -914,6 +1555,7 @@
       else { html = naoEncontradaHTML("Autor inválido."); ativo = "autores"; }
     }
     else if (vista === "livro") { html = vistaLivro(); ativo = "livro"; }
+    else if (vista === "conta") { html = vistaConta(); ativo = ""; }
     else if (vista === "expediente") { html = vistaExpediente(); ativo = "expediente"; }
     else if (vista === "termos" || vista === "privacidade" || vista === "jogo-responsavel") {
       html = vistaLegal(vista); ativo = "expediente";
@@ -1042,7 +1684,7 @@
   }
 
   function confirmarTalao() {
-    if (!talao) return;
+    if (!talao || envioTalao) return;
     var c = lerCamposTalao();
     var erro = el.dialogoCorpo.querySelector("#erro-talao");
     if (!(c.odd >= 1.01 && c.odd <= 1000)) {
@@ -1062,10 +1704,52 @@
       stake: cents(c.valor),
       criadoEm: new Date().toISOString()
     };
-    apostas.push(aposta);
-    guardarApostas();
-    mostrarRecibo(aposta);
-    render();
+    if (!leitorAtivo()) {
+      apostas.push(aposta);
+      guardarApostas();
+      mostrarRecibo(aposta);
+      render();
+      return;
+    }
+    // Com conta: guardar na base de dados (o Livro sincroniza-se a partir daí).
+    envioTalao = true;
+    var botoes = el.dialogoCorpo.querySelectorAll("[data-confirmar]");
+    botoes.forEach(function (b) { b.disabled = true; b.textContent = "A guardar…"; });
+    pedirLeitor("/rest/v1/bets?select=id,tip_id,odd,valor,criado_em", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ tip_id: aposta.tipId, odd: aposta.odd, valor: aposta.stake, criado_em: aposta.criadoEm })
+    }).then(function (resposta) {
+      envioTalao = false;
+      var linha = Array.isArray(resposta) ? resposta[0] : resposta;
+      var guardada = linha ? apostaDeLinha(linha) : null;
+      if (!guardada) throw new Error("Resposta inválida da base de dados.");
+      leitor.apostas.push(guardada);
+      sincronizarEstadoLivro();
+      mostrarRecibo(guardada);
+      render();
+      mostrarAviso("Talão guardado na tua conta.");
+    }, function (e) {
+      envioTalao = false;
+      var msg = e && e.message ? e.message : "erro desconhecido";
+      if (/Sessão expirada/.test(msg) || (e && e.status === 401)) {
+        envioTalao = false;
+        if (el.dialogo.open) el.dialogo.close();
+        limparEstadoLeitor("A sessão expirou. Pede um novo link de entrada.");
+        if (location.hash !== "#/conta") location.hash = "#/conta";
+        render();
+        return;
+      }
+      if (e && e.code === "42501") msg = "O palpite já não está disponível para registo.";
+      var erroEl = el.dialogoCorpo.querySelector("#erro-talao");
+      if (erroEl) erroEl.textContent = "Não foi possível guardar na conta: " + msg;
+      botoes.forEach(function (b) { b.disabled = false; b.textContent = "Confirmar talão"; });
+    }).catch(function (e) {
+      envioTalao = false;
+      var erroEl = el.dialogoCorpo.querySelector("#erro-talao");
+      if (erroEl) erroEl.textContent = "Não foi possível guardar na conta: " + ((e && e.message) || "erro desconhecido");
+      botoes.forEach(function (b) { b.disabled = false; b.textContent = "Confirmar talão"; });
+    });
   }
 
   function linhaRecibo(rotulo, valor, forte) {
@@ -1116,10 +1800,27 @@
     var d = infoAposta(aposta);
     var nome = d.info ? " do palpite n.º " + d.info.tip.id : "";
     if (!window.confirm("Remover o talão" + nome + " do Livro?")) return;
-    apostas = apostas.filter(function (a) { return a.id !== id; });
-    guardarApostas();
-    render();
-    mostrarAviso("Talão removido do Livro.");
+    if (!leitorAtivo()) {
+      apostas = apostas.filter(function (a) { return a.id !== id; });
+      guardarApostas();
+      render();
+      mostrarAviso("Talão removido do Livro.");
+      return;
+    }
+    pedirLeitor("/rest/v1/bets?id=eq." + encodeURIComponent(aposta.id), { method: "DELETE" }).then(function () {
+      leitor.apostas = leitor.apostas.filter(function (a) { return a.id !== aposta.id; });
+      sincronizarEstadoLivro();
+      render();
+      mostrarAviso("Talão removido do Livro.");
+    }, function (e) {
+      if (/Sessão expirada/.test((e && e.message) || "") || (e && e.status === 401)) {
+        limparEstadoLeitor("A sessão expirou. Pede um novo link de entrada.");
+        if (location.hash !== "#/conta") location.hash = "#/conta";
+        render();
+        return;
+      }
+      mostrarAviso("Não foi possível remover o talão: " + ((e && e.message) || "erro desconhecido"));
+    });
   }
 
   function abrirLiquidacao(tipId) {
@@ -1174,15 +1875,10 @@
       resultados: resultados,
       apostas: apostas
     };
-    var blob = new Blob([JSON.stringify(dados, null, 2)], { type: "application/json" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = "o-caderno-livro.json";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    if (leitorAtivo()) {
+      dados.conta = { email: leitor.email, id: leitor.perfil.id, sincronizado: true };
+    }
+    descarregarJson("o-caderno-livro.json", dados);
     mostrarAviso("Livro exportado em JSON.");
   }
 
@@ -1191,10 +1887,33 @@
     if (resposta === null) return;
     var n = parseNumero(resposta);
     if (!(n > 0) || n > 100000000) { mostrarAviso("Valor inválido. A banca inicial não mudou."); return; }
-    bancaInicial = cents(n);
-    gravar(CHAVES.banca, String(bancaInicial));
-    render();
-    mostrarAviso("Banca inicial atualizada.");
+    var valor = cents(n);
+    if (!leitorAtivo()) {
+      bancaInicial = valor;
+      gravar(CHAVES.banca, String(bancaInicial));
+      render();
+      mostrarAviso("Banca inicial atualizada.");
+      return;
+    }
+    pedirLeitor("/rest/v1/profiles?id=eq." + encodeURIComponent(leitor.perfil.id) + "&select=id,nome,banca_inicial,criado_em", {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ banca_inicial: valor })
+    }).then(function (respostaPerfil) {
+      var perfil = Array.isArray(respostaPerfil) ? respostaPerfil[0] : respostaPerfil;
+      leitor.perfil.banca_inicial = perfil ? (Number(perfil.banca_inicial) || valor) : valor;
+      sincronizarEstadoLivro();
+      render();
+      mostrarAviso("Banca inicial atualizada.");
+    }, function (e) {
+      if (/Sessão expirada/.test((e && e.message) || "") || (e && e.status === 401)) {
+        limparEstadoLeitor("A sessão expirou. Pede um novo link de entrada.");
+        if (location.hash !== "#/conta") location.hash = "#/conta";
+        render();
+        return;
+      }
+      mostrarAviso("Não foi possível atualizar a banca: " + ((e && e.message) || "erro desconhecido"));
+    });
   }
 
   /* ---------- Eventos ---------- */
@@ -1213,7 +1932,28 @@
     }
     if (e.target.closest("[data-exportar]")) { exportarLivro(); return; }
     if (e.target.closest("[data-banca]")) { ajustarBanca(); return; }
+    if (e.target.closest("[data-migrar-locais]")) { migrarLocais(); return; }
+    if (e.target.closest("[data-dispensar-migracao]")) { dispensarMigracao(); return; }
+    if (e.target.closest("[data-sair-conta]")) { sairLeitor(); return; }
+    if (e.target.closest("[data-exportar-conta]")) { exportarContaLeitor(); return; }
+    if (e.target.closest("[data-apagar-conta]")) { apagarContaLeitor(); return; }
+    if (e.target.closest("[data-tentar-conta]")) { tentarContaDeNovo(); return; }
   });
+
+  el.conteudo.addEventListener("submit", function (e) {
+    if (e.target && e.target.id === "conta-form") {
+      e.preventDefault();
+      var campo = e.target.querySelector("#conta-email");
+      pedirLinkLeitor(campo ? campo.value : "");
+    }
+  });
+
+  if (el.botaoConta) {
+    el.botaoConta.addEventListener("click", function () {
+      if (location.hash === "#/conta") window.scrollTo(0, 0);
+      else location.hash = "#/conta";
+    });
+  }
 
   el.dialogoCorpo.addEventListener("click", function (e) {
     var alvo;
@@ -1258,19 +1998,32 @@
   /* ---------- Arranque ---------- */
 
   aplicarBotaoTema();
+  leitor.sessao = lerSessaoLeitor();
+  var entrouAgora = extrairSessaoLeitorDoHash() === "ok";
   el.conteudo.innerHTML = '<div class="vazio"><p class="kicker">A abrir a edição…</p></div>';
 
-  carregarRemoto().then(function (res) {
-    aplicarDados(res.dados, res.definicoes);
-    pronta = true;
-    render();
+  var pedidoPublico = carregarRemoto().then(function (res) {
+    return { ok: true, res: res };
   }, function () {
-    var estatico = window.CADERNO_DATA || { bankrollInicial: 200, edicoes: [] };
-    aplicarDados(normalizarDados(estatico.edicoes || [], estatico.autores || [], estatico.bankrollInicial), null);
+    return { ok: false };
+  });
+  var pedidoContas = leitor.sessao ? Promise.resolve() : verificarContas();
+  var pedidoSessao = leitor.sessao ? restaurarLeitor() : Promise.resolve();
+
+  Promise.all([pedidoPublico, pedidoContas, pedidoSessao]).then(function (res) {
+    var pub = res[0];
+    if (pub.ok) {
+      aplicarDados(pub.res.dados, pub.res.definicoes);
+    } else {
+      var estatico = window.CADERNO_DATA || { bankrollInicial: 200, edicoes: [] };
+      aplicarDados(normalizarDados(estatico.edicoes || [], estatico.autores || [], estatico.bankrollInicial), null);
+    }
     pronta = true;
     render();
-    if (CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) {
+    if (!pub.ok && CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) {
       mostrarAviso("Sem ligação à base de dados. A mostrar a última cópia guardada.");
+    } else if (entrouAgora && leitorAtivo()) {
+      mostrarAviso("Sessão iniciada. O teu Livro está sincronizado.");
     }
   });
 })();

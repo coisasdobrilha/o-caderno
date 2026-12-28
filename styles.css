@@ -139,12 +139,28 @@ button { font: inherit; color: inherit; }
 
 .masthead-topo {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
+  gap: 0.4rem 1rem;
   padding-bottom: 0.5rem;
   border-bottom: 1px solid var(--linha);
 }
+
+.masthead-acoes { display: flex; align-items: center; gap: 0.45rem; }
+.conta-acesso {
+  background: none;
+  border: 1px solid var(--linha-forte);
+  padding: 0.28rem 0.6rem;
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--tinta);
+}
+.conta-acesso:hover { background: var(--tinta); color: var(--papel); border-color: var(--tinta); }
 
 .kicker {
   margin: 0;
@@ -1090,6 +1106,82 @@ html[data-tema="escuro"] .dialogo {
 }
 .aviso.visivel { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------- Conta de leitor ---------- */
+
+.livro-conta {
+  margin: 0 0 1rem;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.03em;
+  color: var(--tinta-suave);
+}
+.livro-conta strong { color: var(--tinta); font-weight: 600; }
+.livro-conta a { color: var(--tinta); text-decoration-color: var(--acento); }
+.livro-conta a:hover { color: var(--acento); }
+.livro-conta--aviso { color: var(--perde); }
+
+.conta-migrar {
+  border: 1px dashed var(--linha-forte);
+  border-left: 3px solid var(--acento);
+  background: var(--papel-2);
+  padding: 0.9rem 1rem;
+  margin: 0 0 1.2rem;
+}
+.conta-migrar p { margin: 0 0 0.7rem; max-width: 62ch; }
+.conta-migrar-acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+
+.conta-cartao {
+  border: 1px solid var(--linha-forte);
+  background: var(--papel-2);
+  padding: 1.1rem 1.15rem 1.2rem;
+  max-width: 44rem;
+  margin-bottom: 1.2rem;
+}
+.conta-cartao h2 { margin: 0 0 0.6rem; font-size: 1.35rem; letter-spacing: -0.01em; }
+.conta-cartao p { margin: 0 0 0.7rem; max-width: 60ch; }
+.conta-cartao p:last-child { margin-bottom: 0; }
+.conta-dados { margin: 0.2rem 0 1rem; padding: 0.6rem 0; border-top: 1px solid var(--linha); border-bottom: 1px solid var(--linha); }
+.conta-acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.9rem 0 0.6rem; }
+.conta-nota { font-family: var(--mono); font-size: 0.66rem; color: var(--tinta-suave); max-width: 56ch; }
+
+.conta-mensagem {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--linha-forte);
+  background: var(--papel-2);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  max-width: 44rem;
+}
+.conta-mensagem--ok { border-left-color: var(--ganha); color: var(--ganha); }
+.conta-mensagem--erro { border-left-color: var(--perde); color: var(--perde); background: rgba(163, 48, 42, 0.08); }
+
+.conta-form { margin: 0.8rem 0 0.6rem; }
+.conta-form label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-family: var(--mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+.conta-form-linha { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: stretch; margin-bottom: 0.5rem; }
+.conta-form-linha input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.55rem 0.6rem;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  color: var(--tinta);
+  background: var(--papel);
+  border: 1px solid var(--linha-forte);
+  border-radius: 0;
+}
+.conta-form-linha input:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento); }
+.conta-form .campo-ajuda { margin: 0; }
+
 /* ---------- Responsivo ---------- */
 
 @media (min-width: 860px) {
@@ -1132,7 +1224,7 @@ html[data-tema="escuro"] .dialogo {
 }
 
 @media print {
-  .masthead, .rodape, .palpite-acoes, .tema, .livro-barra, .lanc-remover { display: none !important; }
+  .masthead, .rodape, .palpite-acoes, .tema, .conta-acesso, .livro-barra, .livro-conta, .lanc-remover { display: none !important; }
   body { background: #fff; color: #000; }
 }
 
