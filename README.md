@@ -2,7 +2,7 @@
 
 Jornal coletivo de apostas: palpites em prosa, contas em linha. Vários tipsters, cada um com assinatura própria, interface só de texto, sem logótipos nem dependências.
 
-**Estado:** online em <https://coisasdobrilha.github.io/o-caderno/>. Edição n.º 13 (26/12/2026) publicada e liquidada (palpite 050, ganha), assinada por Redação. **Fase 1 concluída:** o site lê as edições do Supabase e os autores publicam, agendam, corrigem odds e liquidam em `/admin.html` sem commit nem deploy. O **agendamento de publicação** está ativo (migração `20261227000002_agendamento.sql` aplicada). O **modo de vários autores** está implementado no código e requer aplicar `supabase/migrations/20261227000003_autores.sql` no projeto Supabase; até lá, o `/admin` mostra "Falta uma migração" e o site público continua a funcionar com a assinatura de recurso (Redação). Se a base falhar, o site usa a cópia estática `data.js`. Contas de leitores e sincronização do Livro ficam para a Fase 2.
+**Estado:** online em <https://coisasdobrilha.github.io/o-caderno/>. Edição n.º 13 (26/12/2026) publicada e liquidada (palpite 050, ganha), assinada por Redação. **Fase 1 concluída:** o site lê as edições do Supabase e os autores publicam, agendam, corrigem odds e liquidam em `/admin.html` sem commit nem deploy. O **agendamento de publicação** está ativo (migração `20261227000002_agendamento.sql` aplicada). O **modo de vários autores** está ativo (migração `20261227000003_autores.sql` aplicada). A **Plataforma** do proprietário (painel, pesquisa, lixeira, versões, auditoria, definições do site e papéis) está implementada no código e requer aplicar `supabase/migrations/20261227000004_plataforma.sql` no projeto Supabase; até lá, o `/admin` mostra "Falta uma migração" e o site público continua a funcionar (sem aviso global nem manutenção). Se a base falhar, o site usa a cópia estática `data.js`. Contas de leitores e sincronização do Livro ficam para a Fase 2.
 
 ## Abrir localmente
 
@@ -19,10 +19,10 @@ O Livro, a banca e o tema ficam no `localStorage` do navegador onde abrires o si
 
 ```
 index.html                  site público (SPA por hash): edição, arquivo, autores, Livro, expediente e páginas legais
-admin.html                  área privada dos autores: edições, agendamento, liquidação e gestão de autores
+admin.html                  área privada: edições, agendamento, liquidação, Autores e Plataforma (proprietário)
 styles.css                  identidade: papel e tinta, tipografia, carimbos, responsivo
-app.js                      site: conteúdo (Supabase → fallback data.js), assinaturas, autores, talão, Livro, exportação
-admin.js                    administração: login por ligação mágica, editor de edições e palpites, separador Autores
+app.js                      site: conteúdo (Supabase → fallback data.js), assinaturas, autores, talão, Livro, exportação, aviso global e manutenção
+admin.js                    administração: login por ligação mágica, editor de edições e palpites, Autores, Plataforma (painel, pesquisa, lixeira, versões, auditoria, definições)
 config.js                   URL + chave anon do Supabase (público; nunca a service_role)
 data.js                     GERADO por scripts/gerar-data.js — cópia estática de emergência (inclui autores)
 fonts/                      Fraunces + JetBrains Mono (self-hosted, OFL)
@@ -34,7 +34,7 @@ conteudo/
 scripts/gerar-data.js       valida conteudo/, regenera data.js e os ?v=hash dos assets (Node, sem dependências)
 scripts/nova-edicao.js      cria o rascunho da próxima edição em JSON (n.º, data, IDs e autor por omissão)
 supabase/
-  migrations/               esquema SQL: base, agendamento e autores (editions, tips, autores, admin_emails, RLS, RPCs)
+  migrations/               esquema SQL: base, agendamento, autores e Plataforma (editions, tips, autores, admin_emails, auditoria, versões, definições, RLS, RPCs)
   seed.sql                  copia a edição n.º 13 para a base de dados (opcional, assinada pelo proprietário)
   README.md                 guia passo a passo do Supabase, das migrações e da administração
 .github/workflows/          validação automática: conteúdo, data.js/HTML em sincronia, sintaxe
@@ -45,7 +45,7 @@ robots.txt                  indexação
 
 ## Publicar pelo site (Supabase)
 
-1. Segue o guia em [`supabase/README.md`](supabase/README.md): criar o projeto, correr as migrações por ordem (`20261226000001_esquema_inicial.sql`, `20261227000002_agendamento.sql`, `20261227000003_autores.sql`), o `seed.sql` e preencher `config.js`. Num projeto que já tem a Fase 1 e o agendamento, falta só aplicar `supabase/migrations/20261227000003_autores.sql`.
+1. Segue o guia em [`supabase/README.md`](supabase/README.md): criar o projeto, correr as migrações por ordem (`20261226000001_esquema_inicial.sql`, `20261227000002_agendamento.sql`, `20261227000003_autores.sql`, `20261227000004_plataforma.sql`), o `seed.sql` e preencher `config.js`. Num projeto que já tem a Fase 1, o agendamento e os autores, falta só aplicar `supabase/migrations/20261227000004_plataforma.sql`.
 2. Abre `https://coisasdobrilha.github.io/o-caderno/admin.html` e entra com o email de administração (ligação mágica). O proprietário inicial é **Redação** (`#redacao`), ligado a `ocadernodeapostas@gmail.com`.
 3. **Convidar um tipster:** separador **Autores** (só o proprietário vê) → **Novo autor** → nome (assinatura), slug (endereço público em `#/autor/:slug`), email de entrada e biografia curta → **Criar autor**. Não há emails automáticos: diz ao tipster para pedir a ligação mágica em `/admin.html` com esse email. O email nunca aparece no site público. O próprio proprietário pode editar o seu perfil em **Autores** (para mudar o próprio email, altera `admin_emails` no SQL Editor).
 4. **Nova edição** → o proprietário escolhe o **Autor (assinatura)**; cada tipster assina sempre com o seu próprio perfil. Preenche os campos e os palpites → **Publicar edição** (ou guardar rascunho). Sem commit, sem deploy.
@@ -56,8 +56,22 @@ robots.txt                  indexação
 9. **Corrigir a odd:** edita o campo **Odd de referência** e guarda. Os talões já registados mantêm a odd que cada pessoa introduziu.
 10. **Desativar um autor:** separador **Autores** → **Desativar**. Deixa de conseguir entrar no `/admin` (mostra "Sem permissão"), o perfil sai da lista pública de autores e `#/autor/:slug` passa a mostrar "Perfil arquivado". As edições publicadas continuam no site. **Reativar** repõe o acesso. O proprietário não pode ser desativado.
 11. **Páginas públicas:** `#/autores` lista os autores ativos (com contagem de edições e biografia); `#/autor/:slug` mostra a biografia e as edições publicadas desse autor; cada edição, linha do arquivo e talão do Livro indica o autor.
+12. **Enviar para a lixeira:** no editor de uma edição, **Enviar para a lixeira** (só o proprietário em qualquer edição; o tipster apenas nos seus rascunhos) tira a edição do site e do `/admin` normal e guarda-a em **Plataforma → Lixeira**, de onde o proprietário a pode restaurar.
 
-O site público lê `GET /rest/v1/editions?...&publicado=eq.true&select=...,autor:autores(...)` com a chave anon. Por RLS, só recebe edições publicadas e já devidas (`publicado_em <= now()` do servidor, ou nulo em publicações antigas); as agendadas ficam escondidas até à hora. Se a base não responder em 6 segundos, mostra a cópia estática `data.js` e avisa o leitor. O agendamento não precisa de cron: é a própria base que decide quando a edição passa a ser visível. Antes da migração de autores, o site público deteta a ausência da relação com `autores` e usa a consulta antiga (sem assinatura da base; mostra Redação como recurso).
+## Plataforma (só proprietário)
+
+O separador **Plataforma** do `/admin` (visível apenas para quem tem papel `proprietario`) tem seis secções:
+
+- **Painel:** contagens em tempo real (autores ativos, edições publicadas/agendadas, edições na lixeira, palpites em aberto/liquidados, versões guardadas e registos de auditoria) e a atividade recente.
+- **Pesquisa:** procura por número, manchete, intro, nota ou palpites (edições, incluindo as da lixeira) e por nome, slug, biografia ou email (autores). Abre a edição no editor ou nas versões.
+- **Lixeira:** edições apagadas ficam aqui (fora do site e do `/admin` normal). **Restaurar** devolve a edição ao estado em que estava (se estava publicada, volta ao ar). **Eliminar definitivamente** apaga a edição, os palpites e as versões, e pede que escrevas o número da edição para confirmar; o rasto de auditoria fica (sem o conteúdo da edição). Se existirem apostas de leitores ligadas a palpites dessa edição, a eliminação é recusada.
+- **Versões:** antes de cada gravação (guardar, enviar para a lixeira, restaurar, repor versão), o estado anterior da edição e dos palpites fica guardado como versão (sem duplicar se nada mudou). **Restaurar esta versão** repõe a edição e os palpites; o estado atual é guardado primeiro como versão, por isso dá sempre para voltar atrás.
+- **Auditoria:** registo cronológico (só de leitura) de quem fez o quê: edições, palpites, autores, emails de entrada e definições. Tem filtro por entidade e por texto, paginação (**Carregar mais**) e mostra as alterações campo a campo.
+- **Definições:** **aviso global** (faixa no topo do site público; ligado/desligado, texto até 300 caracteres, nível `info` ou `destaque`) e **modo de manutenção** (o site público mostra apenas a página de manutenção com o título, o texto e uma ligação para `/admin`; o `/admin` continua a funcionar). Enquanto o site público não conseguir ler as definições, mostra o site normal sem aviso.
+
+**Segundo proprietário:** em **Autores**, no formulário de um autor existente, muda o **Papel** para `Proprietário` e guarda. Os dois proprietários têm acesso total (incluindo à Plataforma). A base de dados impede despromover o último proprietário ativo e desativar qualquer proprietário; para trocar o email do proprietário, usa o SQL Editor (`update public.admin_emails set email='...' where papel='proprietario';`).
+
+O site público lê `GET /rest/v1/editions?...&publicado=eq.true&select=...,autor:autores(...)` com a chave anon. Por RLS, só recebe edições publicadas e já devidas (`publicado_em <= now()` do servidor, ou nulo em publicações antigas) e fora da lixeira; as agendadas ficam escondidas até à hora. Lê também `definicoes?select=chave,valor&publico=eq.true` (aviso global e manutenção), em separado e com tolerância a falhas: se essa leitura falhar, o site aparece normal. Se a base não responder em 6 segundos, mostra a cópia estática `data.js` e avisa o leitor. O agendamento não precisa de cron: é a própria base que decide quando a edição passa a ser visível. Antes da migração de autores, o site público deteta a ausência da relação com `autores` e usa a consulta antiga (sem assinatura da base; mostra Redação como recurso).
 
 ## Fluxo estático / cópia de emergência (`conteudo/` e `data.js`)
 
@@ -102,7 +116,7 @@ Estados e liquidação: `ganha` → `valor × (odd − 1)`; `perde` → `−valo
 
 ## Base de dados (Supabase)
 
-Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL no Supabase; `editions`/`tips` são a fonte de verdade do conteúdo; `autores` guarda os perfis públicos (slug, nome, bio, ativo; sem emails); `admin_emails` liga cada email autorizado a um autor (`autor_id`) e a um papel (`proprietario` ou `tipster`). As políticas RLS deixam cada tipster ler e escrever apenas as suas edições e palpites, o proprietário gere tudo e o público só vê o que já está publicado. A gestão de autores passa por RPCs (`eu_autor`, `admin_listar_autores`, `admin_criar_autor`, `admin_atualizar_autor`, `multi_autor_ativo`); a numeração global por `proximo_numero_edicao()` e `proximo_id_palpite()`. O agendamento usa `publicado_em` no futuro: a política pública só mostra edições com `publicado_em <= now()`, por isso a edição aparece sozinha à hora marcada sem cron. `profiles`/`bets`/`v_apostas_resumo` ficam prontos para a Fase 2 (contas e Livro sincronizado). A chave `anon` é pública; a `service_role` nunca vai para o browser.
+Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL no Supabase; `editions`/`tips` são a fonte de verdade do conteúdo; `autores` guarda os perfis públicos (slug, nome, bio, ativo; sem emails); `admin_emails` liga cada email autorizado a um autor (`autor_id`) e a um papel (`proprietario` ou `tipster`). As políticas RLS deixam cada tipster ler e escrever apenas as suas edições e palpites, o proprietário gere tudo e o público só vê o que já está publicado e fora da lixeira. A gestão de autores passa por RPCs (`eu_autor`, `admin_listar_autores`, `admin_criar_autor`, `admin_atualizar_autor`, `multi_autor_ativo`); a numeração global por `proximo_numero_edicao()` e `proximo_id_palpite()`. O agendamento usa `publicado_em` no futuro: a política pública só mostra edições com `publicado_em <= now()`, por isso a edição aparece sozinha à hora marcada sem cron. A Plataforma acrescenta a eliminação lógica (`editions.eliminado_em`), `edicoes_versoes` (versões), `auditoria`, `definicoes` (aviso global e manutenção, leitura pública) e a camada de capacidades `papeis_capacidades` + `pode()`/`exigir_capacidade()`; todas as operações passam por RPCs validadas. `profiles`/`bets`/`v_apostas_resumo` ficam prontos para a Fase 2 (contas e Livro sincronizado). A chave `anon` é pública; a `service_role` nunca vai para o browser.
 
 ## Antes de publicar a sério — checklist
 
@@ -113,8 +127,11 @@ Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL 
 - [ ] Testar no telemóvel: edição, talão, Livro, arquivo, autores.
 - [x] (Fase 1) criar projeto Supabase, correr migração + seed, preencher `config.js`, testar `/admin` (login, publicar rascunho, editar odd, liquidar, despublicar).
 - [x] (Agendamento) aplicar `supabase/migrations/20261227000002_agendamento.sql` no Supabase.
-- [ ] (Vários autores) aplicar `supabase/migrations/20261227000003_autores.sql` no Supabase e confirmar no `/admin` o separador **Autores**, a numeração automática e as páginas `#/autores` e `#/autor/redacao`.
-- [ ] (Vários autores) criar um tipster de teste no separador **Autores**, entrar com outra conta e confirmar que só vê e edita as suas edições; testar desativar e reativar.
+- [x] (Vários autores) aplicar `supabase/migrations/20261227000003_autores.sql` no Supabase e confirmar no `/admin` o separador **Autores**, a numeração automática e as páginas `#/autores` e `#/autor/redacao`.
+- [x] (Vários autores) criar um tipster de teste no separador **Autores**.
+- [ ] (Vários autores) entrar com o tipster de teste e confirmar que só vê e edita as suas edições; testar desativar e reativar.
+- [ ] (Plataforma) aplicar `supabase/migrations/20261227000004_plataforma.sql` no Supabase e confirmar no `/admin` o separador **Plataforma** (Painel, Pesquisa, Lixeira, Versões, Auditoria, Definições) e o aviso global/manutenção no site público.
+- [ ] (Plataforma) testar enviar um rascunho para a lixeira, restaurar e eliminar definitivamente (com a confirmação pelo número); testar o segundo proprietário em **Autores** (promover e despromover).
 - [ ] (Fase 2) contas de leitores, sync do Livro e proteção de dados pessoais.
 - [ ] Domínio próprio (opcional).
 - [ ] Mover `_headers` para Cloudflare Pages/Netlify se quiseres CSP ativa (o GitHub Pages ignora `_headers`).
@@ -137,11 +154,12 @@ Depois de ligado o Supabase, publicar conteúdo **não** precisa de Git: é tudo
 - **Fase 1 (feita):** site editorial, páginas legais, publicação em GitHub Pages, fluxo de edição e validação automática.
 - **Fase 1b — conteúdo dinâmico (feita):** Supabase com `editions`/`tips`, `/admin.html` com ligação mágica, publicar/corrigir odd/liquidar sem deploy, fallback para `data.js`.
 - **Fase 1c — agendamento (feita):** campo **Publicar em** no `/admin`; a edição aparece sozinha à hora marcada por RLS (`publicado_em <= now()`), sem cron nem chave de publicação dedicada.
-- **Fase 1d — vários autores (código pronto; falta aplicar a migração `20261227000003_autores.sql`):** autores com perfil público, assinaturas nas edições, `/admin` por autor com RLS, gestão de autores pelo proprietário, numeração global automática.
+- **Fase 1d — vários autores (feita):** autores com perfil público, assinaturas nas edições, `/admin` por autor com RLS, gestão de autores pelo proprietário, numeração global automática (migração `20261227000003_autores.sql` aplicada).
+- **Fase 1e — Plataforma (código pronto; falta aplicar a migração `20261227000004_plataforma.sql`):** painel, pesquisa global, lixeira (eliminação lógica, restauro e eliminação definitiva), versões com reposição, auditoria de alterações, definições do site (aviso global e manutenção) e papéis com segundo proprietário. É a base do backoffice antes das subscrições; o `/admin` continua a funcionar sem esta migração e o site público não é afetado.
 - **Fase 2 (em curso):** testes no telemóvel, 10–20 utilizadores, feedback, iterar UX.
 - **Fase 2b:** contas de leitores, Livro sincronizado, migração dos talões locais.
 - **Fase 3:** notificações, liquidação automática por resultados (opcional, só se o volume o justificar), PWA.
-- **Fase 4:** subscrições, tips premium, domínio próprio.
+- **Fase 4 (adiada):** subscrições, tips premium, faturação, domínio próprio. Só depois de a Plataforma estar aplicada e testada; segredos de pagamento só em Edge Functions, dados de pagamento no fornecedor e planos/subscrições/webhooks idempotentes em tabelas próprias.
 
 ## Notas
 

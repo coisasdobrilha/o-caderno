@@ -41,6 +41,50 @@
   var adicionandoPalpite = false;
   var guardandoAutor = false;
 
+  // Plataforma (só proprietário / capacidade plataforma.ver)
+  var migracaoEmFalta = "";
+  var pSub = "painel";
+  var pPainel = null;
+  var pLixeira = [];
+  var pAuditoria = { itens: [], total: 0, entidade: "", termo: "", limite: 50 };
+  var pDefinicoes = [];
+  var pVersoes = { numero: null, itens: [], carregando: false };
+  var pPesquisa = { termo: "", resultados: null, carregando: false };
+  var pCarregando = false;
+  var guardandoDefinicao = false;
+
+  var NOMES_ENTIDADE = {
+    edition: "Edição", tip: "Palpite", autor: "Autor", admin_email: "Email",
+    definicao: "Definição", plataforma: "Plataforma"
+  };
+  var NOMES_ACAO = {
+    "edicao.criada": "Edição criada",
+    "edicao.atualizada": "Edição atualizada",
+    "edicao.eliminada": "Edição enviada para a lixeira",
+    "edicao.restaurada": "Edição restaurada da lixeira",
+    "edicao.eliminada_definitivamente": "Edição eliminada definitivamente",
+    "edicao.apagada": "Edição apagada",
+    "edicao.versao_restaurada": "Versão restaurada",
+    "palpite.criado": "Palpite criado",
+    "palpite.atualizado": "Palpite atualizado",
+    "palpite.apagado": "Palpite apagado",
+    "autor.criado": "Autor criado",
+    "autor.atualizado": "Autor atualizado",
+    "autor.apagado": "Autor apagado",
+    "autor.papel_alterado": "Papel alterado",
+    "email.adicionado": "Email adicionado",
+    "email.atualizado": "Email atualizado",
+    "email.removido": "Email removido",
+    "definicao.criada": "Definição criada",
+    "definicao.atualizada": "Definição atualizada",
+    "definicao.apagada": "Definição apagada"
+  };
+  var NOMES_MOTIVO = {
+    guardar: "Antes de guardar alterações",
+    antes_eliminar: "Antes de ir para a lixeira",
+    antes_restaurar: "Antes de restaurar"
+  };
+
   /* ---------- Utilitários ---------- */
 
   function esc(v) {
@@ -89,6 +133,67 @@
 
   function autorAtualEhProprietario() {
     return !!(autorAtual && autorAtual.papel === "proprietario");
+  }
+
+  function autorAtualTemCapacidade(cap) {
+    if (!autorAtual) return false;
+    if (Array.isArray(autorAtual.capacidades)) return autorAtual.capacidades.indexOf(cap) !== -1;
+    return autorAtual.papel === "proprietario";
+  }
+
+  function podePlataforma() {
+    return autorAtualTemCapacidade("plataforma.ver") || autorAtualEhProprietario();
+  }
+
+  function fmtQuando(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d.getTime())) return "";
+    var p = partesLisboa(d);
+    return p.day + "/" + p.month + "/" + p.year + " às " + p.hour + ":" + p.minute;
+  }
+
+  function rotuloAcao(acao) {
+    return NOMES_ACAO[acao] || String(acao || "");
+  }
+
+  function rotuloEntidade(ent) {
+    return NOMES_ENTIDADE[ent] || String(ent || "");
+  }
+
+  function estadoEdicao(ed) {
+    if (ed && ed.eliminado_em) return "lixeira";
+    var e = estadoPublicacao(ed);
+    return e === "publicada" ? "publicada" : e === "agendada" ? "agendada" : "rascunho";
+  }
+
+  function etiquetaEstado(ed) {
+    var e = estadoEdicao(ed);
+    var mapa = {
+      publicada: ["publicada", "Publicada"],
+      agendada: ["agendada", "Agendada"],
+      rascunho: ["rascunho", "Rascunho"],
+      lixeira: ["lixeira", "Na lixeira"]
+    };
+    var par = mapa[e] || ["rascunho", e];
+    return '<span class="admin-etiqueta admin-etiqueta--' + par[0] + '">' + par[1] + "</span>";
+  }
+
+  function alvoAuditoria(item) {
+    if (!item) return "";
+    var partes = [];
+    if (item.entidade === "edition" && item.entidade_id) partes.push("Edição n.º " + item.entidade_id);
+    else if (item.entidade === "tip") partes.push("Palpite " + item.entidade_id + (item.edicao_id ? " (edição n.º " + item.edicao_id + ")" : ""));
+    else if (item.entidade === "autor") partes.push("Autor " + (item.ator_nome || item.entidade_id || ""));
+    else if (item.entidade === "definicao") partes.push("Definição " + (item.entidade_id || ""));
+    else if (item.entidade === "admin_email") partes.push("Email " + (item.entidade_id || ""));
+    else partes.push(rotuloEntidade(item.entidade) + (item.entidade_id ? " " + item.entidade_id : ""));
+    if (item.entidade !== "edition" && item.edicao_id && item.entidade !== "tip") partes.push("edição n.º " + item.edicao_id);
+    return partes.join(" · ");
+  }
+
+  function atorAuditoria(item) {
+    if (item.ator_nome) return item.ator_nome + (item.ator_email ? " (" + item.ator_email + ")" : "");
+    return item.ator_email || "Sistema / SQL Editor";
   }
 
   /* ---------- Datas em Europe/Lisbon (o agendamento é sempre hora de Lisboa) ---------- */
@@ -334,6 +439,26 @@
     }
   }
 
+  async function plataformaDisponivel() {
+    try {
+      var ativo = await pedir("/rest/v1/rpc/plataforma_ativa", { method: "POST", body: "{}" });
+      return ativo === true;
+    } catch (e) {
+      if (e && (e.status === 404 || /could not find|does not exist|schema cache|PGRST202/i.test(e.message || ""))) return false;
+      throw e;
+    }
+  }
+
+  function limparEstadoPlataforma() {
+    pSub = "painel";
+    pPainel = null;
+    pLixeira = [];
+    pAuditoria = { itens: [], total: 0, entidade: "", termo: "", limite: 50 };
+    pDefinicoes = [];
+    pVersoes = { numero: null, itens: [], carregando: false };
+    pPesquisa = { termo: "", resultados: null, carregando: false };
+  }
+
   async function iniciar() {
     if (!API || !KEY) { vista = "sem-config"; render(); return; }
     var doHash = extrairSessaoDoHash();
@@ -344,8 +469,17 @@
     try {
       var user = await pedir("/auth/v1/user");
       emailAdmin = (user && user.email) || "";
+      migracaoEmFalta = "";
       if (!(await multiAutorDisponivel())) {
         autorAtual = null;
+        migracaoEmFalta = "multi";
+        vista = "sem-migracao";
+        render();
+        return;
+      }
+      if (!(await plataformaDisponivel())) {
+        autorAtual = null;
+        migracaoEmFalta = "plataforma";
         vista = "sem-migracao";
         render();
         return;
@@ -365,6 +499,7 @@
       filtroAutor = "todos";
       autorForm = null;
       aba = "edicoes";
+      limparEstadoPlataforma();
       mensagem = null;
       vista = "painel";
       render();
@@ -415,6 +550,8 @@
     aba = "edicoes";
     rascunho = null;
     edicoes = [];
+    migracaoEmFalta = "";
+    limparEstadoPlataforma();
     vista = "login";
     mensagem = null;
     render();
@@ -428,7 +565,7 @@
     if (!souProprietario && autorAtual && autorAtual.id) {
       filtro = "&autor_id=eq." + encodeURIComponent(autorAtual.id);
     }
-    var linhas = await pedir("/rest/v1/editions?select=*,autor:autores(id,slug,nome,bio,ativo),tips(*)&order=numero.desc" + filtro);
+    var linhas = await pedir("/rest/v1/editions?select=*,autor:autores(id,slug,nome,bio,ativo),tips(*)&eliminado_em=is.null&order=numero.desc" + filtro);
     edicoes = (Array.isArray(linhas) ? linhas : []).filter(function (e) {
       return souProprietario || !autorAtual || e.autor_id === autorAtual.id;
     }).map(function (e) {
@@ -547,7 +684,7 @@
         '<p>Esta área publica edições numa base de dados Supabase. Para a ligar:</p>' +
         '<ol class="admin-passos">' +
           '<li>Cria um projeto em <strong>supabase.com</strong> (plano gratuito).</li>' +
-          '<li>No <strong>SQL Editor</strong>, corre as migrações por ordem (<code>20261226000001_esquema_inicial.sql</code>, <code>20261227000002_agendamento.sql</code> e <code>20261227000003_autores.sql</code>) e depois <code>supabase/seed.sql</code>.</li>' +
+          '<li>No <strong>SQL Editor</strong>, corre as migrações por ordem (<code>20261226000001_esquema_inicial.sql</code>, <code>20261227000002_agendamento.sql</code>, <code>20261227000003_autores.sql</code> e <code>20261227000004_plataforma.sql</code>) e depois <code>supabase/seed.sql</code>.</li>' +
           '<li>Em <strong>Authentication → URL Configuration</strong>, adiciona como Redirect URL o endereço desta página (<code>admin.html</code>).</li>' +
           '<li>Em <strong>Project Settings → API</strong>, copia o <em>Project URL</em> e a chave <em>anon / publishable</em> para <code>config.js</code>.</li>' +
         '</ol>' +
@@ -581,10 +718,15 @@
   }
 
   function htmlSemMigracao() {
+    var plataforma = migracaoEmFalta === "plataforma";
+    var ficheiro = plataforma ? "supabase/migrations/20261227000004_plataforma.sql" : "supabase/migrations/20261227000003_autores.sql";
+    var falta = plataforma
+      ? "a camada da Plataforma (painel, lixeira, versões, auditoria e definições do site)"
+      : "o suporte a vários autores";
     return '' +
       '<div class="vista-cabeca"><h1>Falta uma migração</h1><p class="kicker">Área de administração por atualizar</p></div>' +
       '<div class="admin-cartao">' +
-        '<p>A base de dados ainda não tem o suporte a vários autores. No <strong>SQL Editor</strong> da Supabase, corre o ficheiro <code>supabase/migrations/20261227000003_autores.sql</code> e volta a entrar.</p>' +
+        '<p>A base de dados ainda não tem ' + falta + '. No <strong>SQL Editor</strong> da Supabase, corre o ficheiro <code>' + ficheiro + '</code> e volta a entrar.</p>' +
         '<p>Nada foi alterado e o site público continua a funcionar.</p>' +
         '<div class="admin-form-acoes"><button class="botao" type="button" data-sair>Sair</button></div>' +
       '</div>';
@@ -598,12 +740,16 @@
   }
 
   function htmlAbas() {
-    if (!autorAtualEhProprietario()) return "";
+    if (!autorAtualEhProprietario() && !podePlataforma()) return "";
     function botao(id, rotulo) {
       var ativa = aba === id;
       return '<button class="admin-aba' + (ativa ? " admin-aba--ativa" : "") + '" type="button" data-aba="' + id + '" aria-pressed="' + (ativa ? "true" : "false") + '">' + rotulo + "</button>";
     }
-    return '<nav class="admin-abas" aria-label="Secções da administração">' + botao("edicoes", "Edições") + botao("autores", "Autores") + "</nav>";
+    return '<nav class="admin-abas" aria-label="Secções da administração">' +
+      botao("edicoes", "Edições") +
+      (autorAtualEhProprietario() ? botao("autores", "Autores") : "") +
+      (podePlataforma() ? botao("plataforma", "Plataforma") : "") +
+      "</nav>";
   }
 
   function htmlAbaEdicoes() {
@@ -708,6 +854,10 @@
       if (!ehProprio) {
         acoes += '<button class="botao botao--texto" type="button" data-alternar-autor="' + esc(a.id) + '">' + (a.ativo ? "Desativar" : "Reativar") + "</button>";
       }
+      if (autorAtualTemCapacidade("autores.papel")) {
+        acoes += '<button class="botao botao--texto" type="button" data-papel-autor="' + esc(a.id) + '" data-papel-alvo="' + (ehProprio ? "tipster" : "proprietario") + '">' +
+          (ehProprio ? "Tornar tipster" : "Tornar proprietário") + "</button>";
+      }
       acoes += '<a class="botao botao--texto" href="index.html#/autor/' + encodeURIComponent(a.slug) + '" target="_blank" rel="noopener">Ver no site ↗</a>';
       return '' +
         '<li class="admin-item admin-item--autor' + (a.ativo ? "" : " admin-item--inativo") + '">' +
@@ -726,7 +876,7 @@
     }).join("");
 
     return formulario +
-      '<p class="admin-intro">Cada autor tem um perfil público (nome, slug e biografia) e um email de entrada. Os tipsters só veem e editam as suas edições; tu vês e editas tudo. Os emails nunca aparecem no site público. Para convidar alguém, cria aqui o autor e diz-lhe para pedir a ligação mágica em <code>admin.html</code> com esse email.</p>' +
+      '<p class="admin-intro">Cada autor tem um perfil público (nome, slug e biografia) e um email de entrada. Os tipsters só veem e editam as suas edições; os proprietários veem e editam tudo. Podes promover outro autor a proprietário (ou torná-lo tipster), mas o Caderno nunca fica sem um proprietário ativo. Os emails nunca aparecem no site público. Para convidar alguém, cria aqui o autor e diz-lhe para pedir a ligação mágica em <code>admin.html</code> com esse email.</p>' +
       (autores.length
         ? '<ul class="admin-lista">' + itens + "</ul>"
         : '<div class="vazio"><p>Ainda não há autores.</p></div>');
@@ -735,20 +885,28 @@
   function htmlPainel() {
     var souProprietario = autorAtualEhProprietario();
     var naAbaAutores = souProprietario && aba === "autores";
-    var acoesCabeca = naAbaAutores
-      ? '<button class="botao botao--acento" type="button" data-novo-autor>Novo autor</button>' +
-        '<button class="botao botao--texto" type="button" data-sair>Sair</button>'
-      : '<button class="botao botao--acento" type="button" data-nova>' + (criandoEdicao ? "A criar…" : "Nova edição") + "</button>" +
+    var naAbaPlataforma = podePlataforma() && aba === "plataforma";
+    var acoesCabeca;
+    if (naAbaAutores) {
+      acoesCabeca = '<button class="botao botao--acento" type="button" data-novo-autor>Novo autor</button>' +
         '<button class="botao botao--texto" type="button" data-sair>Sair</button>';
+    } else if (naAbaPlataforma) {
+      acoesCabeca = '<button class="botao" type="button" data-atualizar-plataforma' + (pCarregando ? " disabled" : "") + ">" + (pCarregando ? "A atualizar…" : "Atualizar") + "</button>" +
+        '<button class="botao botao--texto" type="button" data-sair>Sair</button>';
+    } else {
+      acoesCabeca = '<button class="botao botao--acento" type="button" data-nova>' + (criandoEdicao ? "A criar…" : "Nova edição") + "</button>" +
+        '<button class="botao botao--texto" type="button" data-sair>Sair</button>';
+    }
+    var titulo = naAbaAutores ? "Autores" : naAbaPlataforma ? "Plataforma" : "Edições";
     return '' +
       '<div class="admin-cabeca">' +
         '<div><p class="kicker kicker--acento">' + esc(rotuloPapel(autorAtual.papel)) + " · " + esc(autorAtual.nome) + " · " + esc(emailAdmin) + "</p>" +
-          "<h1>" + (naAbaAutores ? "Autores" : "Edições") + "</h1></div>" +
+          "<h1>" + titulo + "</h1></div>" +
         '<div class="admin-acoes">' + acoesCabeca + "</div>" +
       "</div>" +
       htmlAbas() +
       msgHTML() +
-      (naAbaAutores ? htmlAbaAutores() : htmlAbaEdicoes());
+      (naAbaAutores ? htmlAbaAutores() : naAbaPlataforma ? htmlAbaPlataforma() : htmlAbaEdicoes());
   }
 
   function opcoesHTML(lista, atual, rotulos) {
@@ -791,17 +949,19 @@
     var agendada = estado === "agendada";
     var rotuloEstado = publicada ? "Edição publicada" : agendada ? "Edição agendada" : (r._novo ? "Nova edição" : "Rascunho");
     var acoes;
+    var botaoLixeira = (!r._novo && (autorAtualEhProprietario() || estado === "rascunho"))
+      ? '<button class="botao botao--texto botao--perigo" type="button" data-apagar-edicao>Enviar para a lixeira</button>'
+      : "";
     if (publicada) {
       acoes = '<button class="botao botao--acento" type="button" data-guardar="guardar">Guardar alterações (site atualiza já)</button>' +
-        '<button class="botao botao--texto" type="button" data-guardar="despublicar">Despublicar</button>';
+        '<button class="botao botao--texto" type="button" data-guardar="despublicar">Despublicar</button>' + botaoLixeira;
     } else if (agendada) {
       acoes = '<button class="botao botao--acento" type="button" data-guardar="guardar">Guardar alterações</button>' +
         '<button class="botao" type="button" data-guardar="publicar_agora">Publicar agora</button>' +
-        '<button class="botao botao--texto" type="button" data-guardar="cancelar_agendamento">Cancelar agendamento</button>';
+        '<button class="botao botao--texto" type="button" data-guardar="cancelar_agendamento">Cancelar agendamento</button>' + botaoLixeira;
     } else {
       acoes = '<button class="botao" type="button" data-guardar="rascunho">Guardar rascunho</button>' +
-        '<button class="botao botao--acento" type="button" data-guardar="publicar" id="botao-publicar">' + (r.agendarPara ? "Agendar publicação" : "Publicar edição") + '</button>' +
-        (r._novo ? "" : '<button class="botao botao--texto" type="button" data-apagar-edicao>Apagar rascunho</button>');
+        '<button class="botao botao--acento" type="button" data-guardar="publicar" id="botao-publicar">' + (r.agendarPara ? "Agendar publicação" : "Publicar edição") + '</button>' + botaoLixeira;
     }
     var publicacaoHTML;
     if (publicada) {
@@ -1115,6 +1275,11 @@
         return;
       }
 
+      // Guarda o estado atual como versão (snapshot de edição + palpites) antes de alterar.
+      if (!rascunho._novo) {
+        await pedir("/rest/v1/rpc/admin_guardar_versao", { method: "POST", body: JSON.stringify({ p_numero: Number(numero) }) });
+      }
+
       var corpoEdicao = {
         autor_id: dados.autor_id, data: dados.data, hora: dados.hora,
         manchete: dados.manchete, intro: dados.intro, nota: dados.nota,
@@ -1268,22 +1433,31 @@
       "Não foi possível cancelar o agendamento.");
   }
 
-  async function apagarRascunho() {
-    if (!rascunho || rascunho.publicado) return;
+  async function enviarParaLixeira() {
+    if (!rascunho) return;
     var numero = rascunho.numero;
-    if (!window.confirm("Apagar o rascunho da edição n.º " + numero + "? Esta ação não se pode anular.")) return;
+    if (rascunho._novo) {
+      rascunho = null;
+      vista = "painel";
+      mensagem = { tipo: "ok", texto: "Rascunho da edição n.º " + numero + " descartado (ainda não tinha sido guardado)." };
+      render();
+      return;
+    }
+    var publicada = !!rascunho.publicado;
+    var pergunta = publicada
+      ? "Enviar a edição publicada n.º " + numero + " para a lixeira? Deixa de aparecer no site e passa para a Lixeira da Plataforma, onde a podes restaurar."
+      : "Enviar a edição n.º " + numero + " para a lixeira? Deixa de aparecer no /admin e no site; podes restaurá-la em Plataforma → Lixeira.";
+    if (!window.confirm(pergunta)) return;
     try {
-      if (!rascunho._novo) {
-        await pedir("/rest/v1/editions?numero=eq." + encodeURIComponent(numero), { method: "DELETE" });
-      }
+      await pedir("/rest/v1/rpc/admin_eliminar_edicao", { method: "POST", body: JSON.stringify({ p_numero: Number(numero) }) });
       await carregarEdicoes();
       rascunho = null;
       vista = "painel";
-      mensagem = { tipo: "ok", texto: "Rascunho da edição n.º " + numero + " apagado." };
+      mensagem = { tipo: "ok", texto: "Edição n.º " + numero + " enviada para a lixeira. O proprietário pode restaurá-la em Plataforma → Lixeira." };
       render();
     } catch (e) {
       if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
-      mensagem = { tipo: "erro", texto: "Não foi possível apagar o rascunho: " + (e.message || "erro desconhecido") };
+      mensagem = { tipo: "erro", texto: "Não foi possível enviar a edição para a lixeira: " + (e.message || "erro desconhecido") };
       rascunho = null;
       vista = "painel";
       render();
@@ -1407,6 +1581,543 @@
     render();
   }
 
+  /* ---------- Papéis (só proprietário) ---------- */
+
+  async function alternarPapelAutor(id, alvo) {
+    var a = autores.find(function (x) { return x.id === id; });
+    if (!a) return;
+    var ehProprio = a.papel === "proprietario";
+    var alvoFinal = alvo === "proprietario" ? "proprietario" : "tipster";
+    if ((ehProprio && alvoFinal === "proprietario") || (!ehProprio && alvoFinal === "tipster")) return;
+    var eu = id === autorAtual.id;
+    var pergunta = alvoFinal === "proprietario"
+      ? "Tornar " + a.nome + " proprietário? Passa a ver e gerir tudo, incluindo Autores e Plataforma." + (a.ativo ? "" : " O autor está inativo; reativa-o para poder entrar.")
+      : "Tornar " + a.nome + " tipster? Deixa de ver Autores e Plataforma e passa a ver apenas as suas edições." + (eu ? " Vais perder o acesso de proprietário nesta sessão." : "");
+    if (!window.confirm(pergunta)) return;
+    try {
+      await pedir("/rest/v1/rpc/admin_definir_papel", { method: "POST", body: JSON.stringify({ p_autor_id: id, p_papel: alvoFinal }) });
+      if (eu) {
+        await recarregarSessao("O teu papel passou a " + rotuloPapel(alvoFinal).toLowerCase() + ".");
+        return;
+      }
+      await Promise.all([carregarAutores(), carregarEdicoes()]);
+      mensagem = { tipo: "ok", texto: '"' + a.nome + '" é agora ' + rotuloPapel(alvoFinal).toLowerCase() + "." };
+    } catch (e) {
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      mensagem = { tipo: "erro", texto: "Não foi possível alterar o papel: " + (e.message || "erro desconhecido") };
+    }
+    render();
+  }
+
+  async function recarregarSessao(textoOk) {
+    var eu = await pedir("/rest/v1/rpc/eu_autor", { method: "POST", body: "{}" });
+    if (!eu || !eu.id) {
+      autorAtual = null;
+      vista = "sem-permissao";
+      mensagem = null;
+      render();
+      return;
+    }
+    autorAtual = eu;
+    emailAdmin = eu.email || emailAdmin;
+    await carregarEdicoes();
+    if (autorAtualEhProprietario()) await carregarAutores(); else autores = [];
+    if (!podePlataforma()) limparEstadoPlataforma();
+    filtroAutor = "todos";
+    autorForm = null;
+    if ((aba === "autores" && !autorAtualEhProprietario()) || (aba === "plataforma" && !podePlataforma())) aba = "edicoes";
+    rascunho = null;
+    vista = "painel";
+    mensagem = { tipo: "ok", texto: textoOk };
+    render();
+  }
+
+  /* ---------- Plataforma (só proprietário) ---------- */
+
+  function htmlAbaPlataforma() {
+    var subabas = [
+      ["painel", "Painel"], ["pesquisa", "Pesquisa"], ["lixeira", "Lixeira"],
+      ["versoes", "Versões"], ["auditoria", "Auditoria"], ["definicoes", "Definições"]
+    ];
+    var nav = '<nav class="admin-subabas" aria-label="Secções da Plataforma">' + subabas.map(function (s) {
+      var ativa = pSub === s[0];
+      return '<button class="admin-subaba' + (ativa ? " admin-subaba--ativa" : "") + '" type="button" data-psub="' + s[0] + '" aria-pressed="' + (ativa ? "true" : "false") + '">' + s[1] + "</button>";
+    }).join("") + "</nav>";
+    if (!pPainel && pSub !== "pesquisa") {
+      return nav + '<div class="vazio"><p class="kicker">A carregar a Plataforma…</p></div>';
+    }
+    var corpo;
+    if (pSub === "pesquisa") corpo = htmlPlataformaPesquisa();
+    else if (pSub === "lixeira") corpo = htmlPlataformaLixeira();
+    else if (pSub === "versoes") corpo = htmlPlataformaVersoes();
+    else if (pSub === "auditoria") corpo = htmlPlataformaAuditoria();
+    else if (pSub === "definicoes") corpo = htmlPlataformaDefinicoes();
+    else corpo = htmlPlataformaPainel();
+    return nav + corpo;
+  }
+
+  function htmlPlataformaPainel() {
+    if (!pPainel) return '<div class="vazio"><p class="kicker">A carregar o painel…</p></div>';
+    var a = pPainel.autores || {}, e = pPainel.edicoes || {}, t = pPainel.palpites || {};
+    function cartao(rotulo, valor, nota, classe) {
+      return '<div class="admin-stat' + (classe ? " " + classe : "") + '">' +
+        '<span class="admin-stat-num">' + esc(valor) + "</span>" +
+        '<span class="admin-stat-rotulo">' + esc(rotulo) + "</span>" +
+        (nota ? '<span class="admin-stat-nota">' + esc(nota) + "</span>" : "") +
+        "</div>";
+    }
+    var rasc = Number(e.rascunhos) || 0, inat = Number(a.inativos) || 0, liq = Number(t.liquidados) || 0, lix = Number(e.lixeira) || 0;
+    var cartoes = '' +
+      '<div class="admin-stats">' +
+        cartao("Autores ativos", a.ativos || 0, inat + (inat === 1 ? " inativo" : " inativos")) +
+        cartao("Edições publicadas", e.publicadas || 0, "no ar agora") +
+        cartao("Edições agendadas", e.agendadas || 0, rasc + (rasc === 1 ? " rascunho" : " rascunhos")) +
+        cartao("Na lixeira", lix, "restauráveis ou elimináveis", lix > 0 ? "admin-stat--alerta" : "") +
+        cartao("Palpites em aberto", t.abertos || 0, liq + (liq === 1 ? " liquidado" : " liquidados")) +
+        cartao("Versões guardadas", pPainel.versoes || 0, (Number(pPainel.auditoria_total) || 0) + " registos de auditoria") +
+      "</div>";
+
+    var atividade = Array.isArray(pPainel.atividade) ? pPainel.atividade : [];
+    var listaAtividade = atividade.length
+      ? '<ul class="admin-atividade">' + atividade.map(function (it) {
+          return '<li><span class="admin-atividade-quando">' + esc(fmtQuando(it.criado_em)) + "</span>" +
+            '<span class="admin-atividade-quem">' + esc(atorAuditoria(it)) + "</span>" +
+            "<span>" + esc(rotuloAcao(it.acao)) + (alvoAuditoria(it) ? ' <span class="admin-atividade-alvo">' + esc(alvoAuditoria(it)) + "</span>" : "") + "</span></li>";
+        }).join("") + "</ul>"
+      : '<div class="vazio"><p>Ainda não há atividade registada.</p></div>';
+
+    return '<p class="admin-intro">Estado do caderno em tempo real. Aqui tens a lixeira, as versões de cada edição, a auditoria de alterações e as definições do site (aviso global e manutenção). Só o proprietário vê esta área; os tipsters continuam a ver apenas as suas edições.</p>' +
+      cartoes +
+      '<div class="admin-secao-cabeca"><h2>Atividade recente</h2></div>' +
+      listaAtividade;
+  }
+
+  function htmlPlataformaPesquisa() {
+    var termo = pPesquisa.termo || "";
+    var html = '' +
+      '<p class="admin-intro">Pesquisa global por edições (número, manchete, intro, nota, palpites) e autores (nome, slug, biografia, email). Também encontra edições na lixeira.</p>' +
+      '<form id="form-pesquisa" class="admin-form admin-form-pesquisa" novalidate>' +
+        '<div class="campo"><label for="pesquisa-termo">Termo de pesquisa</label>' +
+          '<input id="pesquisa-termo" name="termo" type="search" autocomplete="off" value="' + esc(termo) + '" placeholder="ex.: Newcastle, 14, nome@exemplo.com"></div>' +
+        '<div class="admin-form-acoes"><button class="botao botao--acento" type="submit"' + (pPesquisa.carregando ? " disabled" : "") + ">" + (pPesquisa.carregando ? "A pesquisar…" : "Pesquisar") + "</button></div>" +
+      "</form>";
+    var r = pPesquisa.resultados;
+    if (!r) return html;
+    if (r.curto) return html + '<div class="vazio"><p>Escreve pelo menos 2 caracteres para pesquisar.</p></div>';
+    var eds = Array.isArray(r.edicoes) ? r.edicoes : [];
+    var auts = Array.isArray(r.autores) ? r.autores : [];
+    if (!eds.length && !auts.length) return html + '<div class="vazio"><p>Sem resultados para «' + esc(termo) + '».</p></div>';
+
+    var htmlEds = eds.length
+      ? '<ul class="admin-lista">' + eds.map(function (ed) {
+          var naLixeira = !!ed.eliminado_em;
+          var acoes = "";
+          if (!naLixeira) acoes += '<button class="botao" type="button" data-pesquisa-editar="' + esc(ed.numero) + '">Abrir no editor</button>';
+          acoes += '<button class="botao botao--texto" type="button" data-pesquisa-versoes="' + esc(ed.numero) + '">Versões</button>';
+          var nTips = Number(ed.n_tips) || 0;
+          return '<li class="admin-item' + (naLixeira ? " admin-item--inativo" : "") + '"><div class="admin-item-info">' +
+            '<p class="kicker">Edição n.º ' + esc(ed.numero) + " · Por " + esc(ed.autor_nome || "—") + " · " + esc(fmtDataISO(ed.data)) + " · " + esc(ed.hora || "") + "</p>" +
+            "<h2>" + esc(ed.manchete || "(sem manchete)") + "</h2>" +
+            '<p class="admin-item-meta">' + etiquetaEstado(ed) + " · " + (nTips === 1 ? "1 palpite" : nTips + " palpites") + (naLixeira ? " · eliminada em " + esc(fmtQuando(ed.eliminado_em)) : "") + "</p>" +
+            "</div>" + '<div class="admin-item-acoes">' + acoes + "</div></li>";
+        }).join("") + "</ul>"
+      : '<p class="admin-intro">Nenhuma edição corresponde.</p>';
+
+    var htmlAuts = auts.length
+      ? '<ul class="admin-lista">' + auts.map(function (au) {
+          var ehProp = au.papel === "proprietario";
+          var nEd = Number(au.edicoes) || 0;
+          return '<li class="admin-item admin-item--autor' + (au.ativo ? "" : " admin-item--inativo") + '"><div class="admin-item-info">' +
+            '<p class="kicker">' + (nEd === 1 ? "1 edição" : nEd + " edições") + "</p>" +
+            "<h2>" + esc(au.nome) + "</h2>" +
+            '<p class="admin-autor-perfil"><span class="admin-etiqueta ' + (ehProp ? "admin-etiqueta--proprietario" : "admin-etiqueta--tipster") + '">' + esc(rotuloPapel(au.papel)) + "</span>" +
+            (au.ativo ? "" : '<span class="admin-etiqueta admin-etiqueta--inativo">Inativo</span>') +
+            '<span class="admin-autor-slug">#' + esc(au.slug) + " · " + esc(au.email || "") + "</span></p>" +
+            (au.bio ? '<p class="autor-bio">' + esc(au.bio) + "</p>" : "") +
+            "</div></li>";
+        }).join("") + "</ul>"
+      : '<p class="admin-intro">Nenhum autor corresponde.</p>';
+
+    return html +
+      '<div class="admin-secao-cabeca"><h2>Edições <span class="admin-contagem">' + eds.length + "</span></h2></div>" + htmlEds +
+      '<div class="admin-secao-cabeca"><h2>Autores <span class="admin-contagem">' + auts.length + "</span></h2></div>" + htmlAuts;
+  }
+
+  function htmlPlataformaLixeira() {
+    if (!pLixeira.length) {
+      return '<p class="admin-intro">A lixeira está vazia. Quando uma edição é apagada (por ti, ou por um autor no caso dos rascunhos), fica aqui em vez de desaparecer.</p>' +
+        '<div class="vazio"><p>Não há edições na lixeira.</p></div>';
+    }
+    var nomesAntes = { publicada: "estava publicada", agendada: "estava agendada", rascunho: "era rascunho" };
+    var itens = pLixeira.map(function (ed) {
+      var antes = estadoEdicao({ publicado: ed.publicado, publicado_em: ed.publicado_em });
+      var nTips = Number(ed.n_tips) || 0;
+      return '<li class="admin-item">' +
+        '<div class="admin-item-info">' +
+          '<p class="kicker">Edição n.º ' + esc(ed.numero) + " · Por " + esc(ed.autor_nome || "—") + " · " + esc(fmtDataISO(ed.data)) + " · " + esc(ed.hora || "") + "</p>" +
+          "<h2>" + esc(ed.manchete || "(sem manchete)") + "</h2>" +
+          '<p class="admin-item-meta"><span class="admin-etiqueta admin-etiqueta--lixeira">Na lixeira</span> · ' + esc(nomesAntes[antes] || antes) + " · " +
+            (nTips === 1 ? "1 palpite" : nTips + " palpites") + " · desde " + esc(fmtQuando(ed.eliminado_em)) + "</p>" +
+        "</div>" +
+        '<div class="admin-item-acoes">' +
+          '<button class="botao botao--acento" type="button" data-restaurar-edicao="' + esc(ed.numero) + '">Restaurar</button>' +
+          '<button class="botao botao--texto botao--perigo" type="button" data-purga-edicao="' + esc(ed.numero) + '">Eliminar definitivamente</button>' +
+        "</div>" +
+      "</li>";
+    }).join("");
+    return '<p class="admin-intro">Edições apagadas ficam aqui e não aparecem no site nem na lista normal. <strong>Restaurar</strong> devolve a edição ao estado em que estava (se estava publicada, volta a ficar visível no site). <strong>Eliminar definitivamente</strong> apaga a edição, os palpites e as versões, e não se pode anular.</p>' +
+      '<ul class="admin-lista">' + itens + "</ul>";
+  }
+
+  function htmlPlataformaVersoes() {
+    var opcoes = '<option value="">Escolhe uma edição…</option>';
+    var incluir = edicoes.slice();
+    if (pVersoes.numero && !incluir.some(function (e) { return Number(e.numero) === Number(pVersoes.numero); })) {
+      incluir.unshift({ numero: pVersoes.numero, manchete: "(edição n.º " + pVersoes.numero + ")" });
+    }
+    opcoes += incluir.map(function (e) {
+      var sel = Number(pVersoes.numero) === Number(e.numero) ? " selected" : "";
+      return '<option value="' + esc(e.numero) + '"' + sel + ">N.º " + esc(e.numero) + " — " + esc(String(e.manchete || "").slice(0, 60)) + "</option>";
+    }).join("");
+    var html = '<p class="admin-intro">Cada vez que uma edição é guardada, enviada para a lixeira, restaurada ou reposta, o estado anterior fica aqui como versão (edição + palpites). Repor uma versão guarda primeiro o estado atual, por isso podes sempre voltar atrás.</p>' +
+      '<div class="admin-filtro-autor"><label for="versoes-edicao">Edição</label><select id="versoes-edicao">' + opcoes + "</select></div>";
+    if (!pVersoes.numero) return html + '<div class="vazio"><p>Escolhe uma edição para ver as versões guardadas.</p></div>';
+    if (pVersoes.carregando) return html + '<div class="vazio"><p class="kicker">A carregar versões…</p></div>';
+    if (!pVersoes.itens.length) {
+      return html + '<div class="vazio"><p>Ainda não há versões guardadas para a edição n.º ' + esc(pVersoes.numero) + '. São criadas automaticamente antes da próxima alteração.</p></div>';
+    }
+    var itens = pVersoes.itens.map(function (v) {
+      var tips = Array.isArray(v.tips) ? v.tips : [];
+      var resumoTips = tips.length
+        ? tips.map(function (t) {
+            return (t.id || "") + " " + (t.evento || "") + (t.selecao ? " — " + t.selecao : "") + (t.estado ? " (" + t.estado + ")" : "");
+          }).join("; ")
+        : "sem palpites";
+      var estadoTxt = v.eliminado ? "na lixeira" : (v.publicado ? "publicada" : "rascunho");
+      var nTips = Number(v.n_tips) || 0;
+      return '<li class="admin-item">' +
+        '<div class="admin-item-info">' +
+          '<p class="kicker">' + esc(fmtQuando(v.criado_em)) + " · " + esc(NOMES_MOTIVO[v.motivo] || v.motivo || "Versão") + " · " + (nTips === 1 ? "1 palpite" : nTips + " palpites") + " · " + esc(estadoTxt) + "</p>" +
+          "<h2>" + esc(v.manchete || "(sem manchete)") + "</h2>" +
+          '<p class="admin-item-meta">Por ' + esc(v.criado_por_nome || v.criado_por_email || "—") + " · " + esc(resumoTips) + "</p>" +
+        "</div>" +
+        '<div class="admin-item-acoes">' +
+          '<button class="botao" type="button" data-restaurar-versao="' + esc(v.id) + '" data-versao-numero="' + esc(pVersoes.numero) + '">Restaurar esta versão</button>' +
+        "</div>" +
+      "</li>";
+    }).join("");
+    return html + '<ul class="admin-lista">' + itens + "</ul>";
+  }
+
+  function resumirValorAud(v) {
+    if (v === undefined || v === null) return "—";
+    var s = typeof v === "string" ? v : JSON.stringify(v);
+    if (s === undefined) s = String(v);
+    return s.length > 140 ? s.slice(0, 140) + "…" : s;
+  }
+
+  function htmlDetalhesAuditoria(item) {
+    var antes = item.dados_antes, depois = item.dados_depois;
+    var linhas = [];
+    var antesObj = antes && typeof antes === "object" && !Array.isArray(antes);
+    var depoisObj = depois && typeof depois === "object" && !Array.isArray(depois);
+    if (antesObj && depoisObj) {
+      var chaves = {};
+      Object.keys(antes).forEach(function (k) { chaves[k] = true; });
+      Object.keys(depois).forEach(function (k) { chaves[k] = true; });
+      Object.keys(chaves).sort().forEach(function (k) {
+        var a = antes[k], d = depois[k];
+        if (JSON.stringify(a) === JSON.stringify(d)) return;
+        linhas.push([k, resumirValorAud(a), resumirValorAud(d)]);
+      });
+      if (!linhas.length) linhas.push(["(sem alterações de campos)", "", ""]);
+    } else {
+      var obj = depoisObj ? depois : (antesObj ? antes : null);
+      if (obj) {
+        Object.keys(obj).sort().forEach(function (k) {
+          linhas.push([k, depoisObj ? "—" : resumirValorAud(obj[k]), depoisObj ? resumirValorAud(obj[k]) : "—"]);
+        });
+      }
+    }
+    if (!linhas.length) return '<p class="admin-aud-vazio">Sem dados guardados (conteúdo apagado na eliminação definitiva).</p>';
+    return '<dl class="admin-aud-diff">' + linhas.map(function (l) {
+      return "<div><dt>" + esc(l[0]) + "</dt><dd>" +
+        (l[1] !== "—" ? '<span class="admin-aud-antes">' + esc(l[1]) + "</span>" : "") +
+        (l[1] !== "—" && l[2] !== "—" ? " → " : "") +
+        (l[2] !== "—" ? '<span class="admin-aud-depois">' + esc(l[2]) + "</span>" : "") +
+        "</dd></div>";
+    }).join("") + "</dl>";
+  }
+
+  function htmlPlataformaAuditoria() {
+    var ent = pAuditoria.entidade || "";
+    var opcoesEnt = [["", "Todas as entidades"], ["edition", "Edições"], ["tip", "Palpites"], ["autor", "Autores"], ["admin_email", "Emails"], ["definicao", "Definições"]].map(function (o) {
+      return '<option value="' + o[0] + '"' + (ent === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
+    }).join("");
+    var html = '<p class="admin-intro">Registo de quem fez o quê e quando (edições, palpites, autores, emails e definições). A auditoria é só de leitura e nunca é apagada; na eliminação definitiva de uma edição, o conteúdo dos dados é apagado mas o registo fica.</p>' +
+      '<form id="form-auditoria" class="admin-form admin-form-auditoria" novalidate>' +
+        '<div class="campo"><label for="aud-entidade">Entidade</label><select id="aud-entidade">' + opcoesEnt + "</select></div>" +
+        '<div class="campo"><label for="aud-termo">Pesquisar</label><input id="aud-termo" type="search" autocomplete="off" value="' + esc(pAuditoria.termo || "") + '" placeholder="email, ação, n.º de edição…"></div>' +
+        '<div class="admin-form-acoes"><button class="botao botao--acento" type="submit">Filtrar</button></div>' +
+      "</form>" +
+      '<p class="admin-contagem-linha">' + pAuditoria.itens.length + " de " + pAuditoria.total + " registo" + (pAuditoria.total === 1 ? "" : "s") + "</p>";
+    if (!pAuditoria.itens.length) return html + '<div class="vazio"><p>Sem registos de auditoria para estes filtros.</p></div>';
+    var itens = pAuditoria.itens.map(function (it) {
+      return '<li class="admin-item admin-aud">' +
+        '<div class="admin-item-info">' +
+          '<p class="kicker">' + esc(fmtQuando(it.criado_em)) + " · " + esc(atorAuditoria(it)) + "</p>" +
+          "<h2>" + esc(rotuloAcao(it.acao)) + (alvoAuditoria(it) ? ' <span class="admin-aud-alvo">' + esc(alvoAuditoria(it)) + "</span>" : "") + "</h2>" +
+          '<p class="admin-item-meta"><code>' + esc(it.acao) + "</code></p>" +
+          '<details class="admin-aud-detalhes"><summary>Ver dados</summary>' + htmlDetalhesAuditoria(it) + "</details>" +
+        "</div>" +
+      "</li>";
+    }).join("");
+    var mais = pAuditoria.itens.length < pAuditoria.total
+      ? '<div class="admin-acoes admin-acoes--fim"><button class="botao" type="button" data-aud-mais>Carregar mais</button></div>'
+      : "";
+    return html + '<ul class="admin-lista">' + itens + "</ul>" + mais;
+  }
+
+  function definicaoValor(chave) {
+    var d = pDefinicoes.find(function (x) { return x.chave === chave; });
+    return d && d.valor && typeof d.valor === "object" && !Array.isArray(d.valor) ? d.valor : {};
+  }
+
+  function definicaoMeta(chave) {
+    var d = pDefinicoes.find(function (x) { return x.chave === chave; });
+    if (!d || !d.atualizado_em) return "";
+    return '<p class="campo-ajuda">Última alteração: ' + esc(fmtQuando(d.atualizado_em)) + (d.atualizado_por_email ? " por " + esc(d.atualizado_por_email) : "") + "</p>";
+  }
+
+  function htmlPlataformaDefinicoes() {
+    var aviso = definicaoValor("aviso_global");
+    var manut = definicaoValor("manutencao");
+    var des = guardandoDefinicao ? " disabled" : "";
+    return '<p class="admin-intro">Definições lidas pelo site público em tempo real (o site volta a pedi-las em cada carregamento). As alterações ficam na auditoria.</p>' +
+      '<form id="form-def-aviso" class="admin-form admin-cartao" novalidate>' +
+        "<h2>Aviso global</h2>" +
+        '<p class="campo-ajuda">Faixa no topo do site público, por baixo do cabeçalho. Usa para avisos curtos (ex.: interrupção temporária, novo autor).</p>' +
+        '<div class="campo admin-campo-check"><label class="admin-check"><input id="def-aviso-ativo" name="ativo" type="checkbox"' + (aviso.ativo ? " checked" : "") + "> Mostrar o aviso no site</label></div>" +
+        '<div class="campo"><label for="def-aviso-texto">Texto do aviso</label><textarea id="def-aviso-texto" name="texto" rows="2" maxlength="300" placeholder="Uma frase curta para o topo do site.">' + esc(aviso.texto || "") + "</textarea></div>" +
+        '<div class="campo"><label for="def-aviso-nivel">Estilo</label><select id="def-aviso-nivel" name="nivel">' +
+          '<option value="info"' + ((aviso.nivel || "info") !== "destaque" ? " selected" : "") + ">Informação (discreto)</option>" +
+          '<option value="destaque"' + (aviso.nivel === "destaque" ? " selected" : "") + ">Destaque (vermelho)</option>" +
+        "</select></div>" +
+        definicaoMeta("aviso_global") +
+        '<p class="erro" id="admin-erro-def-aviso" role="alert"></p>' +
+        '<div class="admin-form-acoes"><button class="botao botao--acento" type="submit"' + des + ">Guardar aviso</button></div>" +
+      "</form>" +
+      '<form id="form-def-manutencao" class="admin-form admin-cartao" novalidate>' +
+        "<h2>Manutenção</h2>" +
+        '<p class="campo-ajuda">Com a manutenção ativa, o site público mostra só a página de manutenção (o /admin continua a funcionar para os autores).</p>' +
+        '<div class="campo admin-campo-check"><label class="admin-check"><input id="def-manutencao-ativa" name="ativa" type="checkbox"' + (manut.ativa ? " checked" : "") + "> Ativar o modo de manutenção no site público</label></div>" +
+        '<div class="campo"><label for="def-manutencao-titulo">Título</label><input id="def-manutencao-titulo" name="titulo" type="text" maxlength="120" value="' + esc(manut.titulo || "Voltamos já.") + '"></div>' +
+        '<div class="campo"><label for="def-manutencao-texto">Texto</label><textarea id="def-manutencao-texto" name="texto" rows="3" maxlength="600">' + esc(manut.texto || "O Caderno está em manutenção. As edições voltam a estar disponíveis em breve.") + "</textarea></div>" +
+        definicaoMeta("manutencao") +
+        '<p class="erro" id="admin-erro-def-manutencao" role="alert"></p>' +
+        '<div class="admin-form-acoes"><button class="botao botao--acento" type="submit"' + des + ">Guardar manutenção</button></div>" +
+      "</form>";
+  }
+
+  async function carregarPlataforma() {
+    if (!podePlataforma() || pCarregando) return;
+    pCarregando = true;
+    if (vista === "painel" && aba === "plataforma") render();
+    try {
+      var res = await Promise.all([
+        pedir("/rest/v1/rpc/admin_painel_estado", { method: "POST", body: "{}" }),
+        pedir("/rest/v1/rpc/admin_listar_lixeira", { method: "POST", body: "{}" }),
+        pedir("/rest/v1/rpc/admin_listar_definicoes", { method: "POST", body: "{}" }),
+        pedir("/rest/v1/rpc/admin_listar_auditoria", {
+          method: "POST",
+          body: JSON.stringify({ p_limite: pAuditoria.limite, p_entidade: pAuditoria.entidade || null, p_termo: pAuditoria.termo || null, p_offset: 0 })
+        })
+      ]);
+      pPainel = res[0] || null;
+      pLixeira = Array.isArray(res[1]) ? res[1] : [];
+      pDefinicoes = Array.isArray(res[2]) ? res[2] : [];
+      var aud = res[3] || {};
+      pAuditoria.itens = Array.isArray(aud.itens) ? aud.itens : [];
+      pAuditoria.total = Number(aud.total) || 0;
+      pCarregando = false;
+    } catch (e) {
+      pCarregando = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      mensagem = { tipo: "erro", texto: "Não foi possível carregar a Plataforma: " + (e.message || "erro desconhecido") };
+    }
+    if (vista === "painel" && aba === "plataforma") render();
+  }
+
+  async function carregarAuditoria(anexar) {
+    try {
+      var offset = anexar ? pAuditoria.itens.length : 0;
+      var res = await pedir("/rest/v1/rpc/admin_listar_auditoria", {
+        method: "POST",
+        body: JSON.stringify({ p_limite: pAuditoria.limite, p_entidade: pAuditoria.entidade || null, p_termo: pAuditoria.termo || null, p_offset: offset })
+      });
+      var itens = res && Array.isArray(res.itens) ? res.itens : [];
+      pAuditoria.itens = anexar ? pAuditoria.itens.concat(itens) : itens;
+      pAuditoria.total = Number(res && res.total) || 0;
+    } catch (e) {
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      mensagem = { tipo: "erro", texto: "Não foi possível carregar a auditoria: " + (e.message || "erro desconhecido") };
+    }
+    if (vista === "painel") render();
+  }
+
+  async function carregarVersoes(numero) {
+    pVersoes.numero = numero ? Number(numero) : null;
+    pVersoes.itens = [];
+    pVersoes.carregando = !!pVersoes.numero;
+    if (vista === "painel") render();
+    if (!pVersoes.numero) return;
+    try {
+      var res = await pedir("/rest/v1/rpc/admin_listar_versoes", { method: "POST", body: JSON.stringify({ p_numero: pVersoes.numero }) });
+      pVersoes.itens = Array.isArray(res) ? res : [];
+    } catch (e) {
+      pVersoes.carregando = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      mensagem = { tipo: "erro", texto: "Não foi possível carregar as versões: " + (e.message || "erro desconhecido") };
+      if (vista === "painel") render();
+      return;
+    }
+    pVersoes.carregando = false;
+    if (vista === "painel") render();
+  }
+
+  async function executarPesquisa(termo) {
+    termo = String(termo || "").trim();
+    pPesquisa.termo = termo;
+    var seq = (pPesquisa.seq || 0) + 1;
+    pPesquisa.seq = seq;
+    if (termo.length < 2) {
+      pPesquisa.carregando = false;
+      pPesquisa.resultados = { termo: termo, edicoes: [], autores: [], curto: true };
+      render();
+      return;
+    }
+    pPesquisa.carregando = true;
+    render();
+    try {
+      var res = await pedir("/rest/v1/rpc/admin_pesquisar", { method: "POST", body: JSON.stringify({ p_termo: termo }) });
+      if (pPesquisa.seq !== seq) return;
+      pPesquisa.resultados = res && typeof res === "object" ? res : { termo: termo, edicoes: [], autores: [] };
+    } catch (e) {
+      if (pPesquisa.seq !== seq) return;
+      pPesquisa.carregando = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      mensagem = { tipo: "erro", texto: "Não foi possível pesquisar: " + (e.message || "erro desconhecido") };
+      if (vista === "painel") render();
+      return;
+    }
+    pPesquisa.carregando = false;
+    if (vista === "painel") render();
+  }
+
+  async function restaurarEdicao(numero) {
+    var ed = pLixeira.find(function (x) { return Number(x.numero) === Number(numero); });
+    var aviso = ed && ed.publicado ? " Como estava publicada, volta a aparecer no site." : "";
+    if (!window.confirm("Restaurar a edição n.º " + numero + " da lixeira?" + aviso)) return;
+    try {
+      await pedir("/rest/v1/rpc/admin_restaurar_edicao", { method: "POST", body: JSON.stringify({ p_numero: Number(numero) }) });
+      await Promise.all([carregarEdicoes(), carregarAutores()]);
+      await carregarPlataforma();
+      mensagem = { tipo: "ok", texto: "Edição n.º " + numero + " restaurada da lixeira." + aviso };
+    } catch (e) {
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      mensagem = { tipo: "erro", texto: "Não foi possível restaurar: " + (e.message || "erro desconhecido") };
+    }
+    render();
+  }
+
+  async function eliminarDefinitivamente(numero) {
+    var conf = window.prompt("Eliminar definitivamente a edição n.º " + numero + "?\n\nApaga a edição, os palpites e todas as versões guardadas. Não se pode desfazer.\n\nEscreve " + numero + " para confirmar:");
+    if (conf == null) return;
+    try {
+      await pedir("/rest/v1/rpc/admin_eliminar_definitivamente", {
+        method: "POST",
+        body: JSON.stringify({ p_numero: Number(numero), p_confirmacao: String(conf).trim() })
+      });
+      if (Number(pVersoes.numero) === Number(numero)) pVersoes = { numero: null, itens: [], carregando: false };
+      await Promise.all([carregarEdicoes(), carregarAutores()]);
+      await carregarPlataforma();
+      mensagem = { tipo: "ok", texto: "Edição n.º " + numero + " eliminada definitivamente." };
+    } catch (e) {
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      mensagem = { tipo: "erro", texto: "Não foi possível eliminar: " + (e.message || "erro desconhecido") };
+    }
+    render();
+  }
+
+  async function restaurarVersao(id, numero) {
+    var n = Number(numero) || Number(pVersoes.numero);
+    if (!window.confirm("Restaurar esta versão da edição n.º " + n + "?\n\nO estado atual é guardado primeiro como versão, para poderes voltar atrás. Os palpites voltam aos valores e estados dessa versão.")) return;
+    try {
+      await pedir("/rest/v1/rpc/admin_restaurar_versao", { method: "POST", body: JSON.stringify({ p_id: Number(id) }) });
+      await Promise.all([carregarEdicoes(), carregarAutores()]);
+      await carregarPlataforma();
+      await carregarVersoes(n);
+      mensagem = { tipo: "ok", texto: "Versão reposta na edição n.º " + n + ". O estado anterior ficou guardado como versão." };
+    } catch (e) {
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      mensagem = { tipo: "erro", texto: "Não foi possível restaurar a versão: " + (e.message || "erro desconhecido") };
+    }
+    render();
+  }
+
+  async function guardarDefinicao(chave) {
+    if (guardandoDefinicao) return;
+    var valor, alvoErro;
+    if (chave === "aviso_global") {
+      var cAtivo = document.getElementById("def-aviso-ativo");
+      var cTexto = document.getElementById("def-aviso-texto");
+      var cNivel = document.getElementById("def-aviso-nivel");
+      alvoErro = document.getElementById("admin-erro-def-aviso");
+      var ativo = !!(cAtivo && cAtivo.checked);
+      var texto = String((cTexto && cTexto.value) || "").trim();
+      var nivel = String((cNivel && cNivel.value) || "info");
+      if (texto.length > 300) { if (alvoErro) alvoErro.textContent = "O aviso não pode ter mais de 300 caracteres."; return; }
+      if (ativo && !texto) { if (alvoErro) alvoErro.textContent = "Escreve o texto do aviso antes de o ativar."; return; }
+      valor = { ativo: ativo, texto: texto, nivel: nivel === "destaque" ? "destaque" : "info" };
+    } else {
+      var mA = document.getElementById("def-manutencao-ativa");
+      var mT = document.getElementById("def-manutencao-titulo");
+      var mX = document.getElementById("def-manutencao-texto");
+      alvoErro = document.getElementById("admin-erro-def-manutencao");
+      var ativa = !!(mA && mA.checked);
+      var titulo = String((mT && mT.value) || "").trim();
+      var textoM = String((mX && mX.value) || "").trim();
+      if (titulo.length > 120) { if (alvoErro) alvoErro.textContent = "O título não pode ter mais de 120 caracteres."; return; }
+      if (textoM.length > 600) { if (alvoErro) alvoErro.textContent = "O texto não pode ter mais de 600 caracteres."; return; }
+      if (ativa && (!titulo || !textoM)) { if (alvoErro) alvoErro.textContent = "Indica o título e o texto antes de ativar a manutenção."; return; }
+      valor = { ativa: ativa, titulo: titulo, texto: textoM };
+    }
+    if (alvoErro) alvoErro.textContent = "";
+    guardandoDefinicao = true;
+    var botoes = document.querySelectorAll("#form-def-aviso button[type=submit], #form-def-manutencao button[type=submit]");
+    botoes.forEach(function (b) { b.disabled = true; });
+    try {
+      await pedir("/rest/v1/rpc/admin_guardar_definicao", { method: "POST", body: JSON.stringify({ p_chave: chave, p_valor: valor }) });
+      var defs = await pedir("/rest/v1/rpc/admin_listar_definicoes", { method: "POST", body: "{}" });
+      pDefinicoes = Array.isArray(defs) ? defs : [];
+      guardandoDefinicao = false;
+      await carregarPlataforma();
+      mensagem = {
+        tipo: "ok",
+        texto: chave === "aviso_global"
+          ? (valor.ativo ? "Aviso global guardado e ativo no site." : "Aviso global guardado (desativado).")
+          : (valor.ativa ? "Manutenção ativada. O site público mostra a página de manutenção." : "Manutenção desativada. O site público voltou ao normal.")
+      };
+      render();
+    } catch (e) {
+      guardandoDefinicao = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      botoes.forEach(function (b) { b.disabled = false; });
+      var alvo = document.getElementById(chave === "aviso_global" ? "admin-erro-def-aviso" : "admin-erro-def-manutencao");
+      if (alvo) alvo.textContent = "Não foi possível guardar: " + (e.message || "erro desconhecido");
+    }
+  }
+
   /* ---------- Eventos ---------- */
 
   el.admin.addEventListener("submit", function (e) {
@@ -1423,6 +2134,20 @@
       pedirLink(email);
     } else if (e.target && e.target.id === "form-autor") {
       guardarAutor();
+    } else if (e.target && e.target.id === "form-pesquisa") {
+      var campoPesquisa = e.target.querySelector("#pesquisa-termo");
+      executarPesquisa(campoPesquisa ? campoPesquisa.value : "");
+    } else if (e.target && e.target.id === "form-auditoria") {
+      var selEnt = e.target.querySelector("#aud-entidade");
+      var campoAud = e.target.querySelector("#aud-termo");
+      pAuditoria.entidade = selEnt ? selEnt.value || "" : "";
+      pAuditoria.termo = campoAud ? campoAud.value.trim() : "";
+      pAuditoria.itens = [];
+      carregarAuditoria(false);
+    } else if (e.target && e.target.id === "form-def-aviso") {
+      guardarDefinicao("aviso_global");
+    } else if (e.target && e.target.id === "form-def-manutencao") {
+      guardarDefinicao("manutencao");
     }
   });
 
@@ -1430,12 +2155,51 @@
     var alvo;
     if ((alvo = e.target.closest("[data-sair]"))) { sair(); return; }
     if ((alvo = e.target.closest("[data-aba]"))) {
-      aba = alvo.getAttribute("data-aba") === "autores" ? "autores" : "edicoes";
+      var abaAlvo = alvo.getAttribute("data-aba");
+      aba = abaAlvo === "autores" || abaAlvo === "plataforma" ? abaAlvo : "edicoes";
       autorForm = null;
       mensagem = null;
       render();
+      if (aba === "plataforma") carregarPlataforma();
       return;
     }
+    if ((alvo = e.target.closest("[data-papel-autor]"))) {
+      alternarPapelAutor(alvo.getAttribute("data-papel-autor"), alvo.getAttribute("data-papel-alvo"));
+      return;
+    }
+    if (e.target.closest("[data-atualizar-plataforma]")) { carregarPlataforma(); return; }
+    if ((alvo = e.target.closest("[data-psub]"))) {
+      var sub = alvo.getAttribute("data-psub");
+      if (["painel", "pesquisa", "lixeira", "versoes", "auditoria", "definicoes"].indexOf(sub) !== -1) pSub = sub;
+      mensagem = null;
+      render();
+      if (pSub !== "pesquisa" && !pPainel) carregarPlataforma();
+      return;
+    }
+    if ((alvo = e.target.closest("[data-pesquisa-editar]"))) {
+      editarEdicao(alvo.getAttribute("data-pesquisa-editar"));
+      return;
+    }
+    if ((alvo = e.target.closest("[data-pesquisa-versoes]"))) {
+      aba = "plataforma";
+      pSub = "versoes";
+      mensagem = null;
+      carregarVersoes(alvo.getAttribute("data-pesquisa-versoes"));
+      return;
+    }
+    if ((alvo = e.target.closest("[data-restaurar-edicao]"))) {
+      restaurarEdicao(alvo.getAttribute("data-restaurar-edicao"));
+      return;
+    }
+    if ((alvo = e.target.closest("[data-purga-edicao]"))) {
+      eliminarDefinitivamente(alvo.getAttribute("data-purga-edicao"));
+      return;
+    }
+    if ((alvo = e.target.closest("[data-restaurar-versao]"))) {
+      restaurarVersao(alvo.getAttribute("data-restaurar-versao"), alvo.getAttribute("data-versao-numero"));
+      return;
+    }
+    if (e.target.closest("[data-aud-mais]")) { carregarAuditoria(true); return; }
     if (e.target.closest("[data-nova]")) { novoRascunho(); return; }
     if (e.target.closest("[data-novo-autor]")) {
       autorForm = { id: "", nome: "", slug: "", email: "", bio: "", ativo: true, papel: "tipster" };
@@ -1488,7 +2252,7 @@
       guardarEdicao(modo);
       return;
     }
-    if (e.target.closest("[data-apagar-edicao]")) { apagarRascunho(); return; }
+    if (e.target.closest("[data-apagar-edicao]")) { enviarParaLixeira(); return; }
     if (e.target.closest("[data-voltar]")) {
       if (!window.confirm("Voltar sem guardar? As alterações não guardadas perdem-se.")) return;
       rascunho = null;
@@ -1503,6 +2267,8 @@
     if (e.target && e.target.id === "filtro-autor") {
       filtroAutor = e.target.value || "todos";
       render();
+    } else if (e.target && e.target.id === "versoes-edicao") {
+      carregarVersoes(e.target.value);
     }
   });
 

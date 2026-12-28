@@ -1,4 +1,4 @@
-# Supabase — base de dados (conteúdo dinâmico e vários autores)
+# Supabase — base de dados (conteúdo dinâmico, vários autores e Plataforma)
 
 As edições e os palpites vivem na base de dados e são publicados pela área **`/admin.html`**. O site público lê-os em tempo real pela API REST do Supabase.
 
@@ -10,23 +10,37 @@ As edições e os palpites vivem na base de dados e são publicados pela área *
 |---|---|
 | `autores` | Perfis públicos dos autores/tipsters: `slug`, `nome`, `bio`, `ativo`. Sem emails. Leitura pública; escrita só pelas funções do proprietário. |
 | `admin_emails` | Emails autorizados a entrar no `/admin`, ligados a um autor (`autor_id`) e a um papel (`proprietario` ou `tipster`). Nunca é exposta ao público. |
-| `editions` | Edições: número, autor (`autor_id`, obrigatório), data, hora, manchete, intro, nota, `publicado`, `publicado_em` (momento da publicação; no futuro = agendada). |
+| `editions` | Edições: número, autor (`autor_id`, obrigatório), data, hora, manchete, intro, nota, `publicado`, `publicado_em` (momento da publicação; no futuro = agendada), `eliminado_em` (preenchido = na lixeira). |
 | `tips` | Palpites de cada edição: ID, odd de referência, estado, nota de estado, etc. |
-| `eu_autor()` | Devolve o autor ativo da sessão (id, slug, nome, bio, papel, email) ou `null` se o email não estiver autorizado ou o autor estiver desativado. |
-| `admin_listar_autores()`, `admin_criar_autor(...)`, `admin_atualizar_autor(...)` | Gestão de autores e respetivos emails de entrada. Só o proprietário ativo as pode chamar. |
+| `edicoes_versoes` | Versões guardadas antes de cada alteração: `edicao_numero`, `motivo` (`guardar`, `antes_eliminar`, `antes_restaurar`), `snapshot` (`{edicao, tips}` sem `atualizado_em`), quem e quando. Só acessível pelas funções do proprietário. |
+| `auditoria` | Registo cronológico (append-only) de quem fez o quê em edições, palpites, autores, emails e definições. Só acessível pelas funções do proprietário. |
+| `papeis_capacidades` | Capacidades de cada papel (`proprietario`, `tipster`). Fonte de verdade de `pode()`/`exigir_capacidade()`. |
+| `definicoes` | Definições do site (`aviso_global`, `manutencao`). Leitura pública apenas das linhas com `publico = true`; escrita só pela função do proprietário. |
+| `eu_autor()` | Devolve o autor ativo da sessão (id, slug, nome, bio, papel, email, capacidades) ou `null` se o email não estiver autorizado ou o autor estiver desativado. |
+| `admin_listar_autores()`, `admin_criar_autor(...)`, `admin_atualizar_autor(...)` | Gestão de autores e respetivos emails de entrada. Só o proprietário ativo as pode chamar (capacidade `autores.gerir`). |
+| `admin_definir_papel(autor_id, papel)` | Muda o papel de um autor (`proprietario` ou `tipster`). Só o proprietário; impede despromover o último proprietário ativo. |
+| `admin_painel_estado()` | Contagens do painel (autores, edições publicadas/agendadas/rascunhos/lixeira, palpites, versões, auditoria) e atividade recente. |
+| `admin_pesquisar(termo)` | Pesquisa global por edições (incluindo as da lixeira) e autores. |
+| `admin_listar_lixeira()`, `admin_eliminar_edicao(numero)`, `admin_restaurar_edicao(numero)`, `admin_eliminar_definitivamente(numero, confirmacao)` | Lixeira: listar, enviar (eliminação lógica), restaurar e eliminar definitivamente. |
+| `admin_guardar_versao(numero)`, `admin_listar_versoes(numero)`, `admin_restaurar_versao(id)` | Versões: guardar o estado atual como versão antes de alterar, listar e repor. |
+| `admin_listar_auditoria(limite, entidade, termo, offset)` | Auditoria paginada, com filtro por entidade e por texto. |
+| `admin_listar_definicoes()`, `admin_guardar_definicao(chave, valor)` | Ler e gravar as definições do site (com validação). |
+| `pode(capacidade)`, `exigir_capacidade(capacidade)` | Camada de capacidades: `pode()` testa a capacidade da sessão; `exigir_capacidade()` lança `42501 Sem permissão` se faltar. |
+| `plataforma_ativa()` | Sinal de que a migração da Plataforma foi aplicada; o `/admin` consulta-a no arranque. |
 | `proximo_numero_edicao()`, `proximo_id_palpite()` | Numeração global e sem colisões entre autores; exigem sessão de autor ativo. |
-| `multi_autor_ativo()` | Sinal de que esta migração foi aplicada; o `/admin` consulta-a no arranque. |
-| `e_proprietario()` / `sou_admin()` | Indicam se a sessão é do proprietário ativo. `sou_admin()` mantém-se como sinónimo de `e_proprietario()`. |
+| `multi_autor_ativo()` | Sinal de que a migração de autores foi aplicada. |
+| `e_proprietario()` / `sou_admin()` | Indicam se a sessão é do proprietário ativo. Agora `e_proprietario()` é `pode('admin.total')` e `sou_admin()` mantém-se como sinónimo. |
 | `agendamento_ativo()` | Marca que a migração de agendamento foi aplicada; o `/admin` consulta-a antes de agendar. |
 | `profiles`, `bets`, `v_apostas_resumo` | Preparados para a Fase 2 (contas e Livro sincronizado). Ainda não usados pelo site. |
 
 Regras de acesso (RLS):
 
-- **Anon (leitor):** só lê edições com `publicado = true` **e** `publicado_em <= now()` (ou `publicado_em` nulo, publicação antiga sem data) e os palpites dessas edições. As agendadas (`publicado_em` no futuro) ficam invisíveis até à hora marcada. Lê também os perfis públicos em `autores` (incluindo perfis arquivados, para os nomes continuarem a aparecer nas edições antigas).
-- **Autor ativo (tipster):** lê as suas edições (incluindo rascunhos e agendadas) e os seus palpites, e pode inserir/atualizar/apagar apenas esses. Vê as edições públicas dos outros como qualquer leitor. Não pode gerir autores.
-- **Proprietário ativo:** lê e gere todas as edições, palpites e autores (criar, editar, desativar, reativar). Não pode ser desativado.
+- **Anon (leitor):** só lê edições com `publicado = true`, **`publicado_em <= now()`** (ou `publicado_em` nulo, publicação antiga sem data) e `eliminado_em is null`, mais os palpites dessas edições. As agendadas (`publicado_em` no futuro) e as que estão na lixeira ficam invisíveis. Lê também os perfis públicos em `autores` (incluindo perfis arquivados, para os nomes continuarem a aparecer nas edições antigas) e as definições com `publico = true` (`chave`, `valor`).
+- **Autor ativo (tipster):** lê as suas edições fora da lixeira (incluindo rascunhos e agendadas) e os seus palpites, e pode inserir/atualizar/apagar apenas esses. Pode enviar para a lixeira os seus próprios rascunhos (`admin_eliminar_edicao`); não vê a lixeira, não restaura e não elimina definitivamente. Vê as edições públicas dos outros como qualquer leitor. Não pode gerir autores nem definições.
+- **Proprietário ativo:** tem `admin.total` e todas as capacidades: lê e gere todas as edições (incluindo lixeira, restauro e eliminação definitiva), palpites, autores, papéis, definições, versões e auditoria. Não pode ser desativado.
 - **Autor desativado ou email não autorizado:** na prática é tratado como anon para escrita; não entra no `/admin` (`eu_autor()` devolve `null`). As edições já publicadas mantêm-se visíveis.
 - **Qualquer outro autenticado:** não escreve nada; na Fase 2 só verá os próprios perfis/talões.
+- `auditoria`, `edicoes_versoes` e `papeis_capacidades` não têm `select`/`insert`/`update`/`delete` para `anon` nem `authenticated`: só são alcançáveis pelas funções `security definer` que verificam capacidades. `definicoes` só tem `select` (linhas públicas); a escrita passa por `admin_guardar_definicao`.
 - A chave `service_role` **nunca** entra no browser nem no repositório.
 
 ## Migrações — ordem e quando correr
@@ -37,18 +51,20 @@ As migrações são idempotentes (podem ser corridas mais de uma vez). Cada uma 
 |---|---|---|
 | `migrations/20261226000001_esquema_inicial.sql` | Esquema base (`editions`, `tips`, `admin_emails`, `profiles`, `bets`, view), RLS inicial, `sou_admin()`. | Só em projetos novos (ou que nunca correram a Fase 1). |
 | `migrations/20261227000002_agendamento.sql` | Agendamento: `publicado_em <= now()` nas políticas públicas, `agendamento_ativo()`. | Projetos da Fase 1 sem agendamento. Se já está aplicada, salta. |
-| `migrations/20261227000003_autores.sql` | Vários autores: `autores`, `admin_emails` com `autor_id`/`papel`, `editions.autor_id`, RLS por autor, RPCs de autores e numeração global. | **Agora**, num projeto já com as duas anteriores. |
+| `migrations/20261227000003_autores.sql` | Vários autores: `autores`, `admin_emails` com `autor_id`/`papel`, `editions.autor_id`, RLS por autor, RPCs de autores e numeração global. | Projetos sem o modo de vários autores. |
+| `migrations/20261227000004_plataforma.sql` | Plataforma: `editions.eliminado_em`, `auditoria`, `edicoes_versoes`, `papeis_capacidades`, `definicoes`, RLS sem edições na lixeira, funções do painel/pesquisa/lixeira/versões/auditoria/definições/papéis e gatilhos de auditoria. | **Agora**, num projeto já com as três anteriores. |
 
-Ordem num projeto novo: `000001` → `000002` → `000003` → `seed.sql`.
+Ordem num projeto novo: `000001` → `000002` → `000003` → `000004` → `seed.sql`.
 
 ## Criar o projeto (uma vez, ~5 minutos)
 
 1. Em <https://supabase.com>, cria um projeto novo (plano gratuito). Nome sugerido: `o-caderno`; região: West EU (Ireland) ou Central EU (Frankfurt). Guarda a password da base de dados.
-2. **SQL Editor → New query**: corre as três migrações por ordem:
+2. **SQL Editor → New query**: corre as quatro migrações por ordem:
    - `migrations/20261226000001_esquema_inicial.sql`
    - `migrations/20261227000002_agendamento.sql`
    - `migrations/20261227000003_autores.sql`
-   **Se o projeto já tinha a Fase 1 e o agendamento, basta correr `migrations/20261227000003_autores.sql`.**
+   - `migrations/20261227000004_plataforma.sql`
+   **Se o projeto já tem as três primeiras, basta correr `migrations/20261227000004_plataforma.sql`.**
 3. **SQL Editor → New query**: cola `seed.sql` e corre. Copia a edição n.º 13 e o palpite 050 (já publicados no site estático), assinada pelo autor proprietário. Podes saltar este passo se preferires criar a edição no `/admin`.
 4. **Email de proprietário:** confirma em `admin_emails` que está o teu email ligado ao autor Redação com papel `proprietario`:
    ```sql
@@ -84,34 +100,63 @@ Ordem num projeto novo: `000001` → `000002` → `000003` → `seed.sql`.
 - **Criar um tipster:** `/admin.html` → separador **Autores** (só visível para o proprietário) → **Novo autor** → nome (é a assinatura que aparece nas edições), slug (endereço público `#/autor/:slug`, só minúsculas, números e hífens, 2–40 caracteres), email de entrada e biografia curta (opcional, até 600 caracteres). Não há emails automáticos de convite: diz ao tipster para abrir `https://coisasdobrilha.github.io/o-caderno/admin.html` e pedir a ligação mágica com esse email.
 - **Editar um autor:** nome, slug, email e biografia podem ser alterados; o slug muda o endereço público e as assinaturas antigas passam a apontar para o novo slug. Slug e email são únicos.
 - **Desativar:** o autor deixa de conseguir entrar no `/admin` ("Sem permissão"), o perfil sai da lista pública `#/autores` e `#/autor/:slug` mostra "Perfil arquivado". As edições publicadas continuam no site e o autor continua a poder ser escolhido em edições antigas (só o proprietário pode reatribuir assinaturas). **Reativar** volta a dar acesso e repõe o perfil na lista pública.
+- **Segundo proprietário:** no formulário de edição de um autor, muda o **Papel** para `Proprietário` e guarda. A partir daí esse autor vê o separador **Plataforma**, gere autores e pode tudo o que o proprietário inicial faz. A base de dados impede despromover o último proprietário ativo ("Tem de existir pelo menos um proprietário ativo…"); para despromover um proprietário, promove primeiro outro. Qualquer proprietário não pode ser desativado — despromove-o primeiro para `tipster` e só depois desativa.
 - O proprietário não pode ser desativado nem mudar o seu próprio email pelo `/admin`.
 - Os emails em `admin_emails` nunca são mostrados no site público; o público só vê `autores` (slug, nome, bio, ativo).
 
 ## Publicar, agendar e liquidar
 
 - Abre `https://coisasdobrilha.github.io/o-caderno/admin.html` → escreve o teu email → recebes uma **ligação mágica** → ao abri-la no mesmo dispositivo, entras na administração. Cada autor usa o seu próprio email; o cabeçalho mostra o papel (Proprietário ou Tipster), o nome e o email.
-- **Proprietário:** vê todas as edições, pode filtrar por autor e escolher/alterar o **Autor (assinatura)** de qualquer edição; tem o separador **Autores**.
-- **Tipster:** vê e edita apenas as suas edições; a assinatura é fixa no seu próprio perfil.
+- **Proprietário:** vê todas as edições, pode filtrar por autor e escolher/alterar o **Autor (assinatura)** de qualquer edição; tem os separadores **Autores** e **Plataforma**.
+- **Tipster:** vê e edita apenas as suas edições; a assinatura é fixa no seu próprio perfil. Não vê **Autores** nem **Plataforma**.
 - **Nova edição** → a base de dados atribui logo o número da edição e o ID do primeiro palpite; preenche manchete, intro, nota e os palpites → **Publicar edição**. Fica logo no ar; não há commit nem deploy. Cada palpite novo recebe o ID automático ao ser adicionado. Numeração global: edições e palpites nunca repetem números entre autores; rascunhos abandonados ou palpites removidos podem deixar buracos.
-- **Guardar rascunho** guarda sem mostrar no site. Rascunhos e edições despublicadas só aparecem para quem os pode ver no `/admin`. Um rascunho pode ser apagado com **Apagar rascunho**; edições publicadas não se apagam pela interface (despublica-se).
+- **Guardar rascunho** guarda sem mostrar no site. Rascunhos e edições despublicadas só aparecem para quem os pode ver no `/admin`. Um rascunho pode ser apagado com **Enviar para a lixeira**: sai da lista normal e vai para a **Lixeira** da Plataforma (só o proprietário a vê e pode restaurar ou eliminar definitivamente). O proprietário pode enviar para a lixeira qualquer edição, publicada ou não; um tipster apenas os seus rascunhos (edições publicadas ou agendadas despublicam-se ou aguardam correção pelo proprietário).
+- **Guardar alterações** guarda primeiro o estado atual como versão (se a migração da Plataforma estiver aplicada); o mesmo acontece ao enviar para a lixeira, restaurar e repor versões.
 - **Agendar uma edição:** em *Nova edição* (ou num rascunho), preenche o campo **Publicar em** com uma data/hora futura de Lisboa. A Data e a Hora da edição acompanham; o botão principal passa a **Agendar para …** e a edição fica com a etiqueta **Agendada** na lista do `/admin`. Não aparece no site; fica visível ao público sozinha no primeiro carregamento depois da hora marcada (sem cron, sem deploy, sem empurrar separadores já abertos).
 - **Mexer numa edição agendada:** *Editar / liquidar* → **Guardar alterações** mantém ou muda a data do agendamento; **Publicar agora** publica de imediato; **Cancelar agendamento** volta a rascunho. Na lista, *Publicar agora* e *Cancelar agendamento* fazem o mesmo sem abrir o editor.
 - **Liquidar um palpite:** *Editar / liquidar* → muda o campo **Estado** (`ganha`, `perde`, `anulada`, `meia-ganha`, `meia-perde`) → escreve a **Nota de estado** (ex.: resultado final) → **Guardar alterações**. Todos os leitores veem o carimbo novo de imediato.
 - **Corrigir a odd antes do kickoff:** abre a edição, atualiza **Odd de referência** (e a hora da odd, se aplicares) e guarda.
-- **Despublicar:** tira a edição do site sem a apagar.
+- **Despublicar:** tira a edição do site sem a apagar (continua no `/admin`).
 
 A página pública pede os dados com `cache: "no-store"`; uma alteração publicada — ou uma edição agendada a chegar à hora — aparece no cliente assim que a página é carregada/recarregada (o HTML/JS em si só muda em deploys de código, não em publicações de conteúdo).
 
-> **Ordem importante:** aplica `20261227000003_autores.sql` antes de usar o novo `/admin`. Sem ela, o `/admin` mostra "Falta uma migração" e não deixa publicar (nada é alterado). O site público continua a funcionar: deteta que a relação com `autores` ainda não existe, usa a consulta antiga e mostra a assinatura de recurso (Redação). O agendamento requer `20261227000002_agendamento.sql`; sem ela, o `/admin` recusa agendar.
+> **Ordem importante:** aplica as migrações pela ordem `000001` → `000002` → `000003` → `000004`. Sem a `000003`, o `/admin` mostra "Falta uma migração" e o site público usa a consulta antiga com a assinatura de recurso (Redação). Sem a `000004`, o `/admin` mostra "Falta uma migração" (não deixa publicar nem abrir a Plataforma) e o site público continua a funcionar normalmente, com o aviso global e a manutenção desligados. O agendamento requer a `000002`; sem ela, o `/admin` recusa agendar.
+
+## Plataforma (proprietário)
+
+O separador **Plataforma** só aparece a quem tem a capacidade `plataforma.ver` (papel `proprietario`) e tem seis sub-secções:
+
+- **Painel** (`admin_painel_estado`): autores ativos/inativos, edições publicadas, agendadas e na lixeira, palpites em aberto/liquidados, versões guardadas, total de registos de auditoria e atividade recente (últimas alterações com autor).
+- **Pesquisa** (`admin_pesquisar`): termo com pelo menos 2 caracteres; procura em edições (número, manchete, intro, nota, palpites — incluindo as da lixeira) e em autores (nome, slug, biografia, email). Permite abrir a edição no editor ou nas versões.
+- **Lixeira** (`admin_listar_lixeira`): edições com `eliminado_em` preenchido, com autor, número de palpites e motivo/data. **Restaurar** (`admin_restaurar_edicao`) volta a pôr `eliminado_em = null` e guarda uma versão `antes_restaurar`; se a edição estava publicada, volta ao site; se era rascunho, volta à lista de quem a pode ver. **Eliminar definitivamente** (`admin_eliminar_definitivamente`) exige escrever o número da edição e é irreversível: apaga a edição, os palpites (cascade) e as versões; o registo de auditoria fica, mas `dados_antes`/`dados_depois` dessa edição passam a `null`. Se houver apostas de leitores (`bets`) ligadas a palpites da edição, a eliminação é recusada (`23503`) e nada é apagado.
+- **Versões** (`admin_listar_versoes`, `admin_restaurar_versao`): lista as versões guardadas de cada edição (manchete, data, estado, nº de palpites e respetivos palpites). `admin_guardar_versao(numero)` é chamado pelo `/admin` antes de cada gravação da edição; não duplica se o snapshot for igual ao último. A reposição de uma versão guarda primeiro o estado atual como versão `antes_restaurar`, repõe os campos da edição (autor, data, hora, manchete, intro, nota, publicação) e os palpites (cria/atualiza os da versão e apaga os que já não existem), sem mexer em `eliminado_em`. Recusa se um palpite da versão pertencer a outra edição ou se houver apostas ligadas a um palpite que a versão já não tem.
+- **Auditoria** (`admin_listar_auditoria`): registo cronológico append-only com filtro por entidade (`edition`, `tip`, `autor`, `admin_email`, `definicao`, `plataforma`), filtro por texto e paginação de 50 em 50. As alterações a edições e palpites mostram o antes/depois campo a campo. São registados por gatilhos: criação/atualização/eliminação para a lixeira/restauro/eliminação definitiva de edições; criação/atualização/remoção de palpites; criação/atualização/remoção de autores e emails; criação/atualização/remoção de definições; e por RPC: alteração de papel, purga e reposição de versão. Atualizações que só mudam `atualizado_em` não geram registo.
+- **Definições** (`admin_listar_definicoes`, `admin_guardar_definicao`):
+  - `aviso_global`: `{ ativo, texto, nivel }` — faixa no topo do site público. Quando ativo, o texto é obrigatório (até 300 caracteres); `nivel` é `info` ou `destaque` (outro valor normaliza para `info`).
+  - `manutencao`: `{ ativa, titulo, texto }` — com `ativa = true`, o site público mostra apenas a página de manutenção (título até 120 caracteres e texto até 600, ambos obrigatórios quando ativa; por omissão "Voltamos já." e o texto padrão) com uma ligação para `/admin`; o banner global fica escondido e o `/admin` continua acessível. Com `ativa = false`, o título/texto vazios voltam aos valores por omissão.
+
+No site público, o aviso e a manutenção são lidos de `GET /rest/v1/definicoes?select=chave,valor&publico=eq.true` (chave anon, `cache: "no-store"`), em paralelo com as edições e com tolerância a falhas: se essa leitura falhar (por exemplo, antes de a migração `000004` estar aplicada), o site mostra as edições normalmente, sem aviso e sem manutenção.
 
 ## Resolução de problemas
 
-- **O `/admin` mostra "Falta uma migração":** falta correr `migrations/20261227000003_autores.sql` no SQL Editor. Confirma no SQL Editor que `select public.multi_autor_ativo();` devolve `true` e espera alguns segundos pelo recarregamento do esquema.
+- **O `/admin` mostra "Falta uma migração":** o texto indica o ficheiro em falta. Se aponta `20261227000004_plataforma.sql`, corre-o no SQL Editor e confirma que `select public.plataforma_ativa();` devolve `true`; se aponta `20261227000003_autores.sql`, confirma `select public.multi_autor_ativo();`. Espera alguns segundos pelo recarregamento do esquema e volta a entrar. O site público não é afetado.
+- **O `/admin` mostra "Falta uma migração" para `000004`, mas eu não a quero aplicar já:** é o comportamento esperado; o `/admin` continua a bloquear a publicação até a migração ser aplicada, e o site público funciona normalmente (consulta antiga de edições + definições por omissão).
+- **O aviso global ou a manutenção não aparecem no site:** confirma em **Plataforma → Definições** que estão ativos e guardados; no SQL Editor, `select chave, publico, valor from public.definicoes;` (as duas linhas têm de ter `publico = true`); recarrega a página (o site pede os dados com `no-store`, mas separadores já abertos só atualizam ao recarregar). Se a leitura das definições falhar, o site ignora-as de propósito e mostra o site normal.
+- **O site público está em manutenção e não consigo desligar:** o `/admin` continua a funcionar durante a manutenção; entra em `/admin.html` → **Plataforma → Definições** → desliga **Modo de manutenção** → **Guardar**. Em último recurso, no SQL Editor: `update public.definicoes set valor = jsonb_set(valor, '{ativa}', 'false') where chave = 'manutencao';`.
+- **"Confirmação inválida: escreve o número da edição (N).":** a eliminação definitiva exige escrever exatamente o número da edição; nada foi apagado.
+- **"Não é possível eliminar: há apostas de leitores ligadas a palpites desta edição.":** a edição tem apostas em `bets` ligadas aos seus palpites (Fase 2). A FK `bets_tip_id_fkey` é `on delete restrict`; a edição continua na lixeira e nada foi apagado. Só é possível eliminá-la definitivamente se essas apostas forem removidas no âmbito da política de dados da Fase 2.
+- **"Tem de existir pelo menos um proprietário ativo. Promove primeiro outro autor a proprietário.":** proteção do último proprietário; promove outro autor em **Autores → Papel → Proprietário** antes de despromover o atual.
+- **"O proprietário não pode ser desativado.":** um autor com papel `proprietario` tem de ser primeiro despromovido para `tipster` (com outro proprietário ativo) antes de poder ser desativado.
+- **"Sem permissão para esta operação (…)" ou 403 numa chamada à Plataforma:** a sessão não tem a capacidade necessária (p. ex. um tipster a tentar `admin_painel_estado` ou `admin_listar_lixeira`). Só o proprietário ativo tem acesso à Plataforma.
+- **"A edição n.º N está na lixeira. Restaura-a primeiro.":** não se guardam versões nem se editam edições na lixeira; restaura primeiro em **Plataforma → Lixeira**.
+- **Um palpite apagado "desapareceu" mas a edição continua igual:** cada gravação guarda o estado anterior como versão; vê em **Plataforma → Versões → escolher edição** e repõe a versão pretendida.
+- **A reposição de uma versão falha com "O palpite X desta versão já pertence a outra edição" ou "…há apostas de leitores ligadas a um palpite que esta versão já não tem":** validação prévia da reposição; nada foi alterado. Remove/ajusta o palpite em conflito ou escolhe outra versão.
+- **Depois de eliminar definitivamente, alguns registos de auditoria aparecem sem dados:** é esperado — o rasto (quem, quando, ação) fica, mas `dados_antes`/`dados_depois` dessa edição são apagados.
 - **O login diz que o endereço de retorno não está autorizado:** falta adicionar `https://coisasdobrilha.github.io/o-caderno/admin.html` às *Redirect URLs* (passo 5). Confirmar que o endereço está escrito exatamente assim, com `https`.
 - **O link do email abre uma página em branco ou com erro:** o link expira ao fim de ~1 hora e só pode ser usado uma vez; pede outro. Se abrires num navegador diferente daquele onde o pediste, a sessão fica nesse navegador (não há mal — repete o pedido onde quiseres entrar).
 - **"Signups not allowed for this instance":** liga *Allow new users to sign up* em Authentication → Providers → Email.
 - **"Sem permissão" depois de entrar:** o email da sessão não está em `admin_emails`, não está ligado a um autor ativo, ou o autor foi desativado. Confirma com a consulta do passo 4 e o estado em **Autores**; para reativar pelo SQL Editor: `update public.autores set ativo = true where slug = 'o-slug';` (ou usa **Reativar**). Se o autor foi acabado de reativar, sai e volta a entrar.
-- **Um tipster diz que "não há edições":** é o esperado se ainda não publicou nenhuma — cada tipster só vê as suas. Se a edição existe mas foi assinada por outro autor, o proprietário pode mudar o **Autor (assinatura)** no editor.
+- **Um tipster diz que "não há edições":** é o esperado se ainda não publicou nenhuma — cada tipster só vê as suas. Se a edição existe mas foi assinada por outro autor, o proprietário pode mudar o **Autor (assinatura)** no editor. Se o tipster enviou um rascunho para a lixeira, deixa de o ver na lista; só o proprietário o pode restaurar.
 - **"Já existe um autor com o slug/email …":** slug e email são únicos; escolhe outro slug ou confirma se o autor já existe no separador **Autores**.
 - **"O proprietário não pode ser desativado." / "Para mudar o teu próprio email…":** regras esperadas; para o email do proprietário, altera `admin_emails` no SQL Editor e volta a entrar.
 - **"Sessão sem autor ativo" ao criar edição ou palpite:** a sessão não pertence a um autor ativo (desativado ou email removido). Volta a entrar com um email autorizado.
@@ -126,5 +171,6 @@ A página pública pede os dados com `cache: "no-store"`; uma alteração public
 
 - O agendamento é avaliado pela base de dados (`now()`) sempre que o site ou o `/admin` pedem edições; não há cron nem função agendada. Por isso, se o projeto estiver pausado à hora marcada, a edição agendada só aparece depois de reativares o projeto.
 - O plano gratuito da Supabase pausa projetos sem atividade ao fim de ~7 dias. Com publicações regulares não acontece; se acontecer, o site mostra a cópia estática `data.js` até reativares o projeto no painel.
+- A Plataforma é a base do backoffice antes de qualquer fase de subscrições: nesta fase não há pagamentos, planos nem faturação. Quando essa fase avançar, os segredos do fornecedor de pagamento ficam só em Edge Functions, os dados de pagamento ficam no fornecedor e as tabelas de planos/subscrições/eventos de faturação serão próprias, com webhooks idempotentes e entitlement verificado por RLS.
 - `conteudo/` e `data.js` continuam a ser a cópia estática de emergência/arquivo. O fluxo de JSON + `scripts/gerar-data.js` mantém-se válido para testes locais e para reconstruir a base (`seed`); cada edição JSON pode ter o seu bloco `autor` (`slug`, `nome`, `bio`).
 - Fase 2 (contas de leitores e Livro sincronizado): as tabelas `profiles`, `bets` e a view `v_apostas_resumo` já estão criadas e com RLS; falta a interface de login no site e a migração dos talões locais.

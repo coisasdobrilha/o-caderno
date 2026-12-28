@@ -16,9 +16,51 @@
     dialogo: document.getElementById("dialogo"),
     dialogoCorpo: document.getElementById("dialogo-corpo"),
     aviso: document.getElementById("aviso"),
+    avisoGlobal: document.getElementById("aviso-global"),
     botaoTema: document.getElementById("botao-tema"),
     contador: document.getElementById("nav-contador")
   };
+
+  /* Definições do site (aviso global e manutenção), lidas da tabela definicoes.
+     Se a tabela ainda não existir ou a leitura falhar, ficam os valores por omissão. */
+  var DEFINICOES = {
+    aviso_global: { ativo: false, texto: "", nivel: "info" },
+    manutencao: { ativa: false, titulo: "Voltamos já.", texto: "O Caderno está em manutenção. As edições voltam a estar disponíveis em breve." }
+  };
+
+  function escaparHtml(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function normalizarDefinicoes(linhas) {
+    var defs = {
+      aviso_global: { ativo: false, texto: "", nivel: "info" },
+      manutencao: { ativa: false, titulo: "Voltamos já.", texto: "O Caderno está em manutenção. As edições voltam a estar disponíveis em breve." }
+    };
+    (Array.isArray(linhas) ? linhas : []).forEach(function (linha) {
+      if (!linha || typeof linha !== "object") return;
+      var valor = linha.valor;
+      if (valor === null || typeof valor !== "object" || Array.isArray(valor)) return;
+      if (linha.chave === "aviso_global") {
+        var textoAviso = typeof valor.texto === "string" ? valor.texto.trim() : "";
+        defs.aviso_global = {
+          ativo: valor.ativo === true && textoAviso !== "",
+          texto: textoAviso,
+          nivel: valor.nivel === "destaque" ? "destaque" : "info"
+        };
+      } else if (linha.chave === "manutencao") {
+        var titulo = typeof valor.titulo === "string" && valor.titulo.trim() ? valor.titulo.trim() : defs.manutencao.titulo;
+        var texto = typeof valor.texto === "string" && valor.texto.trim() ? valor.texto.trim() : defs.manutencao.texto;
+        defs.manutencao = { ativa: valor.ativa === true, titulo: titulo, texto: texto };
+      }
+    });
+    return defs;
+  }
 
   var ESTADOS = {
     pendente: { selo: "Em aberto", classe: "pendente", rotulo: "em aberto" },
@@ -206,6 +248,7 @@
     var urlComAutor = base + "editions?select=numero,data,hora,manchete,intro,nota,autor_id,autor:autores(id,slug,nome,bio,ativo),tips(*)" + query;
     var urlLegado = base + "editions?select=numero,data,hora,manchete,intro,nota,tips(*)" + query;
     var urlAutores = base + "autores?select=slug,nome,bio,ativo&order=nome.asc";
+    var urlDefinicoes = base + "definicoes?select=chave,valor&publico=eq.true";
     var cabecalhos = { apikey: String(CONFIG.supabaseAnonKey).trim(), Accept: "application/json" };
     if (cabecalhos.apikey.indexOf("eyJ") === 0) cabecalhos.Authorization = "Bearer " + cabecalhos.apikey;
     var controlador = typeof window.AbortController === "function" ? new window.AbortController() : null;
@@ -226,19 +269,26 @@
     // aplicada; nesse caso tenta a consulta antiga, sem byline na base de dados.
     var pedidoEdicoes = buscar(urlComAutor).catch(function () { return buscar(urlLegado); });
     var pedidoAutores = buscar(urlAutores).catch(function () { return []; });
+    // As definições são independentes: se a migração da Plataforma ainda não estiver
+    // aplicada (ou a leitura falhar), o site continua com os valores por omissão.
+    var pedidoDefinicoes = buscar(urlDefinicoes).catch(function () { return []; });
 
-    return Promise.all([pedidoEdicoes, pedidoAutores]).then(function (res) {
+    return Promise.all([pedidoEdicoes, pedidoAutores, pedidoDefinicoes]).then(function (res) {
       window.clearTimeout(limite);
       if (!Array.isArray(res[0])) throw new Error("Resposta inválida");
-      return normalizarDados(res[0], Array.isArray(res[1]) ? res[1] : []);
+      return {
+        dados: normalizarDados(res[0], Array.isArray(res[1]) ? res[1] : []),
+        definicoes: normalizarDefinicoes(res[2])
+      };
     }, function (erro) {
       window.clearTimeout(limite);
       throw erro;
     });
   }
 
-  function aplicarDados(dados) {
+  function aplicarDados(dados, definicoes) {
     DADOS = dados;
+    DEFINICOES = definicoes || normalizarDefinicoes([]);
     if (!Array.isArray(DADOS.autores)) DADOS.autores = [];
     todasTips = new Map();
     DADOS.edicoes.forEach(function (ed) {
@@ -805,8 +855,45 @@
     if (link) link.setAttribute("aria-label", n === 0 ? "O Livro" : "O Livro, " + n + " em aberto");
   }
 
+  function atualizarAvisoGlobal(esconder) {
+    if (!el.avisoGlobal) return;
+    var aviso = DEFINICOES.aviso_global;
+    if (esconder || !aviso.ativo || !aviso.texto) {
+      el.avisoGlobal.hidden = true;
+      el.avisoGlobal.innerHTML = "";
+      el.avisoGlobal.classList.remove("aviso-global--destaque");
+      return;
+    }
+    el.avisoGlobal.classList.toggle("aviso-global--destaque", aviso.nivel === "destaque");
+    el.avisoGlobal.innerHTML = '<span class="aviso-global-selo">Aviso</span>' +
+      '<span class="aviso-global-texto">' + escaparHtml(aviso.texto) + "</span>";
+    el.avisoGlobal.hidden = false;
+  }
+
+  function vistaManutencao() {
+    var m = DEFINICOES.manutencao;
+    document.title = "Em manutenção — O Caderno";
+    return '' +
+      '<div class="vista-cabeca"><h1>' + escaparHtml(m.titulo) + '</h1><p class="kicker">Manutenção</p></div>' +
+      '<div class="manutencao-cartao">' +
+        '<p class="manutencao-texto">' + escaparHtml(m.texto).replace(/\r?\n/g, "<br>") + "</p>" +
+        '<p class="manutencao-nota">O site público volta assim que a manutenção terminar. A área de administração continua disponível para os autores.</p>' +
+        '<p class="manutencao-nota"><a href="admin.html">Entrar na administração</a></p>' +
+      "</div>";
+  }
+
   function render() {
     if (!pronta) return;
+    // Em manutenção o site público mostra só a página de manutenção (cabeçalho e
+    // rodapé mantêm-se). O /admin continua a funcionar normalmente.
+    if (DEFINICOES.manutencao.ativa) {
+      atualizarAvisoGlobal(true);
+      el.conteudo.innerHTML = vistaManutencao();
+      marcarNav("");
+      atualizarContador();
+      return;
+    }
+    atualizarAvisoGlobal(false);
     var hash = location.hash && location.hash.indexOf("#/") === 0 ? location.hash.slice(2) : "";
     var partes = hash.split("/").filter(Boolean);
     var vista = partes[0] || "hoje";
@@ -1173,13 +1260,13 @@
   aplicarBotaoTema();
   el.conteudo.innerHTML = '<div class="vazio"><p class="kicker">A abrir a edição…</p></div>';
 
-  carregarRemoto().then(function (dados) {
-    aplicarDados(dados);
+  carregarRemoto().then(function (res) {
+    aplicarDados(res.dados, res.definicoes);
     pronta = true;
     render();
   }, function () {
     var estatico = window.CADERNO_DATA || { bankrollInicial: 200, edicoes: [] };
-    aplicarDados(normalizarDados(estatico.edicoes || [], estatico.autores || [], estatico.bankrollInicial));
+    aplicarDados(normalizarDados(estatico.edicoes || [], estatico.autores || [], estatico.bankrollInicial), null);
     pronta = true;
     render();
     if (CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) {
