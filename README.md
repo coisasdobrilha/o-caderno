@@ -130,7 +130,7 @@ Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL 
 - [x] (Vários autores) aplicar `supabase/migrations/20261227000003_autores.sql` no Supabase e confirmar no `/admin` o separador **Autores**, a numeração automática e as páginas `#/autores` e `#/autor/redacao`.
 - [x] (Vários autores) criar um tipster de teste no separador **Autores**.
 - [ ] (Vários autores) entrar com o tipster de teste e confirmar que só vê e edita as suas edições; testar desativar e reativar.
-- [ ] (Plataforma) aplicar `supabase/migrations/20261227000004_plataforma.sql` no Supabase e confirmar no `/admin` o separador **Plataforma** (Painel, Pesquisa, Lixeira, Versões, Auditoria, Definições) e o aviso global/manutenção no site público.
+- [x] (Plataforma) aplicar `supabase/migrations/20261227000004_plataforma.sql` no Supabase e confirmar no `/admin` o separador **Plataforma** (Painel, Pesquisa, Lixeira, Versões, Auditoria, Definições); `definicoes` já responde ao site público.
 - [ ] (Plataforma) testar enviar um rascunho para a lixeira, restaurar e eliminar definitivamente (com a confirmação pelo número); testar o segundo proprietário em **Autores** (promover e despromover).
 - [ ] (Fase 2) contas de leitores, sync do Livro e proteção de dados pessoais.
 - [ ] Domínio próprio (opcional).
