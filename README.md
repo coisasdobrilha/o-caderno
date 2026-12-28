@@ -152,7 +152,8 @@ Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL 
 - [x] (Contas de leitor) aplicar `supabase/migrations/20261228000005_contas_leitor.sql` no Supabase.
 - [x] (Contas de leitor) em Supabase → Authentication → URL Configuration, adicionar `https://coisasdobrilha.github.io/o-caderno/` (e `https://coisasdobrilha.github.io/o-caderno/index.html` se abrires o site por esse endereço) às Redirect URLs; confirmar que o provider Email está ativo.
 - [x] (Contas de leitor) testar: Entrar → receber ligação mágica → abrir no mesmo dispositivo → Livro sincronizado; registar talão e removê-lo; ajustar banca (sincroniza entre dois dispositivos); migrar/recusar talões locais sem duplicar; exportar dados; sair; apagar conta com `APAGAR` e confirmar que perfil, talões e email desaparecem; confirmar o aviso de migração em falta antes de aplicar a `000005`; confirmar que o Livro local continua a funcionar sem conta e com a base offline.
-- [ ] (Backups) correr `scripts\backup.ps1 -Configurar`, fazer o primeiro backup, testar `scripts\decifrar-backup.ps1`, agendar no Agendador de Tarefas e fazer um restauro de ensaio num projeto Supabase novo (ver [`supabase/BACKUPS.md`](supabase/BACKUPS.md)).
+- [x] (Backups) correr `scripts\backup.ps1 -Configurar`, fazer o primeiro backup, testar `scripts\decifrar-backup.ps1` (checksums do manifesto conferidos) e agendar no Agendador de Tarefas (diário às 02:00 para o OneDrive pessoal).
+- [ ] (Backups) fazer um restauro de ensaio num projeto Supabase novo e repetir o teste trimestralmente (ver [`supabase/BACKUPS.md`](supabase/BACKUPS.md)).
 - [ ] (Email) configurar SMTP próprio na Supabase (Brevo/Resend) para produção e testar uma ligação mágica para um email fora da equipa do projeto.
 - [ ] (Fase 2) testes no telemóvel com 10–20 utilizadores, feedback e iteração de UX.
 - [ ] Domínio próprio (opcional).
