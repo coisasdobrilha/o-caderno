@@ -174,7 +174,7 @@ for f in supabase/tests/0[1-9]*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 - [ ] (Segurança) confirmar a CSP em produção e decidir se mantém GitHub Pages ou migra para Cloudflare Pages/Netlify (`_headers` com `frame-ancestors`/HSTS).
 - [x] (Privacidade) política de privacidade atualizada com Brevo e Microsoft/OneDrive; fornecedores e pendências em [`docs/rgpd-fornecedores.md`](docs/rgpd-fornecedores.md).
 - [ ] (Privacidade) confirmar a região UE do projeto Supabase, arquivar os DPAs aplicáveis e confirmar que o registo por email/password está fechado na API da Supabase.
-- [ ] (Testes) confirmar o job PostgreSQL do CI verde em `main` (`supabase/tests/01`–`05`; localmente já passam).
+- [x] (Testes) testes SQL/RLS em `supabase/tests/01`–`05` e job PostgreSQL no CI, verdes em `main` a 29/12/2026 (e localmente).
 - [ ] (Gravação atómica) aplicar `supabase/migrations/20261230000007_gravacao_atomica.sql` no Supabase e testar no `/admin` guardar uma edição e o aviso de edição alterada noutra sessão.
 - [ ] Testar no telemóvel: edição, talão, Livro, arquivo, autores; e no `/admin` (ou assumir que a edição é só em desktop).
 - [x] (Fase 1) criar projeto Supabase, correr migração + seed, preencher `config.js`, testar `/admin` (login, publicar rascunho, editar odd, liquidar, despublicar).

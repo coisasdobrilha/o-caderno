@@ -8,7 +8,7 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 ## Estado (29/12/2026)
 
-- **Feito no repositório e no CI:** H0.1 (escape de todos os campos editoriais no site público + testes de regressão), H1.1 (testes SQL/RLS `01`–`05` + job PostgreSQL no CI), H1.3 (migração `20261230000007_gravacao_atomica.sql` com `admin_guardar_edicao`, integração no `/admin` e testes `05`), parte de H0.2 (CSP em `<meta>`, `tema.js` externo, `_headers` pronto e [`alojamento-e-csp.md`](alojamento-e-csp.md)), parte de H0.6 (`scripts/verificar-backup.ps1`, opções da tarefa e runbook em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md)) e parte de H1.4 (política de privacidade com Brevo e Microsoft/OneDrive, [`rgpd-fornecedores.md`](rgpd-fornecedores.md)).
+- **Feito no repositório e no CI:** H0.1 (escape de todos os campos editoriais no site público + testes de regressão), H1.1 (testes SQL/RLS `01`–`05` + job PostgreSQL no CI, verde em `main` a 29/12/2026), H1.3 (migração `20261230000007_gravacao_atomica.sql` com `admin_guardar_edicao`, integração no `/admin` e testes `05`), parte de H0.2 (CSP em `<meta>`, `tema.js` externo, `_headers` pronto e [`alojamento-e-csp.md`](alojamento-e-csp.md)), parte de H0.6 (`scripts/verificar-backup.ps1`, opções da tarefa e runbook em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md)) e parte de H1.4 (política de privacidade com Brevo e Microsoft/OneDrive, [`rgpd-fornecedores.md`](rgpd-fornecedores.md)).
 - **Pendente em produção / pelo proprietário:** aplicar as migrações 6 e 7 no projeto online e validar (H0.3, H1.3); confirmar o isolamento do tipster (H0.4); restauro de ensaio num projeto novo (H0.5); frase-senha fora do PC, segunda cópia encriptada e verificação de saúde agendada (H0.6); testes em telemóvel (H0.7); verificar a CSP em produção e decidir se migra de alojamento (H0.2); região UE, DPAs, registo por password fechado e revisão jurídica (H1.4). H1.2 (E2E), H1.5 e H1.6 por iniciar.
 
 ---
@@ -330,7 +330,7 @@ Só avançar com os gates definidos abaixo.
 - [ ] H0.7 Testes reais no telemóvel
 
 ### H1
-- [ ] H1.1 Testes SQL/RLS no repositório e CI — testes `01`–`05`, bootstrap e job PostgreSQL no CI adicionados; falta confirmar a execução verde em `main`
+- [x] H1.1 Testes SQL/RLS no repositório e CI (testes `01`–`05`, bootstrap e job PostgreSQL; verde em `main` a 29/12/2026)
 - [ ] H1.2 Testes E2E mínimos
 - [ ] H1.3 Gravação atómica de edições e palpites — migração 7, integração no `/admin` e testes SQL feitos; falta aplicar no projeto online e validar
 - [ ] H1.4 RGPD, privacidade e fornecedores — política e [`rgpd-fornecedores.md`](rgpd-fornecedores.md) atualizados; faltam região UE, DPAs, registo por password fechado e revisão jurídica
