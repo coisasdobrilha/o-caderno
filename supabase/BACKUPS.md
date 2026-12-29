@@ -18,6 +18,8 @@ Cada execução cria um ficheiro `o-caderno-AAAAMMDD-HHMMSS.zip.gpg` com:
 
 O arquivo ZIP é encriptado com **GPG simétrico AES-256** (com integridade OpenPGP) e uma frase-senha só tua.
 
+> **Complemento editorial:** a **Plataforma → Conteúdo** exporta e importa um JSON com autores públicos, definições, edições (incluindo a lixeira) e palpites. É útil para copiar ou migrar conteúdo, mas **não substitui este backup completo**: o JSON exclui `admin_emails`, contas de leitor, `profiles`, `bets`, sessões, `edicoes_versoes` e auditoria.
+
 **Não inclui** (de propósito):
 
 - `auth.sessions` e `auth.refresh_tokens` — as sessões deixam de ser válidas num projeto novo; cada pessoa pede uma nova ligação mágica;
@@ -114,12 +116,13 @@ O restauro faz-se **sempre num projeto novo** (ou numa base local de ensaio), nu
 
 2. **Cria um projeto Supabase novo** (plano Free; o Free permite 2 projetos ativos). Guarda a password da base de dados. **Não corras o `seed.sql`** e não cries utilizadores nem peças ligações mágicas nesse projeto antes do restauro (a tabela `auth.users` tem de estar vazia; se criaste algum utilizador de teste, apaga-o em **Authentication → Users**).
 
-3. **Aplica as migrações 1 a 5 por ordem** no SQL Editor do projeto novo (ou com `psql`):
+3. **Aplica as migrações 1 a 6 por ordem** no SQL Editor do projeto novo (ou com `psql`):
    - `supabase/migrations/20261226000001_esquema_inicial.sql`
    - `supabase/migrations/20261227000002_agendamento.sql`
    - `supabase/migrations/20261227000003_autores.sql`
    - `supabase/migrations/20261227000004_plataforma.sql`
    - `supabase/migrations/20261228000005_contas_leitor.sql`
+   - `supabase/migrations/20261229000006_exportar_restaurar.sql`
 
 4. **Limpa as linhas de exemplo criadas pelas migrações** (autores, `admin_emails`, `papeis_capacidades` e `definicoes`), senão o `dados.sql` falha por chaves duplicadas. No SQL Editor:
 
@@ -159,19 +162,28 @@ O restauro faz-se **sempre num projeto novo** (ou numa base local de ensaio), nu
    order by 1;
    ```
 
-   Confirma também `select public.contas_ativas();` (`true`).
+   Confirma também `select public.contas_ativas();`, `select public.plataforma_conteudo_ativa();` e `select public.plataforma_ativa();` (todos `true`).
 
 7. **Configura o projeto novo** (o backup não leva estas definições):
    - **Authentication → URL Configuration:** Site URL `https://coisasdobrilha.github.io/o-caderno/` e Redirect URLs `https://coisasdobrilha.github.io/o-caderno/`, `https://coisasdobrilha.github.io/o-caderno/index.html` e `https://coisasdobrilha.github.io/o-caderno/admin.html` (mais endereços locais, se usares).
    - **Authentication → Providers → Email:** ativo e **Allow new users to sign up** ligado.
    - **Authentication → SMTP Settings:** o SMTP próprio, se já o usares (Brevo, Resend, etc.) e os templates de email, se os tiveres alterado.
    - **Project Settings → API:** copia o **Project URL** e a chave **anon/publishable** para `config.js`; corre `node scripts/gerar-data.js`; faz commit e push. As sessões antigas não são migradas: leitores e autores pedem uma nova ligação mágica.
-   - Testa: site público (edições, definições), login de leitor (ligação mágica + Livro sincronizado com os talões restaurados), login de proprietário em `/admin.html` e **Plataforma**.
+   - Testa: site público (edições, definições), login de leitor (ligação mágica + Livro sincronizado com os talões restaurados), login de proprietário em `/admin.html` e **Plataforma** (incluindo **Conteúdo**).
 
 8. **Limpeza e troca:**
    - Apaga a pasta `restauro-teste` (e qualquer ZIP decifrado): `Remove-Item -Recurse -Force "$env:USERPROFILE\restauro-teste"`.
    - Só depois de validares o projeto novo é que apagas ou colocas em pausa o antigo; se mudares de projeto, atualiza `config.js` e republica.
    - Se o projeto antigo continuar ativo, muda-lhe a password da base de dados e revoga as chaves antigas quando já não forem precisas.
+
+## Restauro parcial só do conteúdo editorial (Plataforma → Conteúdo)
+
+Se precisares apenas de recuperar autores públicos, definições, edições e palpites (por exemplo, para outro projeto), podes usar um ficheiro JSON exportado em **Plataforma → Conteúdo** em vez do backup completo. O ficheiro não leva contas de leitor, talões, `admin_emails`, versões nem auditoria.
+
+1. Num projeto novo, aplica as migrações 1–6 por ordem e **não corras o `seed.sql`**.
+2. Confirma que existe um proprietário ativo em `public.admin_emails` ligado a um autor (a migração 3 cria o proprietário inicial) e entra no `/admin`.
+3. Abre **Plataforma → Conteúdo**, escolhe o JSON e importa em **Atualizar** (cria/atualiza o que está no ficheiro) ou **Substituir** (remove também o que não está no ficheiro; exige `SUBSTITUIR`).
+4. Confere o resumo, as edições no site e a auditoria. Para recuperar contas de leitor, talões, `admin_emails` adicionais, versões e auditoria, usa o **restauro completo** acima.
 
 ## Teste de restauro periódico (recomendado: trimestral)
 

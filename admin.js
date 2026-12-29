@@ -52,10 +52,21 @@
   var pPesquisa = { termo: "", resultados: null, carregando: false };
   var pCarregando = false;
   var guardandoDefinicao = false;
+  var plataformaConteudoDisponivel = false;
+  function novoEstadoConteudo() {
+    return {
+      exportando: false, importando: false,
+      ficheiroNome: "", ficheiroObj: null, resumoFicheiro: null, erroFicheiro: "",
+      lendoFicheiro: false, seq: 0,
+      modo: "atualizar", confirmacao: "", erroImportacao: "",
+      resultado: null, ultimaExportacao: null, erroExportacao: ""
+    };
+  }
+  var pConteudo = novoEstadoConteudo();
 
   var NOMES_ENTIDADE = {
     edition: "Edição", tip: "Palpite", autor: "Autor", admin_email: "Email",
-    definicao: "Definição", plataforma: "Plataforma"
+    definicao: "Definição", plataforma: "Plataforma", conteudo: "Conteúdo"
   };
   var NOMES_ACAO = {
     "edicao.criada": "Edição criada",
@@ -77,12 +88,15 @@
     "email.removido": "Email removido",
     "definicao.criada": "Definição criada",
     "definicao.atualizada": "Definição atualizada",
-    "definicao.apagada": "Definição apagada"
+    "definicao.apagada": "Definição apagada",
+    "conteudo.exportado": "Conteúdo exportado",
+    "conteudo.importado": "Conteúdo importado"
   };
   var NOMES_MOTIVO = {
     guardar: "Antes de guardar alterações",
     antes_eliminar: "Antes de ir para a lixeira",
-    antes_restaurar: "Antes de restaurar"
+    antes_restaurar: "Antes de restaurar",
+    antes_importar: "Antes de importar conteúdo"
   };
 
   /* ---------- Utilitários ---------- */
@@ -145,6 +159,10 @@
     return autorAtualTemCapacidade("plataforma.ver") || autorAtualEhProprietario();
   }
 
+  function podeConteudo() {
+    return plataformaConteudoDisponivel && (autorAtualTemCapacidade("plataforma.conteudo") || autorAtualEhProprietario());
+  }
+
   function fmtQuando(iso) {
     var d = new Date(iso);
     if (!iso || isNaN(d.getTime())) return "";
@@ -186,6 +204,7 @@
     else if (item.entidade === "autor") partes.push("Autor " + (item.ator_nome || item.entidade_id || ""));
     else if (item.entidade === "definicao") partes.push("Definição " + (item.entidade_id || ""));
     else if (item.entidade === "admin_email") partes.push("Email " + (item.entidade_id || ""));
+    else if (item.entidade === "conteudo") partes.push("Conteúdo editorial");
     else partes.push(rotuloEntidade(item.entidade) + (item.entidade_id ? " " + item.entidade_id : ""));
     if (item.entidade !== "edition" && item.edicao_id && item.entidade !== "tip") partes.push("edição n.º " + item.edicao_id);
     return partes.join(" · ");
@@ -449,6 +468,16 @@
     }
   }
 
+  async function conteudoDisponivel() {
+    try {
+      var ativo = await pedir("/rest/v1/rpc/plataforma_conteudo_ativa", { method: "POST", body: "{}" });
+      return ativo === true;
+    } catch (e) {
+      if (e && (e.status === 404 || /could not find|does not exist|schema cache|PGRST202/i.test(e.message || ""))) return false;
+      throw e;
+    }
+  }
+
   function limparEstadoPlataforma() {
     pSub = "painel";
     pPainel = null;
@@ -457,6 +486,7 @@
     pDefinicoes = [];
     pVersoes = { numero: null, itens: [], carregando: false };
     pPesquisa = { termo: "", resultados: null, carregando: false };
+    pConteudo = novoEstadoConteudo();
   }
 
   async function iniciar() {
@@ -493,6 +523,7 @@
       }
       autorAtual = eu;
       emailAdmin = eu.email || emailAdmin;
+      plataformaConteudoDisponivel = await conteudoDisponivel();
       await carregarEdicoes();
       if (autorAtualEhProprietario()) await carregarAutores();
       else autores = [];
@@ -551,6 +582,7 @@
     rascunho = null;
     edicoes = [];
     migracaoEmFalta = "";
+    plataformaConteudoDisponivel = false;
     limparEstadoPlataforma();
     vista = "login";
     mensagem = null;
@@ -684,7 +716,7 @@
         '<p>Esta área publica edições numa base de dados Supabase. Para a ligar:</p>' +
         '<ol class="admin-passos">' +
           '<li>Cria um projeto em <strong>supabase.com</strong> (plano gratuito).</li>' +
-          '<li>No <strong>SQL Editor</strong>, corre as migrações por ordem (<code>20261226000001_esquema_inicial.sql</code>, <code>20261227000002_agendamento.sql</code>, <code>20261227000003_autores.sql</code> e <code>20261227000004_plataforma.sql</code>) e depois <code>supabase/seed.sql</code>.</li>' +
+          '<li>No <strong>SQL Editor</strong>, corre as migrações por ordem (<code>20261226000001_esquema_inicial.sql</code>, <code>20261227000002_agendamento.sql</code>, <code>20261227000003_autores.sql</code>, <code>20261227000004_plataforma.sql</code>, <code>20261228000005_contas_leitor.sql</code> e <code>20261229000006_exportar_restaurar.sql</code>) e depois <code>supabase/seed.sql</code>.</li>' +
           '<li>Em <strong>Authentication → URL Configuration</strong>, adiciona como Redirect URL o endereço desta página (<code>admin.html</code>).</li>' +
           '<li>Em <strong>Project Settings → API</strong>, copia o <em>Project URL</em> e a chave <em>anon / publishable</em> para <code>config.js</code>.</li>' +
         '</ol>' +
@@ -1620,6 +1652,7 @@
     }
     autorAtual = eu;
     emailAdmin = eu.email || emailAdmin;
+    plataformaConteudoDisponivel = await conteudoDisponivel();
     await carregarEdicoes();
     if (autorAtualEhProprietario()) await carregarAutores(); else autores = [];
     if (!podePlataforma()) limparEstadoPlataforma();
@@ -1639,11 +1672,13 @@
       ["painel", "Painel"], ["pesquisa", "Pesquisa"], ["lixeira", "Lixeira"],
       ["versoes", "Versões"], ["auditoria", "Auditoria"], ["definicoes", "Definições"]
     ];
+    if (podeConteudo()) subabas.push(["conteudo", "Conteúdo"]);
+    if (pSub === "conteudo" && !podeConteudo()) pSub = "painel";
     var nav = '<nav class="admin-subabas" aria-label="Secções da Plataforma">' + subabas.map(function (s) {
       var ativa = pSub === s[0];
       return '<button class="admin-subaba' + (ativa ? " admin-subaba--ativa" : "") + '" type="button" data-psub="' + s[0] + '" aria-pressed="' + (ativa ? "true" : "false") + '">' + s[1] + "</button>";
     }).join("") + "</nav>";
-    if (!pPainel && pSub !== "pesquisa") {
+    if (!pPainel && pSub !== "pesquisa" && pSub !== "conteudo") {
       return nav + '<div class="vazio"><p class="kicker">A carregar a Plataforma…</p></div>';
     }
     var corpo;
@@ -1652,6 +1687,7 @@
     else if (pSub === "versoes") corpo = htmlPlataformaVersoes();
     else if (pSub === "auditoria") corpo = htmlPlataformaAuditoria();
     else if (pSub === "definicoes") corpo = htmlPlataformaDefinicoes();
+    else if (pSub === "conteudo") corpo = htmlPlataformaConteudo();
     else corpo = htmlPlataformaPainel();
     return nav + corpo;
   }
@@ -1686,7 +1722,7 @@
         }).join("") + "</ul>"
       : '<div class="vazio"><p>Ainda não há atividade registada.</p></div>';
 
-    return '<p class="admin-intro">Estado do caderno em tempo real. Aqui tens a lixeira, as versões de cada edição, a auditoria de alterações e as definições do site (aviso global e manutenção). Só o proprietário vê esta área; os tipsters continuam a ver apenas as suas edições.</p>' +
+    return '<p class="admin-intro">Estado do caderno em tempo real. Aqui tens a lixeira, as versões de cada edição, a auditoria de alterações, as definições do site (aviso global e manutenção) e a exportação/importação do conteúdo editorial em JSON. Só o proprietário vê esta área; os tipsters continuam a ver apenas as suas edições.</p>' +
       cartoes +
       '<div class="admin-secao-cabeca"><h2>Atividade recente</h2></div>' +
       listaAtividade;
@@ -1851,10 +1887,10 @@
 
   function htmlPlataformaAuditoria() {
     var ent = pAuditoria.entidade || "";
-    var opcoesEnt = [["", "Todas as entidades"], ["edition", "Edições"], ["tip", "Palpites"], ["autor", "Autores"], ["admin_email", "Emails"], ["definicao", "Definições"]].map(function (o) {
+    var opcoesEnt = [["", "Todas as entidades"], ["edition", "Edições"], ["tip", "Palpites"], ["autor", "Autores"], ["admin_email", "Emails"], ["definicao", "Definições"], ["conteudo", "Conteúdo"]].map(function (o) {
       return '<option value="' + o[0] + '"' + (ent === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
     }).join("");
-    var html = '<p class="admin-intro">Registo de quem fez o quê e quando (edições, palpites, autores, emails e definições). A auditoria é só de leitura e nunca é apagada; na eliminação definitiva de uma edição, o conteúdo dos dados é apagado mas o registo fica.</p>' +
+    var html = '<p class="admin-intro">Registo de quem fez o quê e quando (edições, palpites, autores, emails, definições e exportação/importação de conteúdo). A auditoria é só de leitura e nunca é apagada; na eliminação definitiva de uma edição, o conteúdo dos dados é apagado mas o registo fica.</p>' +
       '<form id="form-auditoria" class="admin-form admin-form-auditoria" novalidate>' +
         '<div class="campo"><label for="aud-entidade">Entidade</label><select id="aud-entidade">' + opcoesEnt + "</select></div>" +
         '<div class="campo"><label for="aud-termo">Pesquisar</label><input id="aud-termo" type="search" autocomplete="off" value="' + esc(pAuditoria.termo || "") + '" placeholder="email, ação, n.º de edição…"></div>' +
@@ -1917,6 +1953,287 @@
         '<p class="erro" id="admin-erro-def-manutencao" role="alert"></p>' +
         '<div class="admin-form-acoes"><button class="botao botao--acento" type="submit"' + des + ">Guardar manutenção</button></div>" +
       "</form>";
+  }
+
+  function nomeFicheiroConteudo() {
+    return "o-caderno-conteudo-" + hojeLisboa() + "-" + horaLisboa().replace(":", "") + ".json";
+  }
+
+  function resumoFicheiroConteudo(obj) {
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return { erro: "O ficheiro tem de conter um objeto JSON." };
+    if (obj.formato !== "o-caderno-conteudo") return { erro: "Este ficheiro não é uma exportação de conteúdo do O Caderno." };
+    if (obj.versao !== 1) return { erro: "Versão de formato não suportada (esperada: 1)." };
+    if (!Array.isArray(obj.autores)) return { erro: 'Falta a lista "autores".' };
+    if (!Array.isArray(obj.definicoes)) return { erro: 'Falta a lista "definicoes".' };
+    if (!Array.isArray(obj.edicoes)) return { erro: 'Falta a lista "edicoes".' };
+    var palpites = 0;
+    for (var i = 0; i < obj.edicoes.length; i++) {
+      var ed = obj.edicoes[i];
+      if (!ed || typeof ed !== "object" || Array.isArray(ed) || !Array.isArray(ed.tips)) {
+        return { erro: "A edição " + (i + 1) + ' não tem a lista "tips".' };
+      }
+      palpites += ed.tips.length;
+    }
+    return {
+      autores: obj.autores.length,
+      definicoes: obj.definicoes.length,
+      edicoes: obj.edicoes.length,
+      palpites: palpites,
+      exportado_em: obj.exportado_em || "",
+      exportado_por: obj.exportado_por || ""
+    };
+  }
+
+  function textoResumoFicheiro(r) {
+    if (!r) return "";
+    function n(v, sing, plur) {
+      var x = Number(v) || 0;
+      return x + " " + (x === 1 ? sing : plur);
+    }
+    return n(r.edicoes, "edição", "edições") + " · " +
+      n(r.palpites, "palpite", "palpites") + " · " +
+      n(r.autores, "autor", "autores") + " · " +
+      n(r.definicoes, "definição", "definições");
+  }
+
+  function descarregarFicheiroConteudo(nome, obj) {
+    var texto = JSON.stringify(obj, null, 2) + "\n";
+    var blob = new Blob([texto], { type: "application/json;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = nome;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function htmlResumoImportacao(r) {
+    if (!r) return "";
+    var a = r.autores || {}, d = r.definicoes || {}, e = r.edicoes || {}, t = r.palpites || {};
+    function partesDe(g, campos) {
+      var partes = [];
+      campos.forEach(function (par) {
+        var n = Number(g[par[0]]) || 0;
+        if (n > 0) partes.push(n + " " + (n === 1 ? par[1] : par[2]));
+      });
+      return partes.length ? partes.join(" · ") : "sem alterações";
+    }
+    var modo = r.modo === "substituir" ? "Substituir" : "Atualizar";
+    var mudou = Number(a.criados) || Number(a.atualizados) || Number(a.removidos) ||
+      Number(d.atualizadas) || Number(e.criadas) || Number(e.atualizadas) || Number(e.removidas) ||
+      Number(t.criados) || Number(t.atualizados) || Number(t.removidos) || Number(r.versoes_guardadas);
+    var versoes = Number(r.versoes_guardadas) || 0;
+    var exportadoTxt = "";
+    if (r.exportado_em) {
+      exportadoTxt = " · ficheiro exportado em " + fmtQuando(r.exportado_em) + (r.exportado_por ? " por " + r.exportado_por : "");
+    }
+    return '<div class="admin-conteudo-resultado">' +
+      "<h2>Resultado da importação</h2>" +
+      '<p class="campo-ajuda">Modo ' + esc(modo) + esc(exportadoTxt) + "</p>" +
+      (mudou ? "" : '<p class="admin-conteudo-feito" role="status">Nenhuma alteração: o ficheiro coincide com o estado atual do Caderno.</p>') +
+      '<dl class="admin-aud-diff admin-conteudo-resumo">' +
+        "<div><dt>Autores</dt><dd>" + esc(partesDe(a, [
+          ["criados", "criado", "criados"], ["atualizados", "atualizado", "atualizados"],
+          ["sem_alteracao", "sem alteração", "sem alteração"],
+          ["removidos", "removido", "removidos"],
+          ["preservados_com_acesso", "preservado com acesso", "preservados com acesso"]
+        ])) + "</dd></div>" +
+        "<div><dt>Definições</dt><dd>" + esc(partesDe(d, [
+          ["atualizadas", "atualizada", "atualizadas"], ["sem_alteracao", "sem alteração", "sem alteração"]
+        ])) + "</dd></div>" +
+        "<div><dt>Edições</dt><dd>" + esc(partesDe(e, [
+          ["criadas", "criada", "criadas"], ["atualizadas", "atualizada", "atualizadas"],
+          ["sem_alteracao", "sem alteração", "sem alteração"], ["removidas", "removida", "removidas"]
+        ])) + "</dd></div>" +
+        "<div><dt>Palpites</dt><dd>" + esc(partesDe(t, [
+          ["criados", "criado", "criados"], ["atualizados", "atualizado", "atualizados"],
+          ["sem_alteracao", "sem alteração", "sem alteração"], ["removidos", "removido", "removidos"]
+        ])) + "</dd></div>" +
+        "<div><dt>Versões</dt><dd>" + (versoes > 0
+          ? esc(versoes + (versoes === 1 ? " guardada antes de importar" : " guardadas antes de importar"))
+          : "nenhuma guardada") + "</dd></div>" +
+      "</dl>" +
+    "</div>";
+  }
+
+  function htmlPlataformaConteudo() {
+    if (!podeConteudo()) {
+      return '<div class="vazio"><p>A exportação e importação de conteúdo precisa da migração <code>20261229000006_exportar_restaurar.sql</code> e da capacidade <code>plataforma.conteudo</code>.</p></div>';
+    }
+    var c = pConteudo;
+    var html = '<div class="admin-conteudo">' +
+      '<p class="admin-intro">Exporta o conteúdo editorial num ficheiro JSON legível e volta a importá-lo mais tarde ou noutro projeto. O ficheiro inclui autores públicos, definições, edições (incluindo as da lixeira) e palpites. <strong>Não é um backup completo:</strong> contas de leitor, talões, emails de acesso da equipa, sessões, versões e auditoria ficam de fora e só existem no backup encriptado (<code>supabase/BACKUPS.md</code>).</p>' +
+      '<section class="admin-form admin-cartao admin-conteudo-cartao">' +
+        "<h2>Exportar conteúdo</h2>" +
+        '<p class="campo-ajuda">Descarrega um ficheiro <code>o-caderno-conteudo-AAAA-MM-DD-HHMM.json</code> com o estado atual do Caderno. A exportação fica registada na auditoria.</p>' +
+        (c.ultimaExportacao
+          ? '<p class="admin-conteudo-feito" role="status">Última exportação: ' + esc(fmtQuando(c.ultimaExportacao.em)) + " · " + esc(textoResumoFicheiro(c.ultimaExportacao.resumo)) + "</p>"
+          : "") +
+        (c.erroExportacao ? '<p class="erro" role="alert">' + esc(c.erroExportacao) + "</p>" : "") +
+        '<div class="admin-form-acoes"><button class="botao botao--acento" type="button" data-conteudo-exportar' + (c.exportando ? " disabled" : "") + ">" + (c.exportando ? "A exportar…" : "Exportar conteúdo (JSON)") + "</button></div>" +
+      "</section>" +
+      '<section class="admin-form admin-cartao admin-conteudo-cartao">' +
+        "<h2>Importar conteúdo</h2>" +
+        '<p class="campo-ajuda">O ficheiro é validado por inteiro antes de alterar a base; se algo falhar, nada muda. As edições existentes que vão ser alteradas guardam primeiro o estado atual como versão (motivo <em>antes de importar</em>). Uma importação sem diferenças não cria versões nem altera dados.</p>' +
+        '<div class="campo"><label for="conteudo-ficheiro">Ficheiro JSON exportado</label>' +
+          '<input id="conteudo-ficheiro" type="file" accept=".json,application/json"' + (c.importando ? " disabled" : "") + "></div>";
+    if (c.ficheiroNome) {
+      if (c.lendoFicheiro) {
+        html += '<p class="admin-conteudo-feito">A ler ' + esc(c.ficheiroNome) + "…</p>";
+      } else if (c.erroFicheiro) {
+        html += '<p class="erro" role="alert">' + esc(c.erroFicheiro) + "</p>";
+      } else if (c.ficheiroObj) {
+        var r = c.resumoFicheiro || {};
+        html += '<div class="admin-conteudo-ficheiro">' +
+          "<strong>" + esc(c.ficheiroNome) + "</strong>" +
+          "<span>" + esc(textoResumoFicheiro(r)) +
+            (r.exportado_em ? " · exportado em " + esc(fmtQuando(r.exportado_em)) : "") +
+            (r.exportado_por ? " por " + esc(r.exportado_por) : "") +
+          "</span>" +
+        "</div>";
+      }
+    }
+    html += '<div class="campo"><label for="conteudo-modo">Modo de importação</label>' +
+        '<select id="conteudo-modo"' + (c.importando ? " disabled" : "") + ">" +
+          '<option value="atualizar"' + (c.modo !== "substituir" ? " selected" : "") + ">Atualizar — cria ou atualiza o que está no ficheiro; o resto fica como está</option>" +
+          '<option value="substituir"' + (c.modo === "substituir" ? " selected" : "") + ">Substituir — remove edições e autores que não estão no ficheiro</option>" +
+        "</select></div>";
+    if (c.modo === "substituir") {
+      html += '<div class="campo admin-conteudo-confirmar"><label for="conteudo-confirmacao">Confirmação para substituir</label>' +
+        '<input id="conteudo-confirmacao" type="text" autocomplete="off" spellcheck="false" placeholder="Escreve SUBSTITUIR" value="' + esc(c.confirmacao || "") + '"' + (c.importando ? " disabled" : "") + ">" +
+        '<p class="campo-ajuda">O modo Substituir apaga as edições e os autores que não estão no ficheiro (autores com acesso de equipa ficam preservados) e é recusado se houver talões de leitores ligados a palpites a remover. Escreve <strong>SUBSTITUIR</strong> para ativar o botão.</p></div>';
+    }
+    var substituirOk = c.modo !== "substituir" || String(c.confirmacao || "").trim().toUpperCase() === "SUBSTITUIR";
+    var podeImportar = !!c.ficheiroObj && !c.importando && substituirOk;
+    html += '<p class="erro" id="admin-erro-conteudo-importar" role="alert">' + esc(c.erroImportacao || "") + "</p>" +
+      '<div class="admin-form-acoes"><button class="botao botao--acento" id="conteudo-importar" type="button" data-conteudo-importar' + (podeImportar ? "" : " disabled") + ">" + (c.importando ? "A importar…" : "Importar ficheiro") + "</button></div>" +
+      htmlResumoImportacao(c.resultado) +
+      "</section>" +
+    "</div>";
+    return html;
+  }
+
+  function lerFicheiroConteudo(file) {
+    var seq = (pConteudo.seq || 0) + 1;
+    pConteudo.seq = seq;
+    pConteudo.ficheiroNome = file ? file.name : "";
+    pConteudo.ficheiroObj = null;
+    pConteudo.resumoFicheiro = null;
+    pConteudo.erroFicheiro = "";
+    pConteudo.lendoFicheiro = false;
+    pConteudo.erroImportacao = "";
+    pConteudo.resultado = null;
+    pConteudo.confirmacao = "";
+    if (!file) { render(); return; }
+    if (file.size > 10 * 1024 * 1024) {
+      pConteudo.erroFicheiro = "O ficheiro tem mais de 10 MB (limite da importação).";
+      render();
+      return;
+    }
+    pConteudo.lendoFicheiro = true;
+    render();
+    var leitor = new FileReader();
+    leitor.onerror = function () {
+      if (pConteudo.seq !== seq) return;
+      pConteudo.lendoFicheiro = false;
+      pConteudo.erroFicheiro = "Não foi possível ler o ficheiro.";
+      if (vista === "painel") render();
+    };
+    leitor.onload = function () {
+      if (pConteudo.seq !== seq) return;
+      pConteudo.lendoFicheiro = false;
+      var obj;
+      try {
+        obj = JSON.parse(String(leitor.result || "").replace(/^\uFEFF/, ""));
+      } catch (err) {
+        pConteudo.erroFicheiro = "O ficheiro não é JSON válido" + (err && err.message ? ": " + err.message : ".");
+        if (vista === "painel") render();
+        return;
+      }
+      var resumo = resumoFicheiroConteudo(obj);
+      if (resumo.erro) {
+        pConteudo.erroFicheiro = resumo.erro;
+      } else {
+        pConteudo.ficheiroObj = obj;
+        pConteudo.resumoFicheiro = resumo;
+      }
+      if (vista === "painel") render();
+    };
+    leitor.readAsText(file, "utf-8");
+  }
+
+  async function exportarConteudo() {
+    if (pConteudo.exportando || !podeConteudo()) return;
+    pConteudo.exportando = true;
+    pConteudo.erroExportacao = "";
+    render();
+    try {
+      var dados = await pedir("/rest/v1/rpc/admin_exportar_conteudo", { method: "POST", body: "{}" });
+      var resumo = resumoFicheiroConteudo(dados);
+      descarregarFicheiroConteudo(nomeFicheiroConteudo(), dados);
+      pConteudo.ultimaExportacao = {
+        em: (dados && dados.exportado_em) || new Date().toISOString(),
+        resumo: resumo.erro ? { autores: 0, definicoes: 0, edicoes: 0, palpites: 0 } : resumo
+      };
+      pConteudo.exportando = false;
+      mensagem = { tipo: "ok", texto: "Conteúdo exportado. O ficheiro JSON foi descarregado." };
+    } catch (e) {
+      pConteudo.exportando = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      pConteudo.erroExportacao = "Não foi possível exportar: " + (e.message || "erro desconhecido");
+    }
+    render();
+  }
+
+  async function importarConteudo() {
+    if (pConteudo.importando || !podeConteudo()) return;
+    var obj = pConteudo.ficheiroObj;
+    if (!obj) {
+      pConteudo.erroImportacao = "Escolhe primeiro o ficheiro JSON.";
+      render();
+      return;
+    }
+    var modo = pConteudo.modo === "substituir" ? "substituir" : "atualizar";
+    if (modo === "substituir") {
+      if (String(pConteudo.confirmacao || "").trim().toUpperCase() !== "SUBSTITUIR") {
+        pConteudo.erroImportacao = "Para substituir, escreve SUBSTITUIR na caixa de confirmação.";
+        render();
+        return;
+      }
+      if (!window.confirm("Substituir o conteúdo do Caderno pelo ficheiro \"" + pConteudo.ficheiroNome + "\"?\n\nAs edições e os autores que não estão no ficheiro são removidos (autores com acesso de equipa ficam preservados). As edições alteradas guardam primeiro o estado atual como versão. Esta operação é recusada se houver talões de leitores ligados a palpites a remover.")) return;
+    } else {
+      if (!window.confirm("Importar \"" + pConteudo.ficheiroNome + "\" no modo Atualizar?\n\nO que está no ficheiro é criado ou atualizado; as edições que não estão no ficheiro ficam como estão.")) return;
+    }
+    pConteudo.importando = true;
+    pConteudo.erroImportacao = "";
+    pConteudo.resultado = null;
+    render();
+    try {
+      var res = await pedir("/rest/v1/rpc/admin_importar_conteudo", {
+        method: "POST",
+        body: JSON.stringify({ p_dados: obj, p_modo: modo })
+      });
+      pConteudo.resultado = res;
+      pConteudo.importando = false;
+      pConteudo.modo = "atualizar";
+      pConteudo.confirmacao = "";
+      pVersoes = { numero: null, itens: [], carregando: false };
+      pPesquisa = { termo: pPesquisa.termo || "", resultados: null, carregando: false };
+      await Promise.all([
+        carregarEdicoes(),
+        autorAtualEhProprietario() ? carregarAutores() : Promise.resolve()
+      ]);
+      await carregarPlataforma();
+      mensagem = { tipo: "ok", texto: "Conteúdo importado (modo " + (modo === "substituir" ? "Substituir" : "Atualizar") + "). Vê o resumo abaixo." };
+    } catch (e) {
+      pConteudo.importando = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      pConteudo.erroImportacao = "Não foi possível importar: " + (e.message || "erro desconhecido");
+    }
+    render();
   }
 
   async function carregarPlataforma() {
@@ -2168,9 +2485,14 @@
       return;
     }
     if (e.target.closest("[data-atualizar-plataforma]")) { carregarPlataforma(); return; }
+    if (e.target.closest("[data-conteudo-exportar]")) { exportarConteudo(); return; }
+    if (e.target.closest("[data-conteudo-importar]")) { importarConteudo(); return; }
     if ((alvo = e.target.closest("[data-psub]"))) {
       var sub = alvo.getAttribute("data-psub");
-      if (["painel", "pesquisa", "lixeira", "versoes", "auditoria", "definicoes"].indexOf(sub) !== -1) pSub = sub;
+      if (["painel", "pesquisa", "lixeira", "versoes", "auditoria", "definicoes", "conteudo"].indexOf(sub) !== -1) {
+        if (sub === "conteudo" && !podeConteudo()) sub = "painel";
+        pSub = sub;
+      }
       mensagem = null;
       render();
       if (pSub !== "pesquisa" && !pPainel) carregarPlataforma();
@@ -2269,11 +2591,28 @@
       render();
     } else if (e.target && e.target.id === "versoes-edicao") {
       carregarVersoes(e.target.value);
+    } else if (e.target && e.target.id === "conteudo-ficheiro") {
+      var ficheiro = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+      lerFicheiroConteudo(ficheiro);
+    } else if (e.target && e.target.id === "conteudo-modo") {
+      pConteudo.modo = e.target.value === "substituir" ? "substituir" : "atualizar";
+      pConteudo.confirmacao = "";
+      pConteudo.erroImportacao = "";
+      render();
     }
   });
 
   el.admin.addEventListener("input", function (e) {
     if (!e.target || !e.target.getAttribute) return;
+    if (e.target.id === "conteudo-confirmacao") {
+      pConteudo.confirmacao = e.target.value;
+      var btnConteudo = document.getElementById("conteudo-importar");
+      if (btnConteudo) {
+        var confirmado = pConteudo.modo !== "substituir" || String(pConteudo.confirmacao || "").trim().toUpperCase() === "SUBSTITUIR";
+        btnConteudo.disabled = !(pConteudo.ficheiroObj && !pConteudo.importando && confirmado);
+      }
+      return;
+    }
     if (e.target.getAttribute("data-campo") === "id") {
       var bloco = e.target.closest("[data-palpite]");
       var rotulo = bloco && bloco.querySelector("[data-palpite-numero]");
