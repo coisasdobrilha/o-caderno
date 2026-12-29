@@ -1,0 +1,351 @@
+# Plano de ação — fechar fragilidades e consolidar a plataforma
+
+Plano prioritário para corrigir os pontos levantados na avaliação da plataforma: segurança, verificação em produção, continuidade dos backups, testes, integridade dos dados, conformidade, desempenho, usabilidade e evolução do produto.
+
+**Princípios:** manter custo zero, sem dependências de runtime desnecessárias, sem pedidos externos no site público e sem expor segredos no browser ou no repositório. Cada tarefa só fecha quando cumprir o critério de aceitação indicado.
+
+**Legenda:** `P0` bloqueador; `P1` importante antes de crescer; `P2` melhoria com evidência; `P3` condicional, só com justificação.
+
+## Estado (29/12/2026)
+
+- **Feito no repositório e no CI:** H0.1 (escape de todos os campos editoriais no site público + testes de regressão), H1.1 (testes SQL/RLS `01`–`05` + job PostgreSQL no CI), H1.3 (migração `20261230000007_gravacao_atomica.sql` com `admin_guardar_edicao`, integração no `/admin` e testes `05`), parte de H0.2 (CSP em `<meta>`, `tema.js` externo, `_headers` pronto e [`alojamento-e-csp.md`](alojamento-e-csp.md)), parte de H0.6 (`scripts/verificar-backup.ps1`, opções da tarefa e runbook em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md)) e parte de H1.4 (política de privacidade com Brevo e Microsoft/OneDrive, [`rgpd-fornecedores.md`](rgpd-fornecedores.md)).
+- **Pendente em produção / pelo proprietário:** aplicar as migrações 6 e 7 no projeto online e validar (H0.3, H1.3); confirmar o isolamento do tipster (H0.4); restauro de ensaio num projeto novo (H0.5); frase-senha fora do PC, segunda cópia encriptada e verificação de saúde agendada (H0.6); testes em telemóvel (H0.7); verificar a CSP em produção e decidir se migra de alojamento (H0.2); região UE, DPAs, registo por password fechado e revisão jurídica (H1.4). H1.2 (E2E), H1.5 e H1.6 por iniciar.
+
+---
+
+## Resumo por horizonte
+
+| Horizonte | Período | Objetivo | Bloqueia |
+| --- | --- | --- | --- |
+| **H0 — Fechar riscos** | 0–2 semanas | Segurança, verificação live, backups recuperáveis | Convidar mais tipsters ou importar conteúdo externo |
+| **H1 — Qualidade e validação** | 2–6 semanas | Testes repetíveis, gravação atómica, RGPD, testes com leitores | Crescimento organizado e mais automação |
+| **H2 — Crescer com evidência** | 2–3 meses | Desempenho, descoberta/partilha, onboarding, métricas | Investir em aquisição ou novas fases |
+| **H3 — Evolução condicional** | 3–6+ meses | PWA, notificações, liquidação automática, subscrições | Só depois dos gates definidos abaixo |
+
+---
+
+## H0 — Fechar riscos (0–2 semanas)
+
+### H0.1 — Corrigir XSS armazenado no site público `P0`
+
+**Problema:** em `app.js`, campos editoriais (manchete, intro, tese, evento, seleção, mercado, biografia, nome do autor, notas) são inseridos em `innerHTML` sem escape. Como o site público e o `/admin` partilham a mesma origem, um conteúdo injetado pode ler tokens guardados no `localStorage`, incluindo sessões de administração.
+
+**Passos:**
+1. Fazer uma auditoria a todos os pontos de `app.js` que usam `innerHTML`/interpolação de HTML.
+2. Escapar todos os campos vindos da base de dados com `escaparHtml` ou construir essas partes com `textContent`/DOM.
+3. Confirmar que `admin.js` mantém escape consistente em todos os campos e resumos.
+4. Adicionar um teste de regressão que introduza HTML/atributos de evento nos campos editoriais e verifique que são apresentados como texto simples.
+5. Revisar os campos de definições, nomes de autores, slugs e URLs para garantir que não abrem vectores equivalentes.
+
+**Critério de aceitação:** nenhum campo editorial ou de autor é interpretado como HTML no site público; teste de regressão cobre o caso; `node --check` e restantes verificações do CI passam.
+
+**Esforço indicativo:** 0,5–1 dia.
+
+### H0.2 — Ativar CSP e isolar o admin `P0` (com decisão de alojamento)
+
+**Problema:** o GitHub Pages ignora `_headers`; não há CSP ativa. O `/admin` e o site público partilham origem, ampliando o impacto de qualquer XSS.
+
+**Passos:**
+1. Decidir se o site passa para **Cloudflare Pages** ou **Netlify** (planos gratuitos) para aplicar `_headers` com CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy` e `Permissions-Policy`.
+2. Retirar o script inline do tema em `index.html`/`admin.html` para um ficheiro externo, eliminando a necessidade de `'unsafe-inline'` na CSP.
+3. Definir a CSP mínima: `default-src 'self'`; `connect-src` apenas para a Supabase; `font-src 'self'`; `img-src 'self' data:`; `frame-ancestors 'none'`; `form-action 'none'`; sem `unsafe-inline` em scripts.
+4. Se for escolhido domínio próprio, avaliar separar o admin num subdomínio (ex.: `admin.exemplo.pt`) para isolar o `localStorage`.
+5. Atualizar Redirect URLs na Supabase e testar login de autor e de leitor no novo endereço.
+
+**Critério de aceitação:** cabeçalhos de segurança ativos e verificados em produção; login e leitor funcionam após a mudança; nenhum pedido externo novo é introduzido.
+
+**Dependência:** decisão do proprietário sobre manter GitHub Pages (aceitando risco mitigado por escape) ou migrar para Cloudflare Pages/Netlify.
+
+**Esforço indicativo:** 0,5–1 dia.
+
+### H0.3 — Fechar verificação live da migração 6 `P0`
+
+**Problema:** a exportação/importação de conteúdo está implementada e testada localmente, mas a migração `20261229000006_exportar_restaurar.sql` ainda não está aplicada no projeto online.
+
+**Passos:**
+1. Aplicar a migração no SQL Editor da Supabase e confirmar `select public.plataforma_conteudo_ativa();` → `true`.
+2. Abrir **Plataforma → Conteúdo**, exportar o JSON e confirmar autores, definições, edições e palpites.
+3. Reimportar o mesmo ficheiro em modo **Atualizar** e confirmar “sem alterações”, sem versões novas.
+4. Testar um erro de validação com um JSON deliberadamente inválido e confirmar que nada muda.
+5. Confirmar que os registos `conteudo.exportado` e `conteudo.importado` aparecem na Auditoria.
+
+**Critério de aceitação:** migração aplicada, idempotência confirmada, auditoria registada e checklist do `README.md` atualizado.
+
+**Esforço indicativo:** 1–2 horas.
+
+### H0.4 — Confirmar isolamento do tipster e permissões `P0`
+
+**Passos:**
+1. Entrar com o tipster real e confirmar que só vê/edita as edições dele.
+2. Confirmar que não tem acesso a **Autores**, **Plataforma** nem a edições de outros autores (incluindo rascunhos).
+3. Testar desativar e reativar o tipster; confirmar que o acesso é cortado e reposto.
+4. Confirmar que um leitor autenticado não consegue ler rascunhos nem chamar RPCs de administração.
+5. Registar o resultado no checklist do `README.md`.
+
+**Critério de aceitação:** todas as tentativas de acesso indevido são recusadas; checklist atualizado.
+
+**Esforço indicativo:** 1–2 horas.
+
+### H0.5 — Restauro de ensaio num projeto Supabase novo `P0`
+
+**Passos:**
+1. Criar um projeto Supabase novo (região UE) e aplicar as migrações 1–7 por ordem.
+2. Não correr `seed.sql`; limpar as linhas de exemplo de `public`.
+3. Restaurar o backup mais recente com `psql --single-transaction -v ON_ERROR_STOP=1 -f dados.sql` conforme `supabase/BACKUPS.md`.
+4. Confirmar contagens do manifesto e testar: site público, login de leitor com Livro sincronizado, login de proprietário, Plataforma e Conteúdo.
+5. Registar data, ficheiro usado, resultado e apagar o projeto de ensaio no fim.
+
+**Critério de aceitação:** restauro completo bem-sucedido e registado; repetição agendada para o próximo trimestre.
+
+**Dependência:** backups diários a funcionar.
+
+**Esforço indicativo:** 2–4 horas.
+
+### H0.6 — Tornar o backup recuperável e monitorizado `P0/P1`
+
+**Problema:** o backup está encriptado e validado na leitura, mas depende de uma única máquina/OneDrive e de segredos DPAPI; uma falha das 02:00 pode passar despercebida.
+
+**Passos:**
+1. Guardar a **frase-senha GPG** num gestor de palavras-passe independente do PC (e confirmar que é recuperável sem a máquina).
+2. Guardar periodicamente uma **segunda cópia encriptada** fora do OneDrive pessoal (disco externo ou segundo serviço), mantendo a mesma política de retenção/eliminação.
+3. Configurar a tarefa do Agendador para **executar logo que possível após uma execução falhada** e confirmar que corre com o PC ligado/sessão iniciada.
+4. Criar uma verificação simples de saúde: falha se não existir um `o-caderno-*.zip.gpg` com menos de 36 horas ou se a última execução da tarefa tiver resultado diferente de `0`.
+5. Definir rotina trimestral de restauro de ensaio e registo do resultado.
+
+**Critério de aceitação:** frase-senha recuperável fora do PC; duas cópias encriptadas verificadas; verificação de atraso/erro documentada e testada; próximo ensaio de restauro calendarizado.
+
+**Esforço indicativo:** 1–2 horas de configuração + teste.
+
+### H0.7 — Testes reais no telemóvel `P0`
+
+**Passos:**
+1. Percorrer no telemóvel: edição de hoje, arquivo, autores, registo de talão, Livro local, exportação, conta de leitor com ligação mágica, migração de talões locais e páginas legais.
+2. Testar também o `/admin` no telemóvel (login, criar rascunho, editar palpite, guardar) ou assumir explicitamente que a edição é só em desktop.
+3. Registar problemas de toque, overflow, foco, diálogos e desempenho.
+4. Corrigir bloqueadores e repetir.
+
+**Critério de aceitação:** pelo menos os percursos de leitor funcionam sem bloqueios num iPhone e num Android; resultados registados.
+
+**Esforço indicativo:** 2–3 horas.
+
+---
+
+## H1 — Qualidade e validação (2–6 semanas)
+
+### H1.1 — Testes SQL/RLS versionados no repositório `P1`
+
+**Problema:** o teste da migração 6 foi executado apenas num PostgreSQL temporário e não ficou no projeto.
+
+**Passos:**
+1. Criar `supabase/tests/` com testes SQL executáveis numa base nova.
+2. Cobrir: RLS por papel (anónimo, leitor, tipster, proprietário), funções de capacidade, numeração, lixeira/versões, contas de leitor, `apagar_conta()` e importação/exportação de conteúdo (casos válidos e inválidos).
+3. Adicionar job de CI com serviço PostgreSQL que aplica as migrações 1–7 e corre os testes.
+4. Manter os testes determinísticos, sem depender de dados de produção.
+
+**Critério de aceitação:** CI falha se uma regra de RLS/RPC regredir; suite verde em `main`.
+
+**Esforço indicativo:** 2–3 dias.
+
+### H1.2 — Testes de browser/E2E mínimos `P1`
+
+**Passos:**
+1. Adicionar Playwright (apenas em desenvolvimento/CI; o site continua sem build).
+2. Cobrir os percursos críticos: carregar edição, registar talão local, exportar Livro, login de leitor, login admin, criar/guardar rascunho, publicar, importar JSON inválido.
+3. Correr no CI com a base de testes ou um mock controlado.
+4. Incluir teste de regressão XSS (conteúdo com HTML aparece como texto).
+
+**Critério de aceitação:** percursos críticos protegidos por testes automáticos; execução estável e rápida.
+
+**Esforço indicativo:** 2–4 dias.
+
+### H1.3 — Gravação atómica de edição e palpites `P1`
+
+**Problema:** guardar no `/admin` faz vários pedidos REST separados; uma falha a meio pode deixar estado parcial. Também não há deteção de edição concorrente.
+
+**Passos:**
+1. Criar uma RPC transacional, por exemplo `admin_guardar_edicao(dados, modo)`, que valide edição e palpites, guarde a versão `guardar` antes de alterar e aplique tudo ou nada.
+2. Manter as regras de autorização: tipster só nas próprias edições; proprietário em todas; ID de palpite de outra edição continua a falhar.
+3. Introduzir deteção simples de concorrência (versão/`atualizado_em` esperado) para avisar em vez de sobrescrever silenciosamente.
+4. Adicionar testes SQL/E2E para falhas a meio e para remoção de palpite com `bets` associadas.
+
+**Critério de aceitação:** nenhum estado parcial em caso de erro; concorrência devolve mensagem clara e não perde trabalho.
+
+**Esforço indicativo:** 1–2 dias.
+
+### H1.4 — RGPD, privacidade e fornecedores `P1`
+
+**Passos:**
+1. Atualizar a política de privacidade para mencionar **Brevo** (envio de emails) e **Microsoft/OneDrive** (backups encriptados), além de Supabase e GitHub Pages.
+2. Confirmar a região UE do projeto Supabase e arquivar/verificar os DPAs aplicáveis (Supabase, Brevo, GitHub/Microsoft).
+3. Confirmar se o registo por email/password está fechado na API da Supabase; se não for possível separar, documentar o risco e monitorizar contas.
+4. Rever limites de pedidos de ligação mágica e logs da Brevo; ponderar proteção contra abuso se o site abrir ao público.
+5. Marcar revisão jurídica dos textos legais com apoio profissional antes de lançamento comercial.
+
+**Critério de aceitação:** política atualizada e publicada; fornecedores e região documentados; pendências legais registadas no checklist.
+
+**Esforço indicativo:** 2–4 horas + revisão externa.
+
+### H1.5 — Validação com leitores e métricas base `P1`
+
+**Passos:**
+1. Sessões de teste com 10–20 leitores usando o guião em `docs/partilha-e-feedback.md`.
+2. Medir sem rastreio: contas criadas, contas que registam pelo menos um talão, talões por conta, regresso em 7 dias (contagens agregadas na base), edições publicadas por semana, erros de envio de email.
+3. Registar tempo até ao primeiro talão e principais dúvidas.
+4. Definir uma linha de base e uma revisão mensal simples.
+
+**Critério de aceitação:** baseline registada; pelo menos 8/10 participantes concluem as tarefas principais sem ajuda; prioridades de UX tiradas dos dados.
+
+**Esforço indicativo:** 1–2 semanas de recolha + 1 dia de análise.
+
+### H1.6 — Onboarding de tipster e pré-visualização `P1/P2`
+
+**Passos:**
+1. Escrever um guia curto (1 página) para tipsters: entrar, criar rascunho, agendar, publicar, liquidar e pedir ajuda.
+2. Adicionar no editor uma pré-visualização “ver como leitor” antes de publicar (ou abrir a edição em rascunho num modo de leitura seguro).
+3. Reforçar avisos de alterações não guardadas e mensagens de erro de publicação.
+4. Confirmar que o tipster não vê áreas de administração desnecessárias.
+
+**Critério de aceitação:** um tipster novo publica uma edição de teste sem ajuda em menos de 15 minutos; guia disponível no repositório.
+
+**Esforço indicativo:** 1–2 dias.
+
+---
+
+## H2 — Crescer com evidência (2–3 meses)
+
+### H2.1 — Desempenho do arquivo e payload público `P2`
+
+**Problema:** o site público descarrega todas as edições e palpites em cada carregamento, com `no-store`.
+
+**Passos:**
+1. Medir o tamanho atual da resposta pública e o tempo de carregamento em 4G simulado.
+2. Quando o arquivo se aproximar de ~100–200 edições ou o payload público ultrapassar ~300 KB, dividir: edição atual + resumos do arquivo + detalhe por edição.
+3. Adicionar cache HTTP adequado para conteúdo publicado (ETag/`Cache-Control`) sem comprometer atualizações imediatas.
+4. Adicionar `preload` da fonte principal e avaliar reduzir variantes de fonte.
+
+**Critério de aceitação:** LCP aceitável em telemóvel intermédio; payload inicial controlado mesmo com arquivo grande.
+
+**Esforço indicativo:** 1–3 dias (condicional ao volume).
+
+### H2.2 — Fallback `data.js` previsível `P2`
+
+**Problema:** `data.js` é uma cópia estática antiga e pode mostrar conteúdo desatualizado se a Supabase falhar.
+
+**Passos:**
+1. Adicionar um script seguro para regenerar `data.js` a partir do conteúdo público atual (sem segredos), com validação e sem substituir silenciosamente o arquivo.
+2. Definir periodicidade (por exemplo, semanal) ou executar após edições importantes.
+3. Se a base falhar, mostrar um aviso discreto de “cópia de emergência” para não induzir em erro.
+
+**Critério de aceitação:** fallback atualizado periodicamente e teste de regressão do modo offline.
+
+**Esforço indicativo:** 1–2 dias.
+
+### H2.3 — Descoberta, partilha e SEO `P2`
+
+**Problema:** rotas com `#/...` num único HTML têm fraca indexação por edição e metadados genéricos de partilha.
+
+**Passos:**
+1. Definir se o crescimento orgânico é prioridade.
+2. Se sim, gerar páginas estáticas por edição (ou usar edge/Cloudflare Pages) com `title`, `description`, canonical, Open Graph e sitemap.
+3. Manter o SPA ou migrar progressivamente, sem duplicar fontes de verdade.
+4. Se não for prioridade, documentar a limitação e não investir agora.
+
+**Critério de aceitação:** cada edição publicada tem URL partilhável com título/descrição próprios e pré-visualização social.
+
+**Esforço indicativo:** 3–5 dias (condicional).
+
+### H2.4 — Continuidade organizacional `P2`
+
+**Passos:**
+1. Adicionar um segundo proprietário ativo quando houver pessoa de confiança.
+2. Criar runbook de emergência: onde estão as chaves, como restaurar, como desligar manutenção, como responder a incidente.
+3. Confirmar que o proprietário consegue recuperar acesso sem depender de um único email/sessão.
+4. Rever trimestralmente acessos, backups e checklist.
+
+**Critério de aceitação:** outra pessoa consegue executar restauro e operações básicas seguindo o runbook.
+
+**Esforço indicativo:** 0,5–1 dia.
+
+### H2.5 — Domínio próprio e entregabilidade `P2`
+
+**Passos:**
+1. Registar domínio próprio quando fizer sentido (custo anual baixo).
+2. Autenticar o domínio na Brevo (SPF/DKIM/DMARC) para melhorar entrega e reduzir spam.
+3. Migrar URLs e atualizar Redirect URLs na Supabase.
+4. Manter HTTPS e HSTS através do alojamento escolhido.
+
+**Critério de aceitação:** emails de autores e leitores entregues com domínio autenticado; site no domínio próprio sem quebras.
+
+**Esforço indicativo:** 0,5–1 dia + custo do domínio.
+
+---
+
+## H3 — Evolução condicional (3–6+ meses)
+
+Só avançar com os gates definidos abaixo.
+
+### H3.1 — PWA e experiência offline `P3`
+
+- Adicionar manifest/service worker apenas se os dados de telemóvel mostrarem retorno recorrente e necessidade offline.
+- Cuidado com cache de conteúdo dinâmico e com o fallback `data.js`.
+
+### H3.2 — Notificações `P3`
+
+- Email ou push para novas edições/palpites apenas se houver base de leitores recorrente.
+- Definir consentimento, frequência e opção de cancelamento; evitar custo e spam.
+
+### H3.3 — Liquidação automática de palpites `P3`
+
+- Só com fonte de resultados fiável/licenciada, regras claras de mercados e tratamento de erros/auditoria.
+- Manter sempre aprovação ou revisão humana numa primeira fase.
+
+### H3.4 — Subscrições e faturação (Fase 4) `P3`
+
+- Adiar até existir evidência de retenção e valor percebido.
+- Antes de construir: definir entidade/fiscalidade, fornecedor de pagamentos, reembolsos, suporte, requisitos legais, Edge Functions para segredos, webhooks idempotentes e entitlement por RLS.
+- Critério ilustrativo a definir com o proprietário: 4 semanas consecutivas de uso recorrente, um núcleo estável de leitores ativos e conversão para conta/talões que torne plausível cobrar.
+
+---
+
+## Gates de decisão
+
+| Gate | Condição para avançar |
+| --- | --- |
+| **Convidar mais tipsters / importar JSON externo** | H0.1, H0.3, H0.4 e H0.6 concluídos |
+| **Divulgar publicamente e crescer** | H0 completo + H1.1, H1.3 e H1.4 concluídos |
+| **Investir em SEO/performance/PWA** | Métricas de H1.5 recolhidas e prioridade confirmada |
+| **Iniciar Fase 4 (subscrições)** | H1 completo, H2.4 concluído e evidência de retenção/valor |
+
+---
+
+## Checklist de acompanhamento
+
+### H0
+- [x] H0.1 Corrigir XSS no site público + teste de regressão
+- [ ] H0.2 Ativar CSP e decidir isolamento do admin — CSP em `<meta>` e `tema.js` feitos; falta verificar em produção e decidir manter GitHub Pages ou migrar (ver [`alojamento-e-csp.md`](alojamento-e-csp.md))
+- [ ] H0.3 Aplicar migração 6 e testar exportar/reimportar
+- [ ] H0.4 Confirmar isolamento de tipster e permissões
+- [ ] H0.5 Restauro de ensaio num projeto novo
+- [ ] H0.6 Frase-senha recuperável, segunda cópia e alerta de backup — `scripts/verificar-backup.ps1` feito e testado; faltam frase-senha fora do PC, segunda cópia fora do OneDrive e agendar a verificação/opções da tarefa
+- [ ] H0.7 Testes reais no telemóvel
+
+### H1
+- [ ] H1.1 Testes SQL/RLS no repositório e CI — testes `01`–`05`, bootstrap e job PostgreSQL no CI adicionados; falta confirmar a execução verde em `main`
+- [ ] H1.2 Testes E2E mínimos
+- [ ] H1.3 Gravação atómica de edições e palpites — migração 7, integração no `/admin` e testes SQL feitos; falta aplicar no projeto online e validar
+- [ ] H1.4 RGPD, privacidade e fornecedores — política e [`rgpd-fornecedores.md`](rgpd-fornecedores.md) atualizados; faltam região UE, DPAs, registo por password fechado e revisão jurídica
+- [ ] H1.5 Validação com leitores e métricas base
+- [ ] H1.6 Onboarding de tipster e pré-visualização
+
+### H2
+- [ ] H2.1 Desempenho do arquivo e payload público
+- [ ] H2.2 Fallback `data.js` previsível
+- [ ] H2.3 Descoberta, partilha e SEO
+- [ ] H2.4 Continuidade organizacional
+- [ ] H2.5 Domínio próprio e entregabilidade
+
+### H3
+- [ ] H3.1 PWA/offline (condicional)
+- [ ] H3.2 Notificações (condicional)
+- [ ] H3.3 Liquidação automática (condicional)
+- [ ] H3.4 Subscrições/faturação (condicional)

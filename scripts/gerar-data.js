@@ -220,8 +220,8 @@ function main() {
     });
     fs.writeFileSync(caminho, html, "utf8");
   }
-  atualizarVersoes("index.html", ["styles.css", "config.js", "data.js", "app.js"]);
-  atualizarVersoes("admin.html", ["styles.css", "config.js", "admin.js"]);
+  atualizarVersoes("index.html", ["styles.css", "tema.js", "config.js", "data.js", "app.js"]);
+  atualizarVersoes("admin.html", ["styles.css", "tema.js", "config.js", "admin.js"]);
 
   const reais = edicoes.filter((e) => !e.demo);
   const demos = edicoes.filter((e) => e.demo);

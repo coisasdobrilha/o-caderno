@@ -53,6 +53,7 @@
   var pCarregando = false;
   var guardandoDefinicao = false;
   var plataformaConteudoDisponivel = false;
+  var edicaoAtomicaDisponivel = false;
   function novoEstadoConteudo() {
     return {
       exportando: false, importando: false,
@@ -478,6 +479,16 @@
     }
   }
 
+  async function guardarAtomicaDisponivel() {
+    try {
+      var ativo = await pedir("/rest/v1/rpc/guardar_edicao_atomica_ativa", { method: "POST", body: "{}" });
+      return ativo === true;
+    } catch (e) {
+      if (e && (e.status === 404 || /could not find|does not exist|schema cache|PGRST202/i.test(e.message || ""))) return false;
+      throw e;
+    }
+  }
+
   function limparEstadoPlataforma() {
     pSub = "painel";
     pPainel = null;
@@ -524,6 +535,7 @@
       autorAtual = eu;
       emailAdmin = eu.email || emailAdmin;
       plataformaConteudoDisponivel = await conteudoDisponivel();
+      edicaoAtomicaDisponivel = await guardarAtomicaDisponivel();
       await carregarEdicoes();
       if (autorAtualEhProprietario()) await carregarAutores();
       else autores = [];
@@ -583,6 +595,7 @@
     edicoes = [];
     migracaoEmFalta = "";
     plataformaConteudoDisponivel = false;
+    edicaoAtomicaDisponivel = false;
     limparEstadoPlataforma();
     vista = "login";
     mensagem = null;
@@ -662,7 +675,8 @@
         manchete: "", intro: "", nota: "",
         publicado: false, publicado_em: null, agendarPara: "",
         tips: [novaTip(idPalpite)],
-        _novo: true
+        _novo: true,
+        _versao: null
       };
       vista = "editor";
       mensagem = null;
@@ -700,7 +714,8 @@
           estado: t.estado, notaEstado: t.nota_estado || ""
         };
       }),
-      _novo: false
+      _novo: false,
+      _versao: ed.atualizado_em || null
     };
     vista = "editor";
     mensagem = null;
@@ -1307,82 +1322,102 @@
         return;
       }
 
-      // Guarda o estado atual como versão (snapshot de edição + palpites) antes de alterar.
-      if (!rascunho._novo) {
-        await pedir("/rest/v1/rpc/admin_guardar_versao", { method: "POST", body: JSON.stringify({ p_numero: Number(numero) }) });
-      }
-
-      var corpoEdicao = {
-        autor_id: dados.autor_id, data: dados.data, hora: dados.hora,
-        manchete: dados.manchete, intro: dados.intro, nota: dados.nota,
-        publicado: alvo.publicado, publicado_em: alvo.publicado_em
-      };
-      var respostaEdicao;
-      if (rascunho._novo) {
-        corpoEdicao.numero = numero;
-        respostaEdicao = await pedir("/rest/v1/editions", {
-          method: "POST",
-          headers: { Prefer: "return=representation" },
-          body: JSON.stringify(corpoEdicao)
-        });
-        // A partir daqui a edição já existe: uma nova tentativa tem de atualizar, não inserir.
-        rascunho._novo = false;
-      } else {
-        respostaEdicao = await pedir("/rest/v1/editions?numero=eq." + encodeURIComponent(numero), {
-          method: "PATCH",
-          headers: { Prefer: "return=representation" },
-          body: JSON.stringify(corpoEdicao)
-        });
-      }
-      if (Array.isArray(respostaEdicao) && respostaEdicao.length === 0) {
-        throw new Error("A edição não foi guardada (sem permissão ou já não existe).");
-      }
-
-      var tipsOriginais = original ? (original.tips || []) : [];
-      var idsOriginais = {};
-      tipsOriginais.forEach(function (t) { idsOriginais[String(t.id)] = true; });
-      var novos = [], existentes = [];
-      dados.tips.forEach(function (t, i) {
-        var linha = {
-          id: t.id, edicao: numero, ordem: i, destaque: t.destaque,
+      var avisoRemocao = "";
+      var linhasTips = dados.tips.map(function (t, i) {
+        return {
+          id: t.id, ordem: i, destaque: !!t.destaque,
           unidades: Number(t.unidades), competicao: t.competicao, evento: t.evento,
           mercado: t.mercado, selecao: t.selecao, odd_ref: Number(t.odd), hora_ref: t.horaRef,
           risco: t.risco, tese: t.tese, estado: t.estado, nota_estado: t.notaEstado
         };
-        if (idsOriginais[String(t.id)]) existentes.push(linha);
-        else novos.push(linha);
       });
-      if (novos.length) {
-        // Só inserimos palpites novos (nunca upsert): um ID de outra edição falha em vez de a roubar.
-        await pedir("/rest/v1/tips", {
-          method: "POST",
-          headers: { Prefer: "return=representation" },
-          body: JSON.stringify(novos)
-        });
-      }
-      for (var j = 0; j < existentes.length; j++) {
-        var camposTip = Object.assign({}, existentes[j]);
-        delete camposTip.id;
-        delete camposTip.edicao;
-        var respostaTip = await pedir(
-          "/rest/v1/tips?id=eq." + encodeURIComponent(existentes[j].id) + "&edicao=eq." + encodeURIComponent(numero),
-          { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(camposTip) }
-        );
-        if (Array.isArray(respostaTip) && respostaTip.length === 0) {
-          throw new Error("O palpite " + existentes[j].id + " não foi atualizado (sem permissão ou já não existe).");
-        }
-      }
 
-      var avisoRemocao = "";
-      if (original) {
-        var atuais = {};
-        dados.tips.forEach(function (t) { atuais[t.id] = true; });
-        var removidos = (original.tips || []).filter(function (t) { return !atuais[String(t.id)]; });
-        for (var i = 0; i < removidos.length; i++) {
-          try {
-            await pedir("/rest/v1/tips?id=eq." + encodeURIComponent(removidos[i].id) + "&edicao=eq." + encodeURIComponent(numero), { method: "DELETE" });
-          } catch (eRem) {
-            avisoRemocao = " O palpite " + removidos[i].id + " não foi removido: " + (eRem.message || "erro");
+      if (edicaoAtomicaDisponivel) {
+        // Migração 7: uma única RPC transacional guarda versão, edição e palpites.
+        var esperado = rascunho._novo ? null : (rascunho._versao || (original && original.atualizado_em) || null);
+        var dadosAtomicos = {
+          numero: Number(numero), autor_id: dados.autor_id,
+          data: dados.data, hora: dados.hora,
+          manchete: dados.manchete, intro: dados.intro, nota: dados.nota,
+          publicado: !!alvo.publicado, publicado_em: alvo.publicado_em || null,
+          tips: linhasTips
+        };
+        await pedir("/rest/v1/rpc/admin_guardar_edicao", {
+          method: "POST",
+          body: JSON.stringify({ p_dados: dadosAtomicos, p_modo: modo, p_esperado: esperado })
+        });
+      } else {
+        // Compatibilidade com bases que ainda não têm a migração 7: pedidos REST separados.
+        if (!rascunho._novo) {
+          await pedir("/rest/v1/rpc/admin_guardar_versao", { method: "POST", body: JSON.stringify({ p_numero: Number(numero) }) });
+        }
+
+        var corpoEdicao = {
+          autor_id: dados.autor_id, data: dados.data, hora: dados.hora,
+          manchete: dados.manchete, intro: dados.intro, nota: dados.nota,
+          publicado: alvo.publicado, publicado_em: alvo.publicado_em
+        };
+        var respostaEdicao;
+        if (rascunho._novo) {
+          corpoEdicao.numero = numero;
+          respostaEdicao = await pedir("/rest/v1/editions", {
+            method: "POST",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify(corpoEdicao)
+          });
+          // A partir daqui a edição já existe: uma nova tentativa tem de atualizar, não inserir.
+          rascunho._novo = false;
+        } else {
+          respostaEdicao = await pedir("/rest/v1/editions?numero=eq." + encodeURIComponent(numero), {
+            method: "PATCH",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify(corpoEdicao)
+          });
+        }
+        if (Array.isArray(respostaEdicao) && respostaEdicao.length === 0) {
+          throw new Error("A edição não foi guardada (sem permissão ou já não existe).");
+        }
+
+        var tipsOriginais = original ? (original.tips || []) : [];
+        var idsOriginais = {};
+        tipsOriginais.forEach(function (t) { idsOriginais[String(t.id)] = true; });
+        var novos = [], existentes = [];
+        linhasTips.forEach(function (t) {
+          var linha = Object.assign({ edicao: numero }, t);
+          if (idsOriginais[String(t.id)]) existentes.push(linha);
+          else novos.push(linha);
+        });
+        if (novos.length) {
+          // Só inserimos palpites novos (nunca upsert): um ID de outra edição falha em vez de a roubar.
+          await pedir("/rest/v1/tips", {
+            method: "POST",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify(novos)
+          });
+        }
+        for (var j = 0; j < existentes.length; j++) {
+          var camposTip = Object.assign({}, existentes[j]);
+          delete camposTip.id;
+          delete camposTip.edicao;
+          var respostaTip = await pedir(
+            "/rest/v1/tips?id=eq." + encodeURIComponent(existentes[j].id) + "&edicao=eq." + encodeURIComponent(numero),
+            { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(camposTip) }
+          );
+          if (Array.isArray(respostaTip) && respostaTip.length === 0) {
+            throw new Error("O palpite " + existentes[j].id + " não foi atualizado (sem permissão ou já não existe).");
+          }
+        }
+
+        if (original) {
+          var atuais = {};
+          dados.tips.forEach(function (t) { atuais[t.id] = true; });
+          var removidos = (original.tips || []).filter(function (t) { return !atuais[String(t.id)]; });
+          for (var i = 0; i < removidos.length; i++) {
+            try {
+              await pedir("/rest/v1/tips?id=eq." + encodeURIComponent(removidos[i].id) + "&edicao=eq." + encodeURIComponent(numero), { method: "DELETE" });
+            } catch (eRem) {
+              avisoRemocao = " O palpite " + removidos[i].id + " não foi removido: " + (eRem.message || "erro");
+            }
           }
         }
       }
@@ -1404,8 +1439,12 @@
       bloquearBotoes(false);
       if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
       var texto = e.message || "erro desconhecido";
-      if (e.code === "23505" || /duplicate key/i.test(texto)) {
-        if (/tips|Key \(id\)/i.test(texto)) texto = "O ID de um palpite já existe noutra edição. Remove esse palpite e volta a adicioná-lo para receber um ID novo. (" + texto + ")";
+      if (e.code === "40001") {
+        texto = texto + " As tuas alterações continuam no formulário; copia-as ou recarrega a edição antes de tentar novamente.";
+      } else if (e.code === "23505" || /duplicate key/i.test(texto)) {
+        if (/já pertence à edição/.test(texto)) {
+          // A RPC transacional já devolve uma mensagem clara (nada foi alterado).
+        } else if (/tips|Key \(id\)/i.test(texto)) texto = "O ID de um palpite já existe noutra edição. Remove esse palpite e volta a adicioná-lo para receber um ID novo. (" + texto + ")";
         else if (/Key \(numero\)/i.test(texto)) texto = "O número de edição já existe. Volta ao painel e cria novamente a edição. (" + texto + ")";
         else texto = "Já existe um registo com esses dados. (" + texto + ")";
       } else if (/row-level security|permission denied/i.test(texto)) {
@@ -1653,6 +1692,7 @@
     autorAtual = eu;
     emailAdmin = eu.email || emailAdmin;
     plataformaConteudoDisponivel = await conteudoDisponivel();
+    edicaoAtomicaDisponivel = await guardarAtomicaDisponivel();
     await carregarEdicoes();
     if (autorAtualEhProprietario()) await carregarAutores(); else autores = [];
     if (!podePlataforma()) limparEstadoPlataforma();

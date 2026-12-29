@@ -38,14 +38,18 @@ jobs:
           node --check admin.js
           node --check config.js
           node --check data.js
+          node --check tema.js
           node --check scripts/gerar-data.js
           node --check scripts/nova-edicao.js
+
+      - name: Testes de regressão (XSS e fallback estático)
+        run: node --test tests/*.test.js
 
       - name: Sintaxe dos scripts PowerShell
         shell: pwsh
         run: |
           $falhou = $false
-          foreach ($f in @('scripts/backup.ps1', 'scripts/decifrar-backup.ps1')) {
+          foreach ($f in @('scripts/backup.ps1', 'scripts/decifrar-backup.ps1', 'scripts/verificar-backup.ps1')) {
             $erros = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $f), [ref]$null, [ref]$erros)
             if ($erros.Count -gt 0) {
@@ -54,3 +58,46 @@ jobs:
             }
           }
           if ($falhou) { exit 1 }
+
+  testes-sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: caderno_teste
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d caderno_teste"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: caderno_teste
+      PGCLIENTENCODING: UTF8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Aplicar bootstrap de teste e migrações
+        run: |
+          psql -q -v ON_ERROR_STOP=1 -f supabase/tests/00_bootstrap.sql >/dev/null
+          for f in supabase/migrations/*.sql; do
+            echo "A aplicar $f"
+            psql -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
+          done
+
+      - name: Testes SQL (RLS, plataforma, contas, conteúdo, gravação atómica)
+        run: |
+          for f in supabase/tests/*.sql; do
+            [ "$(basename "$f")" = "00_bootstrap.sql" ] && continue
+            echo "A testar $f"
+            psql -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
+          done

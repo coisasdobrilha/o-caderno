@@ -2,7 +2,7 @@
 
 Jornal coletivo de apostas: palpites em prosa, contas em linha. Vários tipsters, cada um com assinatura própria, interface só de texto, sem logótipos nem dependências.
 
-**Estado:** online em <https://coisasdobrilha.github.io/o-caderno/>. Edição n.º 13 (26/12/2026) publicada e liquidada (palpite 050, ganha), assinada por Redação. **Fase 1 concluída:** o site lê as edições do Supabase e os autores publicam, agendam, corrigem odds e liquidam em `/admin.html` sem commit nem deploy. O **agendamento de publicação** está ativo (migração `20261227000002_agendamento.sql` aplicada). O **modo de vários autores** está ativo (migração `20261227000003_autores.sql` aplicada). A **Plataforma** do proprietário está ativa (migração `20261227000004_plataforma.sql` aplicada). A **Fase 2b — contas de leitor e Livro sincronizado** está ativa e testada (migração `20261228000005_contas_leitor.sql` aplicada e Redirect URLs configuradas). O backup completo encriptado está configurado e a funcionar: `scripts/backup.ps1` corre todos os dias às 02:00 pelo Agendador de Tarefas para o OneDrive pessoal, com segredos em DPAPI, e o teste de leitura/checksums foi validado (ver [`supabase/BACKUPS.md`](supabase/BACKUPS.md)); falta apenas o restauro de ensaio num projeto Supabase novo. A exportação/importação do conteúdo editorial em JSON (Plataforma → Conteúdo) está implementada na migração `20261229000006_exportar_restaurar.sql`, como complemento ao backup completo; falta aplicá-la no projeto online e testar. O SMTP próprio (Brevo) está configurado na Supabase com o remetente verificado `ocadernodeapostas@gmail.com` (30 emails/hora e intervalo de 60 segundos por utilizador); um tipster fora da equipa recebeu e usou uma ligação mágica. Se a base falhar, o site usa a cópia estática `data.js`.
+**Estado:** online em <https://coisasdobrilha.github.io/o-caderno/>. Edição n.º 13 (26/12/2026) publicada e liquidada (palpite 050, ganha), assinada por Redação. **Fase 1 concluída:** o site lê as edições do Supabase e os autores publicam, agendam, corrigem odds e liquidam em `/admin.html` sem commit nem deploy. O **agendamento de publicação** está ativo (migração `20261227000002_agendamento.sql` aplicada). O **modo de vários autores** está ativo (migração `20261227000003_autores.sql` aplicada). A **Plataforma** do proprietário está ativa (migração `20261227000004_plataforma.sql` aplicada). A **Fase 2b — contas de leitor e Livro sincronizado** está ativa e testada (migração `20261228000005_contas_leitor.sql` aplicada e Redirect URLs configuradas). O backup completo encriptado está configurado e a funcionar: `scripts/backup.ps1` corre todos os dias às 02:00 pelo Agendador de Tarefas para o OneDrive pessoal, com segredos em DPAPI, e o teste de leitura/checksums foi validado (ver [`supabase/BACKUPS.md`](supabase/BACKUPS.md)); falta apenas o restauro de ensaio num projeto Supabase novo. A exportação/importação do conteúdo editorial em JSON (Plataforma → Conteúdo) está implementada na migração `20261229000006_exportar_restaurar.sql`, como complemento ao backup completo; falta aplicá-la no projeto online e testar. O SMTP próprio (Brevo) está configurado na Supabase com o remetente verificado `ocadernodeapostas@gmail.com` (30 emails/hora e intervalo de 60 segundos por utilizador); um tipster fora da equipa recebeu e usou uma ligação mágica. **Endurecimento (H0/H1):** os campos editoriais e de autor são escapados no site público, com testes de regressão em `tests/`; o tema passou para `tema.js` e as páginas têm CSP em `<meta>` (ver [`docs/alojamento-e-csp.md`](docs/alojamento-e-csp.md)); a migração `20261230000007_gravacao_atomica.sql` cria `admin_guardar_edicao` (gravação atómica com deteção de conflitos, já usada pelo `/admin`) e apertou `palpite_publico` para não aceitar talões em edições agendadas; os testes SQL/RLS `supabase/tests/01`–`05` correm num job PostgreSQL do CI; `scripts/verificar-backup.ps1` verifica a saúde do backup; a política de privacidade menciona Brevo e Microsoft/OneDrive (ver [`docs/rgpd-fornecedores.md`](docs/rgpd-fornecedores.md)). As migrações 6 e 7 ainda não estão aplicadas no projeto online. Se a base falhar, o site usa a cópia estática `data.js`.
 
 ## Abrir localmente
 
@@ -21,6 +21,7 @@ Sem conta, o Livro, a banca e o tema ficam no `localStorage` do navegador onde a
 index.html                  site público (SPA por hash): edição, arquivo, autores, Livro, expediente e páginas legais
 admin.html                  área privada: edições, agendamento, liquidação, Autores e Plataforma (proprietário)
 styles.css                  identidade: papel e tinta, tipografia, carimbos, responsivo
+tema.js                     tema escuro aplicado no <head> (script externo, sem inline; CSP sem 'unsafe-inline' em scripts)
 app.js                      site: conteúdo (Supabase → fallback data.js), assinaturas, autores, talão, Livro (local ou sincronizado), conta de leitor (ligação mágica, migração, exportação, apagar), aviso global e manutenção
 admin.js                    administração: login por ligação mágica, editor de edições e palpites, Autores, Plataforma (painel, pesquisa, lixeira, versões, auditoria, definições, conteúdo)
 config.js                   URL + chave anon do Supabase (público; nunca a service_role)
@@ -35,23 +36,29 @@ scripts/gerar-data.js       valida conteudo/, regenera data.js e os ?v=hash dos 
 scripts/nova-edicao.js      cria o rascunho da próxima edição em JSON (n.º, data, IDs e autor por omissão)
 scripts/backup.ps1          backup completo encriptado (GPG AES-256) da base Supabase (public + auth.users/identities)
 scripts/decifrar-backup.ps1 decifra e extrai um backup para restauro (pede a frase-senha)
+scripts/verificar-backup.ps1 verifica a saúde do backup (idade, tarefa agendada, segunda cópia opcional)
+tests/                      testes de regressão Node (XSS/escape, fallback estático, CSP/_headers, segredos)
 docs/
   fluxograma-plataforma.md  fluxograma hierárquico: site público, área privada, papéis, Plataforma e infraestrutura
+  plano-de-acao.md          plano prioritário para fechar fragilidades e evoluir a plataforma
   partilha-e-feedback.md    plano de partilha e guião de feedback da primeira semana
+  alojamento-e-csp.md       decisão GitHub Pages vs Cloudflare/Netlify, CSP em <meta> e limites de cabeçalhos
+  rgpd-fornecedores.md      fornecedores (Supabase, Brevo, GitHub, Microsoft/OneDrive) e pendências RGPD
 supabase/
-  migrations/               esquema SQL: base, agendamento, autores, Plataforma, contas de leitor e exportar/restaurar conteúdo (editions, tips, autores, admin_emails, auditoria, versões, definições, profiles, bets, RLS, RPCs)
+  migrations/               esquema SQL: base, agendamento, autores, Plataforma, contas de leitor, exportar/restaurar conteúdo e gravação atómica (editions, tips, autores, admin_emails, auditoria, versões, definições, profiles, bets, RLS, RPCs)
+  tests/                    testes SQL/RLS executados em PostgreSQL: 00_bootstrap.sql (auth/roles simulados) e 01–05 (RLS, Plataforma, contas, conteúdo, gravação atómica)
   seed.sql                  copia a edição n.º 13 para a base de dados (opcional, assinada pelo proprietário)
-  README.md                 guia passo a passo do Supabase, das migrações e da administração
-  BACKUPS.md                backup diário, segredos DPAPI, Agendador de Tarefas e restauro num projeto novo
-.github/workflows/          validação automática: conteúdo, data.js/HTML em sincronia, sintaxe
-_headers                    cabeçalhos de segurança/cache (Cloudflare Pages e Netlify)
+  README.md                 guia passo a passo do Supabase, das migrações, dos testes e da administração
+  BACKUPS.md                backup diário, segredos DPAPI, Agendador de Tarefas, verificação de saúde e restauro num projeto novo
+.github/workflows/          validação automática: conteúdo, data.js/HTML em sincronia, sintaxe, testes Node e testes SQL em PostgreSQL
+_headers                    cabeçalhos de segurança/cache prontos para Cloudflare Pages e Netlify (o GitHub Pages ignora-o)
 .nojekyll                   diz ao GitHub Pages para servir os ficheiros tal como estão
 robots.txt                  indexação
 ```
 
 ## Publicar pelo site (Supabase)
 
-1. Segue o guia em [`supabase/README.md`](supabase/README.md): criar o projeto, correr as migrações por ordem (`20261226000001_esquema_inicial.sql`, `20261227000002_agendamento.sql`, `20261227000003_autores.sql`, `20261227000004_plataforma.sql`, `20261228000005_contas_leitor.sql`, `20261229000006_exportar_restaurar.sql`), o `seed.sql` e preencher `config.js`. O projeto online já tem as migrações 1 a 5 aplicadas e as Redirect URLs configuradas; a migração 6 está implementada no repositório e falta aplicá-la no projeto online. Num projeto novo, segue o guia todo.
+1. Segue o guia em [`supabase/README.md`](supabase/README.md): criar o projeto, correr as migrações por ordem (`20261226000001_esquema_inicial.sql`, `20261227000002_agendamento.sql`, `20261227000003_autores.sql`, `20261227000004_plataforma.sql`, `20261228000005_contas_leitor.sql`, `20261229000006_exportar_restaurar.sql`, `20261230000007_gravacao_atomica.sql`), o `seed.sql` e preencher `config.js`. O projeto online já tem as migrações 1 a 5 aplicadas e as Redirect URLs configuradas; as migrações 6 e 7 estão implementadas no repositório e falta aplicá-las no projeto online. Num projeto novo, segue o guia todo.
 2. Abre `https://coisasdobrilha.github.io/o-caderno/admin.html` e entra com o email de administração (ligação mágica). O proprietário inicial é **Redação** (`#redacao`), ligado a `ocadernodeapostas@gmail.com`.
 3. **Convidar um tipster:** separador **Autores** (só o proprietário vê) → **Novo autor** → nome (assinatura), slug (endereço público em `#/autor/:slug`), email de entrada e biografia curta → **Criar autor**. Não há emails automáticos: diz ao tipster para pedir a ligação mágica em `/admin.html` com esse email. O email nunca aparece no site público. O próprio proprietário pode editar o seu perfil em **Autores** (para mudar o próprio email, altera `admin_emails` no SQL Editor).
 4. **Nova edição** → o proprietário escolhe o **Autor (assinatura)**; cada tipster assina sempre com o seu próprio perfil. Preenche os campos e os palpites → **Publicar edição** (ou guardar rascunho). Sem commit, sem deploy.
@@ -109,7 +116,7 @@ Continua a servir para testes locais sem Supabase, para o arquivo em JSON e como
    - `id` de palpite único em todas as edições (texto, ex.: `"050"`);
    - `estado` em `pendente | ganha | perde | anulada | meia-ganha | meia-perde`;
    - `risco` em `baixo | médio | alto`; `odd >= 1.01`; `unidades > 0`.
-3. Corre `node scripts/gerar-data.js`. Se houver erros, o `data.js` não é tocado. O script gera também a lista `autores` (um perfil por slug) e atualiza os `?v=hash` de `styles.css`, `config.js`, `data.js` e `app.js` no `index.html` e os de `styles.css`, `config.js` e `admin.js` no `admin.html`.
+3. Corre `node scripts/gerar-data.js`. Se houver erros, o `data.js` não é tocado. O script gera também a lista `autores` (um perfil por slug) e atualiza os `?v=hash` de `styles.css`, `tema.js`, `config.js`, `data.js` e `app.js` no `index.html` e os de `styles.css`, `tema.js`, `config.js` e `admin.js` no `admin.html`.
 4. Abre o site e confirma a edição de hoje, a assinatura, o arquivo, `#/autores` e o talão.
 5. Commit e push — o deploy publica em ~1 minuto. O GitHub Actions (`Validar conteúdo`) confirma o conteúdo e a sincronia.
 
@@ -126,7 +133,7 @@ Estados e liquidação: `ganha` → `valor × (odd − 1)`; `perde` → `−valo
 - Site: <https://coisasdobrilha.github.io/o-caderno/> · repositório: <https://github.com/coisasdobrilha/o-caderno>
 - Configuração: *Settings → Pages → Deploy from a branch*: `main`, pasta `/`. O `.nojekyll` faz o Pages servir os ficheiros sem processamento.
 - Cada push para `main` publica em ~1 minuto.
-- Limitações: o repositório é público e o GitHub Pages ignora o `_headers` (por isso não há CSP nem cache longo nos tipos de letra). Não há nada sensível no repositório.
+- Limitações: o repositório é público e o GitHub Pages ignora o `_headers` (por isso não há `frame-ancestors`/HSTS nem cache longo nos tipos de letra). O site tem CSP ativa em `<meta>` (scripts só de `'self'`, `tema.js` externo, sem script inline) e o `_headers` fica pronto para quando o alojamento o aplicar; limites e passos de migração em [`docs/alojamento-e-csp.md`](docs/alojamento-e-csp.md). Não há nada sensível no repositório.
 
 **Cloudflare Pages (alternativa recomendada a prazo)**
 
@@ -139,7 +146,23 @@ Estados e liquidação: `ganha` → `valor × (odd − 1)`; `perde` → `−valo
 
 ## Base de dados (Supabase)
 
-Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL no Supabase; `editions`/`tips` são a fonte de verdade do conteúdo; `autores` guarda os perfis públicos (slug, nome, bio, ativo; sem emails); `admin_emails` liga cada email autorizado a um autor (`autor_id`) e a um papel (`proprietario` ou `tipster`). As políticas RLS deixam cada tipster ler e escrever apenas as suas edições e palpites, o proprietário gere tudo e o público só vê o que já está publicado e fora da lixeira. A gestão de autores passa por RPCs (`eu_autor`, `admin_listar_autores`, `admin_criar_autor`, `admin_atualizar_autor`, `multi_autor_ativo`); a numeração global por `proximo_numero_edicao()` e `proximo_id_palpite()`. O agendamento usa `publicado_em` no futuro: a política pública só mostra edições com `publicado_em <= now()`, por isso a edição aparece sozinha à hora marcada sem cron. A Plataforma acrescenta a eliminação lógica (`editions.eliminado_em`), `edicoes_versoes` (versões), `auditoria`, `definicoes` (aviso global e manutenção, leitura pública) e a camada de capacidades `papeis_capacidades` + `pode()`/`exigir_capacidade()`; todas as operações passam por RPCs validadas. As contas de leitor usam `auth.users` (Supabase Auth, ligação mágica) e as tabelas `profiles` e `bets`: o trigger `criar_perfil_novo_utilizador()` cria o perfil, o leitor só pode alterar `nome` e `banca_inicial`, os talões só entram em palpites públicos (`palpite_publico(tip_id)`), `apagar_conta()` elimina o perfil, os talões e o utilizador de autenticação, e `contas_ativas()` serve de marcador da migração 5 para o site. A view `v_apostas_resumo` agrega os talões por leitor. A exportação/importação do conteúdo editorial usa `admin_exportar_conteudo()` e `admin_importar_conteudo(dados, modo)` (capacidade `plataforma.conteudo`; marcador `plataforma_conteudo_ativa()`), com validação atómica, versões `antes_importar` e auditoria; é um complemento do backup completo e não leva contas de leitor nem `admin_emails`. A chave `anon` é pública; a `service_role` nunca vai para o browser. **Backups:** o plano gratuito não tem backups automáticos; `scripts/backup.ps1` faz um backup completo encriptado (dados de `public` + `auth.users`/`auth.identities`, sem sessões) para fora da Supabase, e [`supabase/BACKUPS.md`](supabase/BACKUPS.md) descreve a configuração, o agendamento diário e o restauro testado num projeto novo.
+Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL no Supabase; `editions`/`tips` são a fonte de verdade do conteúdo; `autores` guarda os perfis públicos (slug, nome, bio, ativo; sem emails); `admin_emails` liga cada email autorizado a um autor (`autor_id`) e a um papel (`proprietario` ou `tipster`). As políticas RLS deixam cada tipster ler e escrever apenas as suas edições e palpites, o proprietário gere tudo e o público só vê o que já está publicado e fora da lixeira. A gestão de autores passa por RPCs (`eu_autor`, `admin_listar_autores`, `admin_criar_autor`, `admin_atualizar_autor`, `multi_autor_ativo`); a numeração global por `proximo_numero_edicao()` e `proximo_id_palpite()`. O agendamento usa `publicado_em` no futuro: a política pública só mostra edições com `publicado_em <= now()`, por isso a edição aparece sozinha à hora marcada sem cron. A Plataforma acrescenta a eliminação lógica (`editions.eliminado_em`), `edicoes_versoes` (versões), `auditoria`, `definicoes` (aviso global e manutenção, leitura pública) e a camada de capacidades `papeis_capacidades` + `pode()`/`exigir_capacidade()`; todas as operações passam por RPCs validadas. As contas de leitor usam `auth.users` (Supabase Auth, ligação mágica) e as tabelas `profiles` e `bets`: o trigger `criar_perfil_novo_utilizador()` cria o perfil, o leitor só pode alterar `nome` e `banca_inicial`, os talões só entram em palpites públicos (`palpite_publico(tip_id)`), `apagar_conta()` elimina o perfil, os talões e o utilizador de autenticação, e `contas_ativas()` serve de marcador da migração 5 para o site. A view `v_apostas_resumo` agrega os talões por leitor. A exportação/importação do conteúdo editorial usa `admin_exportar_conteudo()` e `admin_importar_conteudo(dados, modo)` (capacidade `plataforma.conteudo`; marcador `plataforma_conteudo_ativa()`), com validação atómica, versões `antes_importar` e auditoria; é um complemento do backup completo e não leva contas de leitor nem `admin_emails`. A gravação de uma edição no `/admin` usa `admin_guardar_edicao(dados, modo, esperado)` (migração 7; marcador `guardar_edicao_atomica_ativa()`): valida tudo antes de escrever, guarda a versão `guardar`, aplica edição e palpites na mesma transação, deteta alterações concorrentes (`40001`) e recusa remover palpites com talões de leitores (`23503`); sem a migração 7 o `/admin` mantém o caminho REST antigo. `palpite_publico(tip_id)` exige agora que a edição já esteja visível (`publicado_em <= now()`), pelo que não se criam talões em edições agendadas. Os testes SQL/RLS em `supabase/tests/` cobrem RLS, Plataforma, contas de leitor, exportação/importação e gravação atómica. A chave `anon` é pública; a `service_role` nunca vai para o browser. **Backups:** o plano gratuito não tem backups automáticos; `scripts/backup.ps1` faz um backup completo encriptado (dados de `public` + `auth.users`/`auth.identities`, sem sessões) para fora da Supabase, e [`supabase/BACKUPS.md`](supabase/BACKUPS.md) descreve a configuração, o agendamento diário e o restauro testado num projeto novo.
+
+## Testes
+
+O CI (`.github/workflows/validar.yml`) corre três verificações a cada push/PR:
+
+1. **Conteúdo e estáticos:** `node scripts/gerar-data.js`, confirma que `data.js`, `index.html` e `admin.html` estão em sincronia, `node --check` a todos os JS e o parser PowerShell aos scripts em `scripts/`.
+2. **Regressão Node** (`node --test tests/*.test.js`): escape/XSS no site público e no Livro, normalização do `data.js`, CSP/`_headers` e ausência de segredos.
+3. **Testes SQL/RLS** num serviço PostgreSQL: aplica `supabase/tests/00_bootstrap.sql` (simula `auth.users`, `auth.jwt()`/`auth.uid()`, papéis `anon`/`authenticated` e funções de asserção no schema `testes`), depois as migrações `000001`–`000007` por ordem e os ficheiros `supabase/tests/01`–`05` (cada um corre numa transação e termina com `rollback`).
+
+Para correr localmente os testes SQL (PostgreSQL 17/18, base vazia):
+
+```bash
+psql -v ON_ERROR_STOP=1 -f supabase/tests/00_bootstrap.sql
+for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
+for f in supabase/tests/0[1-9]*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
+```
 
 ## Antes de publicar a sério — checklist
 
@@ -147,7 +170,13 @@ Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL 
 - [x] Publicado em GitHub Pages: <https://coisasdobrilha.github.io/o-caderno/>.
 - [x] Primeira edição real (n.º 13) publicada e liquidada; demos escondidas (`incluirDemos: false`).
 - [ ] Rever os textos legais com apoio jurídico antes do lançamento comercial.
-- [ ] Testar no telemóvel: edição, talão, Livro, arquivo, autores.
+- [x] (Segurança) escapar todos os campos editoriais e de autor no site público, com testes de regressão (`tests/`); `tema.js` externo e CSP em `<meta>` (ver [`docs/alojamento-e-csp.md`](docs/alojamento-e-csp.md)).
+- [ ] (Segurança) confirmar a CSP em produção e decidir se mantém GitHub Pages ou migra para Cloudflare Pages/Netlify (`_headers` com `frame-ancestors`/HSTS).
+- [x] (Privacidade) política de privacidade atualizada com Brevo e Microsoft/OneDrive; fornecedores e pendências em [`docs/rgpd-fornecedores.md`](docs/rgpd-fornecedores.md).
+- [ ] (Privacidade) confirmar a região UE do projeto Supabase, arquivar os DPAs aplicáveis e confirmar que o registo por email/password está fechado na API da Supabase.
+- [ ] (Testes) confirmar o job PostgreSQL do CI verde em `main` (`supabase/tests/01`–`05`; localmente já passam).
+- [ ] (Gravação atómica) aplicar `supabase/migrations/20261230000007_gravacao_atomica.sql` no Supabase e testar no `/admin` guardar uma edição e o aviso de edição alterada noutra sessão.
+- [ ] Testar no telemóvel: edição, talão, Livro, arquivo, autores; e no `/admin` (ou assumir que a edição é só em desktop).
 - [x] (Fase 1) criar projeto Supabase, correr migração + seed, preencher `config.js`, testar `/admin` (login, publicar rascunho, editar odd, liquidar, despublicar).
 - [x] (Agendamento) aplicar `supabase/migrations/20261227000002_agendamento.sql` no Supabase.
 - [x] (Vários autores) aplicar `supabase/migrations/20261227000003_autores.sql` no Supabase e confirmar no `/admin` o separador **Autores**, a numeração automática e as páginas `#/autores` e `#/autor/redacao`.
@@ -160,11 +189,13 @@ Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL 
 - [x] (Contas de leitor) em Supabase → Authentication → URL Configuration, adicionar `https://coisasdobrilha.github.io/o-caderno/` (e `https://coisasdobrilha.github.io/o-caderno/index.html` se abrires o site por esse endereço) às Redirect URLs; confirmar que o provider Email está ativo.
 - [x] (Contas de leitor) testar: Entrar → receber ligação mágica → abrir no mesmo dispositivo → Livro sincronizado; registar talão e removê-lo; ajustar banca (sincroniza entre dois dispositivos); migrar/recusar talões locais sem duplicar; exportar dados; sair; apagar conta com `APAGAR` e confirmar que perfil, talões e email desaparecem; confirmar o aviso de migração em falta antes de aplicar a `000005`; confirmar que o Livro local continua a funcionar sem conta e com a base offline.
 - [x] (Backups) correr `scripts\backup.ps1 -Configurar`, fazer o primeiro backup, testar `scripts\decifrar-backup.ps1` (checksums do manifesto conferidos) e agendar no Agendador de Tarefas (diário às 02:00 para o OneDrive pessoal).
+- [x] (Backups) criar `scripts/verificar-backup.ps1` (idade do último backup, último resultado da tarefa, execuções falhadas e `-SegundaCopia` opcional) e testá-lo; documentar opções `StartWhenAvailable`/repetição e o registo trimestral de restauros em [`supabase/BACKUPS.md`](supabase/BACKUPS.md).
+- [ ] (Backups) guardar a frase-senha GPG num gestor de palavras-passe recuperável fora do PC, manter uma segunda cópia encriptada fora do OneDrive e agendar/verificar `verificar-backup.ps1`.
 - [ ] (Backups) fazer um restauro de ensaio num projeto Supabase novo e repetir o teste trimestralmente (ver [`supabase/BACKUPS.md`](supabase/BACKUPS.md)).
 - [x] (Email) configurar SMTP próprio na Supabase (Brevo) para produção, com o remetente `ocadernodeapostas@gmail.com` verificado, e testar uma ligação mágica para um email fora da equipa do projeto (o tipster recebeu e entrou na Plataforma).
 - [ ] (Fase 2) testes no telemóvel com 10–20 utilizadores, feedback e iteração de UX.
 - [ ] Domínio próprio (opcional).
-- [ ] Mover `_headers` para Cloudflare Pages/Netlify se quiseres CSP ativa (o GitHub Pages ignora `_headers`).
+- [ ] Migrar para Cloudflare Pages/Netlify se quiseres `_headers` ativo (`frame-ancestors`, HSTS, cache); no GitHub Pages a CSP em `<meta>` já está ativa mas esses cabeçalhos não (ver [`docs/alojamento-e-csp.md`](docs/alojamento-e-csp.md)).
 
 ## Git
 
@@ -187,6 +218,7 @@ Depois de ligado o Supabase, publicar conteúdo **não** precisa de Git: é tudo
 - **Fase 1d — vários autores (feita):** autores com perfil público, assinaturas nas edições, `/admin` por autor com RLS, gestão de autores pelo proprietário, numeração global automática (migração `20261227000003_autores.sql` aplicada).
 - **Fase 1e — Plataforma (feita):** painel, pesquisa global, lixeira (eliminação lógica, restauro e eliminação definitiva), versões com reposição, auditoria de alterações, definições do site (aviso global e manutenção) e papéis com segundo proprietário (migração `20261227000004_plataforma.sql` aplicada). É a base do backoffice antes das subscrições.
 - **Conteúdo editorial em JSON (implementado; falta aplicar no projeto online):** exportar/importar autores públicos, definições, edições e palpites em **Plataforma → Conteúdo**, com validação atómica, versões `antes_importar`, auditoria e modos Atualizar/Substituir (migração `20261229000006_exportar_restaurar.sql`); complemento ao backup completo encriptado, não substitui contas de leitor nem `admin_emails`.
+- **Endurecimento e fiabilidade (H0/H1, em curso):** escape de campos editoriais no site público e testes de regressão Node, CSP em `<meta>` com `tema.js` externo, política de privacidade com Brevo e Microsoft/OneDrive, testes SQL/RLS no CI, `scripts/verificar-backup.ps1` e gravação atómica de edições/palpites com deteção de conflitos (migração `20261230000007_gravacao_atomica.sql`, já integrada no `/admin`; falta aplicá-la no projeto online). Plano e estado em [`docs/plano-de-acao.md`](docs/plano-de-acao.md).
 - **Fase 2 (em curso):** testes no telemóvel, 10–20 utilizadores, feedback, iterar UX.
 - **Fase 2b — contas de leitor e Livro sincronizado (feita):** ligação mágica por email, Livro e banca sincronizados em `profiles`/`bets`, migração confirmada dos talões locais sem duplicar, exportação e eliminação da conta, textos legais e de privacidade atualizados; migração `20261228000005_contas_leitor.sql` aplicada e testada.
 - **Operação - backups (configurado e testado):** backup completo encriptado diário com `scripts/backup.ps1` (tarefa do Windows às 02:00 para o OneDrive pessoal), extração com `scripts/decifrar-backup.ps1`, Agendador de Tarefas e restauro documentado em [`supabase/BACKUPS.md`](supabase/BACKUPS.md); falta o restauro de ensaio num projeto novo.

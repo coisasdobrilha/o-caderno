@@ -4,6 +4,7 @@ A base de dados do O Caderno (Supabase) guarda o conteúdo editorial **e** os da
 
 - Script de backup: [`scripts/backup.ps1`](../scripts/backup.ps1)
 - Script para decifrar e extrair um backup: [`scripts/decifrar-backup.ps1`](../scripts/decifrar-backup.ps1)
+- Verificação de saúde (atraso/erro): [`scripts/verificar-backup.ps1`](../scripts/verificar-backup.ps1)
 - Custo: **0 €** (usa o `pg_dump`/`psql` do PostgreSQL, o `gpg` do Git para Windows e uma pasta sincronizada com o OneDrive).
 
 ## O que cada backup inclui
@@ -35,7 +36,22 @@ O arquivo ZIP é encriptado com **GPG simétrico AES-256** (com integridade Open
 - São mantidos os **30 backups mais recentes** (`-Manter 30`); os anteriores são apagados pelo próprio script.
 - Por omissão o destino é `<OneDrive pessoal>\Backups\o-caderno` (o script prefere a pasta `OneDriveConsumer`; sem OneDrive pessoal usa o OneDrive disponível ou `<Perfil>\Backups\o-caderno`). Neste computador a tarefa agendada aponta para `C:\Users\Brilhante\OneDrive\Backups\o-caderno`. O script recusa gravar dentro do repositório.
 - O ficheiro `backup.log` na pasta de destino registra cada execução (sem segredos).
-- **Regra 3-2-1 recomendada:** além do OneDrive, copia de vez em quando o `.zip.gpg` mais recente para um disco externo ou outra localização. Mantém a frase-senha no gestor de palavras-passe, nunca junto do backup.
+- **Frase-senha:** guarda-a num **gestor de palavras-passe independente do PC** (por exemplo Bitwarden, KeePass com cópia offline, 1Password) e confirma que consegues recuperá-la noutro dispositivo. Sem ela nenhum backup abre.
+- **Segunda cópia encriptada (fora do OneDrive):** copia periodicamente o `.zip.gpg` mais recente para um disco externo ou outro serviço (mantendo a mesma política: só o ficheiro encriptado, nunca a frase-senha ao lado). Exemplo (PowerShell, ajusta `E:\Backups\o-caderno`):
+
+  ```powershell
+  $origem = "$env:USERPROFILE\OneDrive\Backups\o-caderno"
+  $destino = "E:\Backups\o-caderno"
+  New-Item -ItemType Directory -Force -Path $destino | Out-Null
+  $ultimo = Get-ChildItem -LiteralPath $origem -Filter 'o-caderno-*.zip.gpg' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  Copy-Item -LiteralPath $ultimo.FullName -Destination $destino -Force
+  $hashA = (Get-FileHash -LiteralPath $ultimo.FullName -Algorithm SHA256).Hash
+  $hashB = (Get-FileHash -LiteralPath (Join-Path $destino $ultimo.Name) -Algorithm SHA256).Hash
+  if ($hashA -eq $hashB) { "Cópia OK: $($ultimo.Name)" } else { "ERRO: hash diferente" }
+  ```
+
+  Mantém no disco externo apenas os backups dos últimos 30 dias (ou os mesmos 30 ficheiros) para não contrariar o prazo de conservação divulgado. A verificação de saúde aceita `-SegundaCopia "E:\Backups\o-caderno"` para confirmar que a segunda cópia tem um ficheiro com menos de 8 dias.
+- **Regra 3-2-1 recomendada:** tens o original na Supabase, uma cópia no OneDrive e uma segunda cópia fora do OneDrive (disco externo ou outro serviço). A cópia local extraída para restauro nunca fica nessas pastas.
 
 ## Preparação única
 
@@ -94,6 +110,13 @@ O script pede a frase-senha: copia-a para a área de transferência e carrega **
    - **Geral:** escolhe **Executar apenas quando o utilizador tiver sessão iniciada** (é o modo compatível com os segredos DPAPI e com a sincronização do OneDrive). Não é preciso “Executar com privilégios mais elevados”.
    - **Condições:** desmarca “Iniciar a tarefa apenas se o computador estiver ligado à corrente” se usares portátil; podes deixar “Despertar o computador” desligado.
    - **Definições:** liga “Executar a tarefa o mais rapidamente possível após um início agendado falhado”; se quiseres, “Reiniciar a tarefa se falhar” a cada 10 minutos (3 vezes) e “Parar a tarefa se for executada há mais de 1 hora”.
+   - Se a tarefa já existir, podes ativar essas opções por PowerShell (confirma os nomes com `Get-ScheduledTask`):
+
+   ```powershell
+   $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 10) -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+   Set-ScheduledTask -TaskName "O Caderno - backup diario" -Settings $s
+   ```
+
 6. Clica com o botão direito na tarefa → **Executar** e confirma uma linha nova `Backup criado` em `...\Backups\o-caderno\backup.log`. A coluna **Último resultado da execução** deve ficar `0x0`.
 
 Alternativa por linha de comandos (tarefa diária às 02:00, só com sessão iniciada):
@@ -101,6 +124,26 @@ Alternativa por linha de comandos (tarefa diária às 02:00, só com sessão ini
 ```powershell
 schtasks /Create /SC DAILY /ST 02:00 /TN "O Caderno - backup diario" /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"C:\opencode\Apostas\scripts\backup.ps1\"" /F
 ```
+
+### 6. Verificação de saúde do backup
+
+O script `scripts/verificar-backup.ps1` falha (código de saída 1) se:
+
+- não existir nenhum `o-caderno-AAAAMMDD-HHMMSS.zip.gpg` na pasta de destino;
+- o backup mais recente tiver mais de **36 horas** (`-JanelaHoras 36`, ajustável);
+- o backup mais recente estiver vazio;
+- a tarefa `O Caderno - backup diario` não existir, tiver último resultado diferente de `0`, não tiver corrido nas últimas 36 horas ou tiver execuções falhadas em falta;
+- for indicada `-SegundaCopia` e não houver lá uma cópia com menos de 8 dias (`-JanelaSegundaCopiaHoras 192`).
+
+Corre à mão:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verificar-backup.ps1
+# com segunda cópia (opcional):
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verificar-backup.ps1 -SegundaCopia "E:\Backups\o-caderno"
+```
+
+Em caso de sucesso termina com `Verificação de backup concluída sem problemas.` e código `0`. Para automatizar, cria uma segunda tarefa diária (por exemplo às 03:00) com `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\opencode\Apostas\scripts\verificar-backup.ps1" -SegundaCopia "E:\Backups\o-caderno"`, e consulta o **Último resultado da execução** dessa tarefa (ou corre o comando à mão quando o computador tiver estado desligado). Sem serviço de alertas externo, o indicador é o código de saída/resultado da tarefa e as linhas `[ERRO]`/`[OK]` do script; revê-o pelo menos uma vez por semana.
 
 ## Restauro completo num projeto Supabase novo
 
@@ -116,13 +159,14 @@ O restauro faz-se **sempre num projeto novo** (ou numa base local de ensaio), nu
 
 2. **Cria um projeto Supabase novo** (plano Free; o Free permite 2 projetos ativos). Guarda a password da base de dados. **Não corras o `seed.sql`** e não cries utilizadores nem peças ligações mágicas nesse projeto antes do restauro (a tabela `auth.users` tem de estar vazia; se criaste algum utilizador de teste, apaga-o em **Authentication → Users**).
 
-3. **Aplica as migrações 1 a 6 por ordem** no SQL Editor do projeto novo (ou com `psql`):
+3. **Aplica as migrações 1 a 7 por ordem** no SQL Editor do projeto novo (ou com `psql`):
    - `supabase/migrations/20261226000001_esquema_inicial.sql`
    - `supabase/migrations/20261227000002_agendamento.sql`
    - `supabase/migrations/20261227000003_autores.sql`
    - `supabase/migrations/20261227000004_plataforma.sql`
    - `supabase/migrations/20261228000005_contas_leitor.sql`
    - `supabase/migrations/20261229000006_exportar_restaurar.sql`
+- `supabase/migrations/20261230000007_gravacao_atomica.sql`
 
 4. **Limpa as linhas de exemplo criadas pelas migrações** (autores, `admin_emails`, `papeis_capacidades` e `definicoes`), senão o `dados.sql` falha por chaves duplicadas. No SQL Editor:
 
@@ -180,7 +224,7 @@ O restauro faz-se **sempre num projeto novo** (ou numa base local de ensaio), nu
 
 Se precisares apenas de recuperar autores públicos, definições, edições e palpites (por exemplo, para outro projeto), podes usar um ficheiro JSON exportado em **Plataforma → Conteúdo** em vez do backup completo. O ficheiro não leva contas de leitor, talões, `admin_emails`, versões nem auditoria.
 
-1. Num projeto novo, aplica as migrações 1–6 por ordem e **não corras o `seed.sql`**.
+1. Num projeto novo, aplica as migrações 1-7 por ordem e **não corras o `seed.sql`**.
 2. Confirma que existe um proprietário ativo em `public.admin_emails` ligado a um autor (a migração 3 cria o proprietário inicial) e entra no `/admin`.
 3. Abre **Plataforma → Conteúdo**, escolhe o JSON e importa em **Atualizar** (cria/atualiza o que está no ficheiro) ou **Substituir** (remove também o que não está no ficheiro; exige `SUBSTITUIR`).
 4. Confere o resumo, as edições no site e a auditoria. Para recuperar contas de leitor, talões, `admin_emails` adicionais, versões e auditoria, usa o **restauro completo** acima.
@@ -192,7 +236,11 @@ Um backup que nunca foi restaurado não é garantia. A cada trimestre (ou antes 
 1. Decifra o backup mais recente com `scripts\decifrar-backup.ps1` e confirma o `manifest.json`.
 2. Repete os passos 2–6 do restauro num **segundo projeto Supabase Free** (podes apagá-lo no fim) e testa o login de leitor e de admin.
 3. Apaga o projeto de ensaio e a pasta de ficheiros extraídos.
-4. Anota a data do último ensaio bem-sucedido.
+4. Anota a data do último ensaio bem-sucedido na tabela abaixo e agenda o próximo (3 meses depois).
+
+| Data do ensaio | Backup usado (ficheiro) | Resultado | Notas | Próximo ensaio |
+| --- | --- | --- | --- | --- |
+| _pendente_ | — | — | Primeiro ensaio num projeto Supabase novo ainda por fazer | — |
 
 ## Resolução de problemas
 
@@ -203,7 +251,8 @@ Um backup que nunca foi restaurado não é garantia. A cada trimestre (ou antes 
 - **`Não foi possível decifrar o backup`** — a frase-senha não confere (tem de ser exatamente a mesma, ASCII, sem espaços nas pontas) ou o ficheiro está danificado. Confirma também que o `gpg` usado é o mesmo que consegue ler o arquivo.
 - **`Connection string inválida` logo após colar num prompt escondido** — em Windows PowerShell 5.1 a colagem em `Read-Host -AsSecureString` pode entregar só um caractere. Os scripts já foram ajustados: copia o valor para a área de transferência e carrega **Enter sem escrever** no prompt.
 - **`A connection string ainda contém [YOUR-PASSWORD]`** — copiaste o URL antes de o substituir pela password real; edita o URL no bloco de notas, substitui o texto pela password e copia outra vez.
-- **A tarefa agendada não criou backup** — abre o Agendador de Tarefas → histórico da tarefa e vê `backup.log`; confirma que a tarefa está definida para “só quando o utilizador tiver sessão iniciada”, que o portátil não estava suspenso (ou liga “Executar o mais rapidamente possível após um início falhado”) e que o OneDrive está a sincronizar.
+- **A tarefa agendada não criou backup** — abre o Agendador de Tarefas → histórico da tarefa e vê `backup.log`; corre `scripts\verificar-backup.ps1` para ver o motivo exato; confirma que a tarefa está definida para “só quando o utilizador tiver sessão iniciada”, que o portátil não estava suspenso (ou liga “Executar o mais rapidamente possível após um início falhado”) e que o OneDrive está a sincronizar.
+- **`verificar-backup.ps1` acusa “não corre com sucesso há X horas”** — o PC esteve desligado/suspenso à hora da tarefa ou a tarefa falhou. Executa a tarefa manualmente no Agendador e corre novamente o script. Se o resultado da tarefa for diferente de 0, vê o histórico e o `backup.log`.
 - **Ficou um `o-caderno-....zip.gpg.tmp`** — o script grava primeiro para `.tmp` e só renomeia para `.zip.gpg` no fim; um `.tmp` é um backup incompleto e pode ser apagado. A poda ignora-o.
 - **`dados.sql` falha com `duplicate key`** — o projeto de destino não estava limpo (passo 4) ou já tinha utilizadores em `auth.users`. Cria um projeto novo e repete desde o passo 2; não carregues o `seed.sql` antes.
 - **`dados.sql` falha com `must be owner` / `row_security`** — confirma que aplicaste as migrações com o utilizador `postgres` do projeto novo e que estás a usar o `psql` do PostgreSQL 18 (o mesmo major do `pg_dump`). O restauro normal não usa `schema-public.sql`; este ficheiro é só referência/emergência.

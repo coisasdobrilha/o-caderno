@@ -228,13 +228,16 @@
           evento: t.evento,
           mercado: t.mercado,
           selecao: t.selecao,
-          odd: Number(t.odd_ref),
-          horaRef: t.hora_ref || "",
+          // A API devolve snake_case (odd_ref/hora_ref/nota_estado); a cópia estática
+          // data.js usa camelCase (odd/horaRef/notaEstado). Aceitam-se as duas formas.
+          odd: Number(t.odd_ref !== undefined ? t.odd_ref : t.odd),
+          horaRef: t.hora_ref !== undefined ? (t.hora_ref || "") : (t.horaRef || ""),
           risco: t.risco,
           tese: t.tese,
           estado: t.estado || "pendente"
         };
-        if (t.nota_estado) tip.notaEstado = t.nota_estado;
+        var notaEstado = t.nota_estado !== undefined ? t.nota_estado : t.notaEstado;
+        if (notaEstado) tip.notaEstado = notaEstado;
         return tip;
       });
       return {
@@ -447,59 +450,61 @@
     var palpites = ed.tips.map(function (tip) { return palpiteHTML(tip); }).join("");
     return '' +
       (ehAtual ? "" :
-        '<p class="aviso-arquivo">Arquivo · edição n.º ' + ed.numero + ' · <a href="#/hoje">ir para a edição de hoje →</a></p>') +
+        '<p class="aviso-arquivo">Arquivo · edição n.º ' + escaparHtml(ed.numero) + ' · <a href="#/hoje">ir para a edição de hoje →</a></p>') +
       (ed.demo ? '<p class="aviso-demo">Edição de demonstração · conteúdo e resultados fictícios</p>' : "") +
       '<article class="edicao">' +
         '<header class="edicao-cabeca">' +
           '<div class="edicao-linha">' +
-            '<p class="kicker kicker--acento">Edição n.º ' + ed.numero + (ehAtual ? " · edição de hoje" : " · arquivo") + '</p>' +
-            '<p class="edicao-data">' + capitalizar(fmtDataEdicao.format(new Date(ed.data + "T12:00:00"))) + ' · ' + ed.hora + '</p>' +
+            '<p class="kicker kicker--acento">Edição n.º ' + escaparHtml(ed.numero) + (ehAtual ? " · edição de hoje" : " · arquivo") + '</p>' +
+            '<p class="edicao-data">' + escaparHtml(capitalizar(fmtDataEdicao.format(new Date(ed.data + "T12:00:00")))) + ' · ' + escaparHtml(ed.hora) + '</p>' +
           '</div>' +
-          '<h1 class="manchete">' + ed.manchete + '</h1>' +
-          '<p class="entrada' + (ehAtual ? " entrada--capitular" : "") + '">' + ed.intro + '</p>' +
-          '<p class="byline">Por <a href="' + hrefAutor(autor.slug) + '">' + autor.nome + '</a></p>' +
+          '<h1 class="manchete">' + escaparHtml(ed.manchete) + '</h1>' +
+          '<p class="entrada' + (ehAtual ? " entrada--capitular" : "") + '">' + escaparHtml(ed.intro) + '</p>' +
+          '<p class="byline">Por <a href="' + escaparHtml(hrefAutor(autor.slug)) + '">' + escaparHtml(autor.nome) + '</a></p>' +
         '</header>' +
         '<section class="palpites" aria-label="Palpites desta edição">' + palpites + '</section>' +
-        (ed.nota ? '<p class="edicao-nota">' + ed.nota + '</p>' : "") +
+        (ed.nota ? '<p class="edicao-nota">' + escaparHtml(ed.nota) + '</p>' : "") +
       '</article>';
   }
 
-  function dadoHTML(rotulo, valor, extra) {
-    return '<div class="dado' + (extra ? " " + extra : "") + '"><dt>' + rotulo + '</dt>' +
-      '<span class="pontos" aria-hidden="true"></span><dd>' + valor + '</dd></div>';
+  // O valor recebido em `valorHtml` tem de vir já escapado (pode incluir <strong>/<small>).
+  function dadoHTML(rotulo, valorHtml, extra) {
+    return '<div class="dado' + (extra ? " " + extra : "") + '"><dt>' + escaparHtml(rotulo) + '</dt>' +
+      '<span class="pontos" aria-hidden="true"></span><dd>' + valorHtml + '</dd></div>';
   }
 
   function palpiteHTML(tip) {
     var estado = estadoTip(tip);
     var est = ESTADOS[estado] || ESTADOS.pendente;
     var pendente = estado === "pendente";
+    var id = escaparHtml(tip.id);
     return '' +
-      '<article class="palpite' + (tip.destaque ? " palpite--destaque" : "") + '" aria-labelledby="palpite-' + tip.id + '-titulo">' +
+      '<article class="palpite' + (tip.destaque ? " palpite--destaque" : "") + '" aria-labelledby="palpite-' + id + '-titulo">' +
         '<header class="palpite-topo">' +
-          '<span class="palpite-num">Palpite n.º ' + tip.id + '</span>' +
-          '<span class="palpite-unidades" title="unidades sugeridas">' + String(tip.unidades).replace(".", ",") + 'u</span>' +
+          '<span class="palpite-num">Palpite n.º ' + id + '</span>' +
+          '<span class="palpite-unidades" title="unidades sugeridas">' + escaparHtml(String(tip.unidades).replace(".", ",")) + 'u</span>' +
         '</header>' +
         '<div class="palpite-corpo">' +
           '<div class="palpite-prosa">' +
-            '<p class="palpite-kicker">' + tip.competicao + '</p>' +
-            '<h2 class="palpite-evento" id="palpite-' + tip.id + '-titulo">' + tip.evento + '</h2>' +
-            '<p class="tese">' + tip.tese + '</p>' +
+            '<p class="palpite-kicker">' + escaparHtml(tip.competicao) + '</p>' +
+            '<h2 class="palpite-evento" id="palpite-' + id + '-titulo">' + escaparHtml(tip.evento) + '</h2>' +
+            '<p class="tese">' + escaparHtml(tip.tese) + '</p>' +
           '</div>' +
-          '<aside class="palpite-ficha" aria-label="Ficha do palpite n.º ' + tip.id + '">' +
+          '<aside class="palpite-ficha" aria-label="Ficha do palpite n.º ' + id + '">' +
             '<dl class="dados">' +
-              dadoHTML("Mercado", tip.mercado) +
-              dadoHTML("Seleção", "<strong>" + tip.selecao + "</strong>") +
-              dadoHTML("Odd ref.", fmtOdd(tip.odd) + "<small>às " + tip.horaRef + "</small>", "dado--odd") +
-              dadoHTML("Risco", capitalizar(tip.risco)) +
+              dadoHTML("Mercado", escaparHtml(tip.mercado)) +
+              dadoHTML("Seleção", "<strong>" + escaparHtml(tip.selecao) + "</strong>") +
+              dadoHTML("Odd ref.", escaparHtml(fmtOdd(tip.odd)) + "<small>às " + escaparHtml(tip.horaRef) + "</small>", "dado--odd") +
+              dadoHTML("Risco", escaparHtml(capitalizar(String(tip.risco || "")))) +
             '</dl>' +
             '<div class="palpite-acoes">' +
               (pendente
-                ? '<button class="botao botao--acento" type="button" data-registar="' + tip.id + '">Registar no talão</button>'
-                : '<span class="selo selo--' + est.classe + '">' + est.selo + '</span>') +
+                ? '<button class="botao botao--acento" type="button" data-registar="' + id + '">Registar no talão</button>'
+                : '<span class="selo selo--' + escaparHtml(est.classe) + '">' + escaparHtml(est.selo) + '</span>') +
             '</div>' +
           '</aside>' +
         '</div>' +
-        (tip.notaEstado ? '<p class="nota-estado">' + tip.notaEstado + '</p>' : "") +
+        (tip.notaEstado ? '<p class="nota-estado">' + escaparHtml(tip.notaEstado) + '</p>' : "") +
       '</article>';
   }
 
@@ -541,18 +546,19 @@
     var resumo = ed.tips.length + " palpite" + (ed.tips.length === 1 ? "" : "s") + " · " + partes.join(" · ");
     if (u.liquidadas > 0) resumo += " · " + fmtUnidades(u.total);
     var autor = autorDeEdicao(ed);
+    var numero = escaparHtml(ed.numero);
     return '' +
       '<li class="arquivo-item">' +
         '<div>' +
-          '<span class="arquivo-num">N.º ' + ed.numero + (ed.demo ? " · demo" : "") + (ehAtual ? " · hoje" : "") + '</span>' +
-          '<span class="arquivo-data">' + fmtDataCurta.format(new Date(ed.data + "T12:00:00")) + '</span>' +
+          '<span class="arquivo-num">N.º ' + numero + (ed.demo ? " · demo" : "") + (ehAtual ? " · hoje" : "") + '</span>' +
+          '<span class="arquivo-data">' + escaparHtml(fmtDataCurta.format(new Date(ed.data + "T12:00:00"))) + '</span>' +
         '</div>' +
         '<div class="arquivo-corpo">' +
-          '<h2 class="arquivo-titulo"><a href="#/edicao/' + ed.numero + '">' + ed.manchete + '</a></h2>' +
-          '<p class="arquivo-autor">Por <a href="' + hrefAutor(autor.slug) + '">' + autor.nome + '</a></p>' +
-          '<p class="arquivo-resumo">' + resumo + '</p>' +
+          '<h2 class="arquivo-titulo"><a href="#/edicao/' + numero + '">' + escaparHtml(ed.manchete) + '</a></h2>' +
+          '<p class="arquivo-autor">Por <a href="' + escaparHtml(hrefAutor(autor.slug)) + '">' + escaparHtml(autor.nome) + '</a></p>' +
+          '<p class="arquivo-resumo">' + escaparHtml(resumo) + '</p>' +
         '</div>' +
-        '<a class="arquivo-seta" href="#/edicao/' + ed.numero + '" aria-label="Abrir edição n.º ' + ed.numero + '">Abrir →</a>' +
+        '<a class="arquivo-seta" href="#/edicao/' + numero + '" aria-label="Abrir edição n.º ' + numero + '">Abrir →</a>' +
       '</li>';
   }
 
@@ -583,14 +589,15 @@
     }
     var itens = ativos.map(function (a) {
       var total = DADOS.edicoes.filter(function (ed) { return autorDeEdicao(ed).slug === a.slug; }).length;
+      var href = escaparHtml(hrefAutor(a.slug));
       return '' +
         '<li class="autor-cartao">' +
           '<div class="autor-cartao-topo">' +
-            '<h2><a href="' + hrefAutor(a.slug) + '">' + a.nome + '</a></h2>' +
+            '<h2><a href="' + href + '">' + escaparHtml(a.nome) + '</a></h2>' +
             '<span class="kicker">' + (total === 1 ? "1 edição" : total + " edições") + '</span>' +
           '</div>' +
-          (a.bio ? '<p class="autor-bio">' + a.bio + '</p>' : '') +
-          '<a class="arquivo-seta" href="' + hrefAutor(a.slug) + '">Ver edições →</a>' +
+          (a.bio ? '<p class="autor-bio">' + escaparHtml(a.bio) + '</p>' : '') +
+          '<a class="arquivo-seta" href="' + href + '">Ver edições →</a>' +
         '</li>';
     }).join("");
     return cabeca + '<ol class="autores-lista">' + itens + '</ol>';
@@ -613,10 +620,10 @@
     return '' +
       '<p class="aviso-arquivo"><a href="#/autores">← Todos os autores</a></p>' +
       '<div class="vista-cabeca">' +
-        '<h1>' + autor.nome + '</h1>' +
+        '<h1>' + escaparHtml(autor.nome) + '</h1>' +
         '<p class="kicker">' + (arquivado ? "Perfil arquivado · " : "") + (total === 1 ? "1 edição" : total + " edições") + '</p>' +
       '</div>' +
-      (autor.bio ? '<p class="autor-bio autor-bio--destaque">' + autor.bio + '</p>' : '') +
+      (autor.bio ? '<p class="autor-bio autor-bio--destaque">' + escaparHtml(autor.bio) + '</p>' : '') +
       corpo;
   }
 
@@ -692,32 +699,33 @@
             var tip = d.info ? d.info.tip : null;
             var autorAposta = d.info ? autorDeEdicao(d.info.edicao) : null;
             var quando = fmtDataCurta.format(new Date(a.criadoEm)) + ", " + fmtHora.format(new Date(a.criadoEm));
-            var detalhe = (autorAposta ? "Por " + autorAposta.nome + " · " : "") +
-              (tip ? tip.selecao + " · " + tip.mercado + " · " : "") +
-              "odd " + fmtOdd(a.odd) + " · " + fmtEur(a.stake) + " · " + quando;
+            var detalhe = (autorAposta ? "Por " + escaparHtml(autorAposta.nome) + " · " : "") +
+              (tip ? escaparHtml(tip.selecao) + " · " + escaparHtml(tip.mercado) + " · " : "") +
+              "odd " + escaparHtml(fmtOdd(a.odd)) + " · " + escaparHtml(fmtEur(a.stake)) + " · " + escaparHtml(quando);
             var lucroHTML;
             if (d.calculo.liquidada) {
               var cls = d.calculo.lucro > 0 ? "positivo" : d.calculo.lucro < 0 ? "negativo" : "";
-              lucroHTML = '<span class="lanc-lucro ' + cls + '">' + fmtLucro(d.calculo.lucro) +
-                '<small>retorno ' + fmtEur(d.calculo.retorno) + '</small></span>';
+              lucroHTML = '<span class="lanc-lucro ' + cls + '">' + escaparHtml(fmtLucro(d.calculo.lucro)) +
+                '<small>retorno ' + escaparHtml(fmtEur(d.calculo.retorno)) + '</small></span>';
             } else {
-              lucroHTML = '<span class="lanc-lucro">em aberto<small>retorno ' + fmtEur(d.calculo.retorno) + '</small></span>';
+              lucroHTML = '<span class="lanc-lucro">em aberto<small>retorno ' + escaparHtml(fmtEur(d.calculo.retorno)) + '</small></span>';
             }
+            var tipIdHtml = escaparHtml(tip ? tip.id : "?");
             return '' +
               '<li class="lancamento">' +
                 '<div class="lanc-desc">' +
                   '<div class="lanc-topo">' +
-                    '<span class="lanc-num">Talão · palpite n.º ' + (tip ? tip.id : "?") + '</span>' +
-                    '<span class="lanc-evento">' + (tip ? tip.evento : "Palpite removido") + '</span>' +
+                    '<span class="lanc-num">Talão · palpite n.º ' + tipIdHtml + '</span>' +
+                    '<span class="lanc-evento">' + (tip ? escaparHtml(tip.evento) : "Palpite removido") + '</span>' +
                   '</div>' +
                   '<span class="lanc-detalhe">' + detalhe + '</span>' +
                   (!d.calculo.liquidada && tip
-                    ? '<button class="lanc-liquidar" type="button" data-liquidar="' + tip.id + '">Liquidar à mão (demo)</button>'
+                    ? '<button class="lanc-liquidar" type="button" data-liquidar="' + tipIdHtml + '">Liquidar à mão (demo)</button>'
                     : "") +
                 '</div>' +
-                '<span class="selo selo--pequeno selo--' + d.selo.classe + '">' + d.selo.selo + '</span>' +
+                '<span class="selo selo--pequeno selo--' + escaparHtml(d.selo.classe) + '">' + escaparHtml(d.selo.selo) + '</span>' +
                 lucroHTML +
-                '<button class="lanc-remover" type="button" data-remover="' + a.id + '" aria-label="Remover talão do palpite n.º ' + (tip ? tip.id : "?") + '" title="Remover do livro">×</button>' +
+                '<button class="lanc-remover" type="button" data-remover="' + escaparHtml(a.id) + '" aria-label="Remover talão do palpite n.º ' + tipIdHtml + '" title="Remover do livro">×</button>' +
               '</li>';
           }).join("");
           return '<h2 class="livro-mes">' + capitalizar(fmtMes.format(new Date(mes + "-01T12:00:00"))) + '</h2>' +
@@ -830,9 +838,9 @@
           "<p>A conta é opcional e usa autenticação por ligação mágica enviada por email, sem palavras-passe. Guardamos: o teu email; o nome de perfil (se o indicares); a banca inicial; os talões que registas (palpite, odd, valor e data); e as datas de criação e atualização da conta. Finalidade: prestar o serviço de sincronização do Livro entre dispositivos. Base legal: execução do contrato. Os dados não são vendidos nem usados para publicidade.</p>" +
           "<p>Os emails dos autores servem apenas para a autenticação da área de administração e nunca são mostrados no site.</p>"],
         ["4 · Conservação, direitos e eliminação", "Exportar, apagar e reclamar",
-          "<p>Podes exportar os dados da tua conta em JSON ou apagá-la a qualquer momento na página <strong>A minha conta</strong>. Apagar a conta elimina de imediato o email, o perfil e todos os talões sincronizados. As cópias de segurança encriptadas usadas para proteger o serviço podem conservar esses dados até 30 dias após a eliminação; são guardadas fora do site e destruídas ao fim desse prazo. Podes também pedir acesso, retificação, eliminação ou portabilidade dos dados através do contacto indicado no Expediente, e reclamar junto da CNPD. O subcontratante para a base de dados e autenticação é a Supabase.</p>"],
-        ["5 · Alojamento", "Registos técnicos dos fornecedores",
-          "<p>O site é alojado no GitHub Pages e o conteúdo editorial e as contas são servidos através da Supabase (base de dados e autenticação). Estes fornecedores podem registar dados técnicos habituais (endereço IP, tipo de navegador, data e hora dos pedidos) por razões de segurança e funcionamento, nos termos das respetivas políticas de privacidade.</p>"],
+          "<p>Podes exportar os dados da tua conta em JSON ou apagá-la a qualquer momento na página <strong>A minha conta</strong>. Apagar a conta elimina de imediato o email, o perfil e todos os talões sincronizados. As cópias de segurança encriptadas usadas para proteger o serviço podem conservar esses dados até 30 dias após a eliminação; são guardadas fora do site, encriptadas com AES-256, e destruídas ao fim desse prazo. Podes também pedir acesso, retificação, eliminação ou portabilidade dos dados através do contacto indicado no Expediente, e reclamar junto da CNPD.</p>"],
+        ["5 · Alojamento e subcontratantes", "Quem trata os dados por nós",
+          "<p>O site é alojado no GitHub Pages (GitHub). O conteúdo editorial, as contas de leitor e os talões são servidos e autenticados através da Supabase (base de dados e autenticação). O envio dos emails de acesso por ligação mágica é feito pela Brevo, que recebe o teu endereço de email e os dados técnicos necessários ao envio. As cópias de segurança completas, encriptadas com AES-256, são guardadas no OneDrive pessoal do proprietário (Microsoft); a frase-senha é guardada separadamente num gestor de palavras-passe e não é enviada para a nuvem. Estes fornecedores podem registar dados técnicos habituais (endereço IP, tipo de navegador, data e hora dos pedidos) por razões de segurança e funcionamento, nos termos das respetivas políticas de privacidade. O acesso aos dados na Supabase é limitado por regras de segurança ao nível da linha e as chaves administrativas secretas nunca são colocadas no site.</p>"],
         ["6 · Cookies e analítica", "Sem rastreadores",
           "<p>Esta versão não usa cookies, pixéis nem ferramentas de analítica. O tema e o Livro local usam o armazenamento local do navegador; a sessão de leitor e a sessão de administração guardam apenas os tokens de entrada nesse armazenamento.</p>"],
         ["7 · Alterações", "Revisão desta política",
@@ -878,7 +886,7 @@
     document.title = "Página não encontrada — O Caderno";
     return '' +
       '<div class="vista-cabeca"><h1>Página não encontrada</h1><p class="kicker">Fora do caderno</p></div>' +
-      '<div class="vazio"><p>' + (mensagem || "Esta página não existe.") + '</p>' +
+      '<div class="vazio"><p>' + escaparHtml(mensagem || "Esta página não existe.") + '</p>' +
       '<p><a href="#/hoje">Voltar à edição de hoje</a></p></div>';
   }
 
@@ -1616,17 +1624,17 @@
         '<span class="kicker kicker--acento">Talão de registo</span>' +
         '<button class="dialogo-fechar" type="button" data-fechar-dialogo>Fechar</button>' +
       '</div>' +
-      '<h2 id="dlg-titulo" tabindex="-1">Palpite n.º ' + tip.id + '</h2>' +
-      '<p class="dialogo-sub">' + tip.evento + ' · ' + tip.competicao + '</p>' +
+      '<h2 id="dlg-titulo" tabindex="-1">Palpite n.º ' + escaparHtml(tip.id) + '</h2>' +
+      '<p class="dialogo-sub">' + escaparHtml(tip.evento) + ' · ' + escaparHtml(tip.competicao) + '</p>' +
       '<div class="talao-resumo">' +
-        '<div><span>Seleção</span> <strong>' + tip.selecao + '</strong></div>' +
-        '<div><span>Mercado</span> ' + tip.mercado + '</div>' +
-        '<div><span>Odd de referência</span> ' + fmtOdd(tip.odd) + ' <span>· publicada às ' + tip.horaRef + '</span></div>' +
+        '<div><span>Seleção</span> <strong>' + escaparHtml(tip.selecao) + '</strong></div>' +
+        '<div><span>Mercado</span> ' + escaparHtml(tip.mercado) + '</div>' +
+        '<div><span>Odd de referência</span> ' + escaparHtml(fmtOdd(tip.odd)) + ' <span>· publicada às ' + escaparHtml(tip.horaRef) + '</span></div>' +
       '</div>' +
       '<div class="campos">' +
         '<div class="campo">' +
           '<label for="campo-odd">Odd que apanhaste</label>' +
-          '<input id="campo-odd" name="odd" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + fmtOdd(tip.odd) + '" aria-describedby="ajuda-odd">' +
+          '<input id="campo-odd" name="odd" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + escaparHtml(fmtOdd(tip.odd)) + '" aria-describedby="ajuda-odd">' +
           '<span class="campo-ajuda" id="ajuda-odd">A que tens no boletim.</span>' +
         '</div>' +
         '<div class="campo">' +
@@ -1753,8 +1761,8 @@
   }
 
   function linhaRecibo(rotulo, valor, forte) {
-    return '<div class="talao-linha' + (forte ? " talao-linha--forte" : "") + '"><dt>' + rotulo + '</dt>' +
-      '<span class="pontos" aria-hidden="true"></span><dd>' + valor + '</dd></div>';
+    return '<div class="talao-linha' + (forte ? " talao-linha--forte" : "") + '"><dt>' + escaparHtml(rotulo) + '</dt>' +
+      '<span class="pontos" aria-hidden="true"></span><dd>' + escaparHtml(valor) + '</dd></div>';
   }
 
   function mostrarRecibo(aposta) {
@@ -1768,9 +1776,9 @@
       '<div class="talao-recibo">' +
         '<div class="talao-recibo-cabeca">' +
           '<span class="marca-recibo">O Caderno<span style="color:var(--acento)">.</span></span>' +
-          '<span>Talão de registo · ' + fmtDataCurta.format(new Date(aposta.criadoEm)) + ', ' + fmtHora.format(new Date(aposta.criadoEm)) + '</span>' +
+          '<span>Talão de registo · ' + escaparHtml(fmtDataCurta.format(new Date(aposta.criadoEm))) + ', ' + escaparHtml(fmtHora.format(new Date(aposta.criadoEm))) + '</span>' +
         '</div>' +
-        '<h2 id="dlg-titulo" tabindex="-1">Palpite n.º ' + (tip ? tip.id : "?") + '</h2>' +
+        '<h2 id="dlg-titulo" tabindex="-1">Palpite n.º ' + escaparHtml(tip ? tip.id : "?") + '</h2>' +
         '<dl class="talao-recibo-dados">' +
           linhaRecibo("Autor", d.info ? autorDeEdicao(d.info.edicao).nome : "—") +
           linhaRecibo("Evento", tip ? tip.evento : "—") +
@@ -1781,7 +1789,7 @@
           linhaRecibo("Retorno potencial", fmtEur(d.calculo.retorno), true) +
         '</dl>' +
         '<div class="picotado" aria-hidden="true"></div>' +
-        '<div class="talao-selo"><span class="selo selo--' + d.selo.classe + '">' + d.selo.selo + '</span></div>' +
+        '<div class="talao-selo"><span class="selo selo--' + escaparHtml(d.selo.classe) + '">' + escaparHtml(d.selo.selo) + '</span></div>' +
         '<p class="talao-nota">Guarda este talão no teu Livro. Não é um bilhete de aposta nem um comprovativo de pagamento.</p>' +
       '</div>' +
       '<div class="dialogo-acoes" style="margin-top:1rem">' +
@@ -1840,11 +1848,11 @@
         '<button class="dialogo-fechar" type="button" data-fechar-dialogo>Fechar</button>' +
       '</div>' +
       '<h2 id="dlg-titulo" tabindex="-1">Como terminou o palpite?</h2>' +
-      '<p class="dialogo-sub">Palpite n.º ' + tip.id + ' · ' + tip.evento + ' · ' + tip.selecao + '</p>' +
+      '<p class="dialogo-sub">Palpite n.º ' + escaparHtml(tip.id) + ' · ' + escaparHtml(tip.evento) + ' · ' + escaparHtml(tip.selecao) + '</p>' +
       '<div class="resultados-opcoes">' +
         opcoes.map(function (o) {
           var est = ESTADOS[o[0]];
-          return '<button class="resultado-opcao" type="button" data-resultado="' + o[0] + '" data-tip="' + tip.id + '">' +
+          return '<button class="resultado-opcao" type="button" data-resultado="' + o[0] + '" data-tip="' + escaparHtml(tip.id) + '">' +
             '<span class="selo selo--' + est.classe + '">' + est.selo + '</span>' +
             '<span class="resultado-desc">' + o[1] + '</span></button>';
         }).join("") +
@@ -1994,6 +2002,17 @@
     window.scrollTo(0, 0);
     el.conteudo.focus({ preventScroll: true });
   });
+
+  // Gancho mínimo para os testes automáticos em Node (não existe no browser normal).
+  if (window.__CADERNO_TESTE__ && typeof window.__CADERNO_TESTE__ === "object") {
+    window.__CADERNO_TESTE__.render = render;
+    window.__CADERNO_TESTE__.abrirTalao = abrirTalao;
+    window.__CADERNO_TESTE__.mostrarRecibo = mostrarRecibo;
+    window.__CADERNO_TESTE__.abrirLiquidacao = abrirLiquidacao;
+    window.__CADERNO_TESTE__.estado = function () {
+      return { conteudo: el.conteudo.innerHTML, dialogo: el.dialogoCorpo.innerHTML };
+    };
+  }
 
   /* ---------- Arranque ---------- */
 
