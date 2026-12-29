@@ -35,6 +35,9 @@ scripts/gerar-data.js       valida conteudo/, regenera data.js e os ?v=hash dos 
 scripts/nova-edicao.js      cria o rascunho da próxima edição em JSON (n.º, data, IDs e autor por omissão)
 scripts/backup.ps1          backup completo encriptado (GPG AES-256) da base Supabase (public + auth.users/identities)
 scripts/decifrar-backup.ps1 decifra e extrai um backup para restauro (pede a frase-senha)
+docs/
+  fluxograma-plataforma.md  fluxograma hierárquico: site público, área privada, papéis, Plataforma e infraestrutura
+  partilha-e-feedback.md    plano de partilha e guião de feedback da primeira semana
 supabase/
   migrations/               esquema SQL: base, agendamento, autores, Plataforma, contas de leitor e exportar/restaurar conteúdo (editions, tips, autores, admin_emails, auditoria, versões, definições, profiles, bets, RLS, RPCs)
   seed.sql                  copia a edição n.º 13 para a base de dados (opcional, assinada pelo proprietário)
@@ -62,6 +65,8 @@ robots.txt                  indexação
 12. **Enviar para a lixeira:** no editor de uma edição, **Enviar para a lixeira** (só o proprietário em qualquer edição; o tipster apenas nos seus rascunhos) tira a edição do site e do `/admin` normal e guarda-a em **Plataforma → Lixeira**, de onde o proprietário a pode restaurar.
 
 ## Plataforma (só proprietário)
+
+Ver também o [fluxograma hierárquico da plataforma](docs/fluxograma-plataforma.md) (site público, área privada, papéis, secções e infraestrutura).
 
 O separador **Plataforma** do `/admin` (visível apenas para quem tem papel `proprietario`) tem sete secções; a última, **Conteúdo**, só aparece depois de aplicada a migração `20261229000006_exportar_restaurar.sql`:
 
