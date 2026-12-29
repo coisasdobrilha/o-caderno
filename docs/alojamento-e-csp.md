@@ -2,6 +2,8 @@
 
 Estado atual (dezembro de 2026): o site está em **GitHub Pages** (`https://coisasdobrilha.github.io/o-caderno/`). O GitHub Pages **ignora o ficheiro `_headers`**, por isso os cabeçalhos HTTP definidos aí (HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, CSP e `frame-ancestors`) não chegam ao browser.
 
+**Verificado em produção a 29/12/2026:** o HTML servido em `https://coisasdobrilha.github.io/o-caderno/` já inclui a CSP em `<meta>` e `tema.js`; os cabeçalhos HTTP `content-security-policy`, `x-frame-options` e `strict-transport-security` continuam ausentes porque o GitHub Pages ignora o `_headers`.
+
 ## O que já está ativo
 
 - O script inline do tema saiu de `index.html` e `admin.html` para `tema.js` (externo, com `?v=` atualizado por `scripts/gerar-data.js`).

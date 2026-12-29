@@ -170,8 +170,8 @@ for f in supabase/tests/0[1-9]*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 - [x] Publicado em GitHub Pages: <https://coisasdobrilha.github.io/o-caderno/>.
 - [x] Primeira edição real (n.º 13) publicada e liquidada; demos escondidas (`incluirDemos: false`).
 - [ ] Rever os textos legais com apoio jurídico antes do lançamento comercial.
-- [x] (Segurança) escapar todos os campos editoriais e de autor no site público, com testes de regressão (`tests/`); `tema.js` externo e CSP em `<meta>` (ver [`docs/alojamento-e-csp.md`](docs/alojamento-e-csp.md)).
-- [ ] (Segurança) confirmar a CSP em produção e decidir se mantém GitHub Pages ou migra para Cloudflare Pages/Netlify (`_headers` com `frame-ancestors`/HSTS).
+- [x] (Segurança) escapar todos os campos editoriais e de autor no site público, com testes de regressão (`tests/`); `tema.js` externo e CSP em `<meta>` ativa e verificada em produção a 29/12/2026 (ver [`docs/alojamento-e-csp.md`](docs/alojamento-e-csp.md)).
+- [ ] (Segurança) decidir se mantém GitHub Pages (sem `frame-ancestors`/HSTS nem cache longo) ou migra para Cloudflare Pages/Netlify para aplicar o `_headers`.
 - [x] (Privacidade) política de privacidade atualizada com Brevo e Microsoft/OneDrive; fornecedores e pendências em [`docs/rgpd-fornecedores.md`](docs/rgpd-fornecedores.md).
 - [ ] (Privacidade) confirmar a região UE do projeto Supabase, arquivar os DPAs aplicáveis e confirmar que o registo por email/password está fechado na API da Supabase.
 - [x] (Testes) testes SQL/RLS em `supabase/tests/01`–`05` e job PostgreSQL no CI, verdes em `main` a 29/12/2026 (e localmente).

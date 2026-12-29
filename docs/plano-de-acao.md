@@ -9,7 +9,7 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 ## Estado (29/12/2026)
 
 - **Feito no repositório e no CI:** H0.1 (escape de todos os campos editoriais no site público + testes de regressão), H1.1 (testes SQL/RLS `01`–`05` + job PostgreSQL no CI, verde em `main` a 29/12/2026), H1.3 (migração `20261230000007_gravacao_atomica.sql` com `admin_guardar_edicao`, integração no `/admin` e testes `05`), parte de H0.2 (CSP em `<meta>`, `tema.js` externo, `_headers` pronto e [`alojamento-e-csp.md`](alojamento-e-csp.md)), parte de H0.6 (`scripts/verificar-backup.ps1`, opções da tarefa e runbook em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md)) e parte de H1.4 (política de privacidade com Brevo e Microsoft/OneDrive, [`rgpd-fornecedores.md`](rgpd-fornecedores.md)).
-- **Pendente em produção / pelo proprietário:** aplicar as migrações 6 e 7 no projeto online e validar (H0.3, H1.3); confirmar o isolamento do tipster (H0.4); restauro de ensaio num projeto novo (H0.5); frase-senha fora do PC, segunda cópia encriptada e verificação de saúde agendada (H0.6); testes em telemóvel (H0.7); verificar a CSP em produção e decidir se migra de alojamento (H0.2); região UE, DPAs, registo por password fechado e revisão jurídica (H1.4). H1.2 (E2E), H1.5 e H1.6 por iniciar.
+- **Pendente em produção / pelo proprietário:** aplicar as migrações 6 e 7 no projeto online e validar (H0.3, H1.3); confirmar o isolamento do tipster (H0.4); restauro de ensaio num projeto novo (H0.5); frase-senha fora do PC, segunda cópia encriptada e verificação de saúde agendada (H0.6); testes em telemóvel (H0.7); decidir se mantém GitHub Pages ou migra de alojamento para aplicar `_headers` (H0.2 — CSP em `<meta>` já ativa e verificada em produção); região UE, DPAs, registo por password fechado e revisão jurídica (H1.4). H1.2 (E2E), H1.5 e H1.6 por iniciar.
 
 ---
 
@@ -322,7 +322,7 @@ Só avançar com os gates definidos abaixo.
 
 ### H0
 - [x] H0.1 Corrigir XSS no site público + teste de regressão
-- [ ] H0.2 Ativar CSP e decidir isolamento do admin — CSP em `<meta>` e `tema.js` feitos; falta verificar em produção e decidir manter GitHub Pages ou migrar (ver [`alojamento-e-csp.md`](alojamento-e-csp.md))
+- [ ] H0.2 Ativar CSP e decidir isolamento do admin — CSP em `<meta>` e `tema.js` feitos e verificados em produção (29/12/2026); falta a decisão de manter GitHub Pages (sem `frame-ancestors`/HSTS) ou migrar para Cloudflare Pages/Netlify (ver [`alojamento-e-csp.md`](alojamento-e-csp.md))
 - [ ] H0.3 Aplicar migração 6 e testar exportar/reimportar
 - [ ] H0.4 Confirmar isolamento de tipster e permissões
 - [ ] H0.5 Restauro de ensaio num projeto novo
