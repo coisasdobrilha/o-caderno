@@ -9,7 +9,8 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 ## Estado (29/12/2026)
 
 - **Feito no repositório e no CI:** H0.1 (escape de todos os campos editoriais no site público + testes de regressão), H1.1 (testes SQL/RLS `01`–`05` + job PostgreSQL no CI, verde em `main` a 29/12/2026), H1.3 (migração `20261230000007_gravacao_atomica.sql` com `admin_guardar_edicao`, integração no `/admin` e testes `05`), parte de H0.2 (CSP em `<meta>`, `tema.js` externo, `_headers` pronto e [`alojamento-e-csp.md`](alojamento-e-csp.md)), parte de H0.6 (`scripts/verificar-backup.ps1`, opções da tarefa e runbook em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md)) e parte de H1.4 (política de privacidade com Brevo e Microsoft/OneDrive, [`rgpd-fornecedores.md`](rgpd-fornecedores.md)).
-- **Pendente em produção / pelo proprietário:** aplicar as migrações 6 e 7 no projeto online e validar (H0.3, H1.3); confirmar o isolamento do tipster (H0.4); restauro de ensaio num projeto novo (H0.5); frase-senha fora do PC, segunda cópia encriptada e verificação de saúde agendada (H0.6); testes em telemóvel (H0.7); decidir se mantém GitHub Pages ou migra de alojamento para aplicar `_headers` (H0.2 — CSP em `<meta>` já ativa e verificada em produção); região UE, DPAs, registo por password fechado e revisão jurídica (H1.4). H1.2 (E2E), H1.5 e H1.6 por iniciar.
+- **Validado no projeto online (29/12/2026):** migrações 6 e 7 aplicadas; H0.3 (exportar/reimportar idempotente, auditoria e JSON inválido recusado), H0.4 (isolamento dos tipsters reais `rubalex`/`spoty`, leitor só com perfil/talões próprios e sem RPCs de administração) e H1.3 (gravação atómica, conflito `40001`, versões `guardar`, `23503`/`23505`/`22023` atómicos e talões recusados em edição agendada até ficar pública).
+- **Pendente em produção / pelo proprietário:** restauro de ensaio num projeto novo (H0.5); frase-senha fora do PC, segunda cópia encriptada e agendar opções da tarefa/verificação (H0.6 — `verificar-backup.ps1` já testado e passou; falta guardar frase-senha fora do PC e criar segunda cópia fora do OneDrive); testes em telemóvel (H0.7); decidir se mantém GitHub Pages ou migra de alojamento para aplicar `_headers` (H0.2 — CSP em `<meta>` já ativa e verificada em produção); região UE, DPAs, registo por password fechado e revisão jurídica (H1.4). H1.2 (E2E), H1.5 e H1.6 por iniciar.
 
 ---
 
@@ -322,17 +323,17 @@ Só avançar com os gates definidos abaixo.
 
 ### H0
 - [x] H0.1 Corrigir XSS no site público + teste de regressão
-- [ ] H0.2 Ativar CSP e decidir isolamento do admin — CSP em `<meta>` e `tema.js` feitos e verificados em produção (29/12/2026); falta a decisão de manter GitHub Pages (sem `frame-ancestors`/HSTS) ou migrar para Cloudflare Pages/Netlify (ver [`alojamento-e-csp.md`](alojamento-e-csp.md))
-- [ ] H0.3 Aplicar migração 6 e testar exportar/reimportar
-- [ ] H0.4 Confirmar isolamento de tipster e permissões
-- [ ] H0.5 Restauro de ensaio num projeto novo
-- [ ] H0.6 Frase-senha recuperável, segunda cópia e alerta de backup — `scripts/verificar-backup.ps1` feito e testado; faltam frase-senha fora do PC, segunda cópia fora do OneDrive e agendar a verificação/opções da tarefa
+- [ ] H0.2 Ativar CSP e isolar o admin — CSP em `<meta>` e `tema.js` feitos e verificados em produção (29/12/2026); falta decidir se mantém GitHub Pages (sem `frame-ancestors`/HSTS) ou migra para Cloudflare Pages/Netlify para aplicar `_headers` (ver [`alojamento-e-csp.md`](alojamento-e-csp.md))
+- [x] H0.3 Aplicar migração 6 e testar exportar/reimportar — já aplicada no projeto online e validada (idempotência + auditoria).
+- [x] H0.4 Confirmar isolamento de tipster e permissões — validado no projeto online (RLS/RPC, 40001/23503/23505/22023, talões agendados).
+- [ ] H0.5 Restauro de ensaio num projeto novo — backup testado e válido; falta criar projeto Supabase novo, aplicar migrações 1–7 e restaurar dados.sql (agenda trimestral).
+- [ ] H0.6 Frase-senha recuperável, segunda cópia e alerta de backup — `scripts/verificar-backup.ps1` feito e testado; guardar frase-senha num gestor de palavras-passe independente do PC e criar segunda cópia encriptada fora do OneDrive; agendar opções da tarefa.
 - [ ] H0.7 Testes reais no telemóvel
 
 ### H1
 - [x] H1.1 Testes SQL/RLS no repositório e CI (testes `01`–`05`, bootstrap e job PostgreSQL; verde em `main` a 29/12/2026)
 - [ ] H1.2 Testes E2E mínimos
-- [ ] H1.3 Gravação atómica de edições e palpites — migração 7, integração no `/admin` e testes SQL feitos; falta aplicar no projeto online e validar
+- [x] H1.3 Gravação atómica de edições e palpites — migração 7, integração no `/admin`, testes SQL e validação ao vivo a 29/12/2026 (RPC, conflito 40001, versões, 23503/23505/22023, edição agendada)
 - [ ] H1.4 RGPD, privacidade e fornecedores — política e [`rgpd-fornecedores.md`](rgpd-fornecedores.md) atualizados; faltam região UE, DPAs, registo por password fechado e revisão jurídica
 - [ ] H1.5 Validação com leitores e métricas base
 - [ ] H1.6 Onboarding de tipster e pré-visualização
