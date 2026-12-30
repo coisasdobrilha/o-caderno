@@ -24,6 +24,7 @@
     "meia-perde": "Meia-perde"
   };
   var RISCOS = ["baixo", "médio", "alto"];
+  var NOMES_RISCO = { baixo: "Baixo", médio: "Médio", alto: "Alto" };
 
   var sessao = lerSessao();
   var emailAdmin = "";
@@ -1066,7 +1067,7 @@
           '<div class="campo"><label>Evento</label><input data-campo="evento" type="text" required value="' + esc(tip.evento) + '" placeholder="Casa – Fora"></div>' +
           campoCatalogoHTML("mercado", "Mercado", mercados, tip.mercado, "Resultado Final") +
           '<div class="campo"><label>Seleção</label><input data-campo="selecao" type="text" required value="' + esc(tip.selecao) + '" placeholder="Equipa ou mercado"></div>' +
-          '<div class="campo"><label>Risco</label><select data-campo="risco">' + opcoesHTML(RISCOS, tip.risco) + '</select></div>' +
+          '<div class="campo"><label>Risco</label><select data-campo="risco">' + opcoesHTML(RISCOS, tip.risco, NOMES_RISCO) + '</select></div>' +
           '<div class="campo"><label>Hora da odd</label><input data-campo="horaRef" type="time" required value="' + esc(tip.horaRef) + '"></div>' +
           '<div class="campo"><label>Estado</label><select data-campo="estado">' + opcoesHTML(ESTADOS, tip.estado, NOMES_ESTADO) + '</select></div>' +
           '<div class="campo admin-campo-check"><label class="admin-check"><input data-campo="destaque" type="checkbox"' + (tip.destaque ? " checked" : "") + '> Destaque na edição</label></div>' +

@@ -262,7 +262,9 @@ test("catálogo deixa escolher modalidade, competição e mercado e aceita outro
   const modalidade = page.locator('[data-campo="modalidade"]');
   const competicao = page.locator('[data-campo="competicao"]');
   const mercado = page.locator('[data-campo="mercado"]');
+  const risco = page.locator('[data-campo="risco"]');
 
+  await expect(risco.locator("option")).toHaveText(["Baixo", "Médio", "Alto"]);
   await expect(modalidade.locator("option")).toContainText(["Futebol", "NBA", "Hóquei no gelo", "Ténis"]);
   await expect(competicao.locator("option")).toContainText(["Premier League", "La Liga", "Outro (escrever)…"]);
 
