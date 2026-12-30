@@ -1,6 +1,6 @@
 # Estado atual — handoff para nova sessão
 
-Atualizado: 30/12/2026. Último commit de código em `main`: `4d7a638` (opções de Risco com iniciais maiúsculas; migrações 8–9 aplicadas, 053 liquidado e `data.js` atualizado nos commits anteriores; CI `Validar conteúdo` verde no commit `bf0bfb2`, run `52811203019`).
+Atualizado: 30/12/2026. Último commit de código em `main`: `585c657` (validação/normalização do campo Evento por modalidade, migração 10 aplicada e diálogos próprios no lugar de `confirm`/`prompt`; commits anteriores: opções de Risco, migrações 8–9, liquidação 053).
 Manter este ficheiro curto e atualizado no fim de cada tarefa relevante.
 
 ## Onde está o projeto
