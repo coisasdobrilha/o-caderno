@@ -1,6 +1,6 @@
 # Estado atual — handoff para nova sessão
 
-Atualizado: 30/12/2026. Último commit de código em `main`: `585c657` (validação/normalização do campo Evento por modalidade, migração 10 aplicada e diálogos próprios no lugar de `confirm`/`prompt`; commits anteriores: opções de Risco, migrações 8–9, liquidação 053).
+Atualizado: 30/12/2026. Último commit de código em `main`: `fccdf88` (catálogo `competicoes` na base de dados, `tips.competicao_id` com snapshot histórico em `tips.competicao`, gestão em Plataforma → Competições e migração 11 aplicada; commits anteriores: validação de Evento, opções de Risco, migrações 8–10 e liquidação 053).
 Manter este ficheiro curto e atualizado no fim de cada tarefa relevante.
 
 ## Onde está o projeto
