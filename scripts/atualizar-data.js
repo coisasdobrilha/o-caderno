@@ -524,7 +524,19 @@ async function executar(argv, dependencias) {
   imprimirResumo(novo);
   const igual = atual && JSON.stringify(conteudoSemTimestamp(atual)) === JSON.stringify(conteudoSemTimestamp(novo));
   if (igual) {
-    console.log("data.js já está atualizado; nada foi escrito.");
+    if (flags.has("--seco")) {
+      const versoesPendentes = verificarVersoes(raiz);
+      console.log(versoesPendentes.length
+        ? "Modo seco: data.js já está atualizado; há versões (?v=) de assets a corrigir (nada foi escrito)."
+        : "data.js já está atualizado; nada foi escrito.");
+      return 0;
+    }
+    const versoesAlteradas = atualizarVersoes(raiz);
+    if (versoesAlteradas.length) {
+      console.log("data.js já está atualizado; versões (?v=) atualizadas em: " + versoesAlteradas.join(", ") + ".");
+    } else {
+      console.log("data.js já está atualizado; nada foi escrito.");
+    }
     return 0;
   }
   if (flags.has("--seco")) {

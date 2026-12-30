@@ -862,8 +862,10 @@
     var vazio;
     if (souProprietario && filtroAutor !== "todos") {
       vazio = '<div class="vazio"><p>Este autor ainda não tem edições.</p><p>Cria a primeira com <strong>Nova edição</strong>.</p></div>';
+    } else if (!souProprietario) {
+      vazio = '<div class="vazio"><p>Ainda não publicaste nenhuma edição.</p><p>Cria a primeira com <strong>Nova edição</strong>. Se precisares de ajuda, contacta o responsável do Caderno.</p></div>';
     } else {
-      vazio = '<div class="vazio"><p>Ainda não há edições na base de dados.</p><p>Cria a primeira com <strong>Nova edição</strong> ou corre o <code>supabase/seed.sql</code> para copiar a edição n.º 13.</p></div>';
+      vazio = '<div class="vazio"><p>Ainda não há edições na base de dados.</p><p>Cria a primeira com <strong>Nova edição</strong>.</p></div>';
     }
 
     return '<p class="admin-intro">' + intro + "</p>" + filtro +

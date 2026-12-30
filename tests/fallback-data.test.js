@@ -227,6 +227,12 @@ test("executar atualiza data.js e versões, é idempotente e recusa regressões 
     assert.equal(await executar([], { raiz: dir, fetchImpl: fetchOk, agora: "2027-01-01T00:00:00.000Z" }), 0);
     assert.equal(fs.readFileSync(path.join(dir, "data.js"), "utf8"), texto1, "sem alterações não deve reescrever");
 
+    // Mesmo com o conteúdo igual, um asset alterado tem de atualizar o ?v= no HTML.
+    fs.appendFileSync(path.join(dir, "admin.js"), "\n// alteração de teste\n", "utf8");
+    assert.equal(await executar([], { raiz: dir, fetchImpl: fetchOk, agora: "2027-01-01T00:00:00.000Z" }), 0);
+    assert.equal(fs.readFileSync(path.join(dir, "data.js"), "utf8"), texto1, "data.js não deve ser reescrito só por mudar um asset");
+    assert.deepEqual(verificarVersoes(dir), []);
+
     // Simula arquivo existente com duas edições e API a devolver só uma: deve recusar.
     const existente = lerDataJs(path.join(dir, "data.js"));
     existente.edicoes.push({

@@ -4,8 +4,8 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const { criarMock } = require("./supabase-mock");
 
-async function abrirAdmin(page, token) {
-  const mock = criarMock();
+async function abrirAdmin(page, token, opcoes) {
+  const mock = criarMock(opcoes);
   await mock.instalar(page.context());
   await page.goto(
     "/admin.html#access_token=" + token + "&refresh_token=" + token + "&expires_in=3600"
@@ -179,6 +179,17 @@ test("tipster só vê as suas edições e não vê Autores nem Plataforma", asyn
     return p.metodo === "GET" && p.caminho === "/rest/v1/editions";
   });
   expect(pedido.busca).toContain("autor_id=eq.tipster-1");
+});
+
+test("tipster sem edições recebe uma mensagem simples, sem instruções técnicas", async ({ page }) => {
+  await abrirAdmin(page, "token-tipster", { edicoes: [] });
+
+  const vazio = page.locator("#admin .vazio");
+  await expect(vazio).toContainText("Ainda não publicaste nenhuma edição.");
+  await expect(vazio).toContainText("Nova edição");
+  await expect(vazio).toContainText("contacta o responsável do Caderno");
+  await expect(vazio).not.toContainText("seed.sql");
+  await expect(vazio).not.toContainText("supabase");
 });
 
 test("pré-visualização mostra o rascunho como leitor sem guardar nem publicar", async ({ page }) => {
