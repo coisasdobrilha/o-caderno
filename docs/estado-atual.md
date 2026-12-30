@@ -1,6 +1,6 @@
 # Estado atual — handoff para nova sessão
 
-Atualizado: 30/12/2026. Último commit em `main`: `de52f87` (modalidades/competições/mercados nos palpites; CI `Validar conteúdo` verde no commit anterior `bf0bfb2`, run `52811203019`).
+Atualizado: 30/12/2026. Último commit de código em `main`: `49b1921` (modalidades/competições/mercados nos palpites; CI `Validar conteúdo` verde no commit anterior `bf0bfb2`, run `52811203019`).
 Manter este ficheiro curto e atualizado no fim de cada tarefa relevante.
 
 ## Onde está o projeto
