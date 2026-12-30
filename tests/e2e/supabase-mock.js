@@ -8,8 +8,23 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const catalogo = require("../../catalogo.js");
 
 const RAIZ = path.resolve(__dirname, "..", "..");
+
+function competicoesDoCatalogo() {
+  const lista = [];
+  catalogo.CATALOGO.forEach(function (mod) {
+    if (!Array.isArray(mod.competicoes)) return;
+    mod.competicoes.forEach(function (nome, i) {
+      lista.push({
+        id: catalogo.idCompeticao(mod.nome, nome),
+        modalidade: mod.nome, nome: nome, aliases: [], ativo: true, ordem: i + 1
+      });
+    });
+  });
+  return lista;
+}
 
 function urlSupabase() {
   const texto = fs.readFileSync(path.join(RAIZ, "config.js"), "utf8");
@@ -85,6 +100,7 @@ function criarMock(opcoes) {
             destaque: true,
             unidades: 1,
             modalidade: "Futebol",
+            competicao_id: "futebol-premier-league",
             competicao: "Premier League",
             evento: "Newcastle – Manchester City",
             mercado: "Resultado Final",
@@ -118,6 +134,7 @@ function criarMock(opcoes) {
             destaque: false,
             unidades: 1,
             modalidade: "Futebol",
+            competicao_id: "futebol-liga-portugal",
             competicao: "Liga Portugal",
             evento: "Casa – Fora",
             mercado: "Ambas marcam",
@@ -133,6 +150,7 @@ function criarMock(opcoes) {
       }
     ],
     definicoes: [],
+    competicoes: competicoesDoCatalogo(),
     leitor: {
       id: "leitor-1",
       email: "leitor@exemplo.pt",
@@ -176,6 +194,7 @@ function criarMock(opcoes) {
 
   if (Array.isArray(opcoes.edicoes)) estado.edicoes = copia(opcoes.edicoes);
   if (Array.isArray(opcoes.definicoes)) estado.definicoes = copia(opcoes.definicoes);
+  if (Array.isArray(opcoes.competicoes)) estado.competicoes = copia(opcoes.competicoes);
   if (Array.isArray(opcoes.autores)) estado.autores = copia(opcoes.autores);
   if (Array.isArray(opcoes.bets)) estado.bets = copia(opcoes.bets);
   if (opcoes.leitor) estado.leitor = Object.assign(estado.leitor, opcoes.leitor);
@@ -318,6 +337,7 @@ function criarMock(opcoes) {
             id: String(t.id), edicao: Number(dados.numero), ordem: i,
             destaque: !!t.destaque, unidades: Number(t.unidades),
             modalidade: t.modalidade || "Futebol",
+            competicao_id: t.competicao_id || null,
             competicao: t.competicao, evento: t.evento, mercado: t.mercado,
             selecao: t.selecao, odd_ref: Number(t.odd_ref), hora_ref: t.hora_ref,
             risco: t.risco, tese: t.tese, estado: t.estado, nota_estado: t.nota_estado || ""
@@ -388,6 +408,28 @@ function criarMock(opcoes) {
     if (nome === "admin_listar_versoes") return json(route, 200, copia(estado.versoes));
     if (nome === "admin_pesquisar") return json(route, 200, { edicoes: [], autores: [] });
     if (nome === "admin_guardar_definicao") return json(route, 200, null);
+    if (nome === "competicoes_ativa") return json(route, 200, true);
+    if (nome === "admin_guardar_competicao") {
+      const autor = user ? autorPorId(user.id) : null;
+      if (!autor || !(autor.papel === "proprietario" || (Array.isArray(autor.capacidades) && autor.capacidades.indexOf("plataforma.ver") !== -1))) {
+        return erro(route, 403, "Sem permissão para gerir competições.", "42501");
+      }
+      const b = body || {};
+      const id = b.p_id ? String(b.p_id) : "comp-" + String(estado.competicoes.length + 1);
+      let c = estado.competicoes.find(function (x) { return x.id === id; });
+      const campos = {
+        id: id,
+        modalidade: String(b.p_modalidade || "").trim(),
+        nome: String(b.p_nome || "").trim(),
+        aliases: Array.isArray(b.p_aliases) ? copia(b.p_aliases) : [],
+        ativo: b.p_ativo !== false,
+        ordem: Number(b.p_ordem) || 0
+      };
+      if (!campos.modalidade || !campos.nome) return erro(route, 400, "Dados inválidos.", "22023");
+      if (!c) { c = campos; estado.competicoes.push(c); }
+      else Object.assign(c, campos);
+      return json(route, 200, copia(c));
+    }
     if (nome === "apagar_conta") {
       if (!user) return erro(route, 401, "Sessão expirada");
       estado.bets = estado.bets.filter(function (b) { return b.user_id !== user.id; });
@@ -472,6 +514,14 @@ function criarMock(opcoes) {
     }
     if (caminho === "/rest/v1/tips" && (metodo === "POST" || metodo === "PATCH" || metodo === "DELETE")) {
       return json(route, 200, []);
+    }
+    if (caminho === "/rest/v1/competicoes" && metodo === "GET") {
+      const lista = estado.competicoes.slice().sort(function (a, b) {
+        return String(a.modalidade).localeCompare(String(b.modalidade)) ||
+          Number(a.ordem) - Number(b.ordem) ||
+          String(a.nome).localeCompare(String(b.nome));
+      });
+      return json(route, 200, copia(lista));
     }
     if (caminho === "/rest/v1/autores" && metodo === "GET") {
       return json(route, 200, estado.autores.filter(function (a) { return a.ativo !== false; }).map(function (a) {

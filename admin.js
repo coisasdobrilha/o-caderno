@@ -31,6 +31,10 @@
   var emailLogin = "";
   var autorAtual = null;
   var autores = [];
+  var competicoesCatalogo = [];
+  var competicoesDisponiveis = false;
+  var competicaoForm = null;
+  var guardandoCompeticao = false;
   var filtroAutor = "todos";
   var autorForm = null;
   var aba = "edicoes";
@@ -541,7 +545,7 @@
       emailAdmin = eu.email || emailAdmin;
       plataformaConteudoDisponivel = await conteudoDisponivel();
       edicaoAtomicaDisponivel = await guardarAtomicaDisponivel();
-      await carregarEdicoes();
+      await Promise.all([carregarEdicoes(), carregarCompeticoes()]);
       if (autorAtualEhProprietario()) await carregarAutores();
       else autores = [];
       filtroAutor = "todos";
@@ -641,6 +645,64 @@
     });
   }
 
+  function chaveTexto(v) {
+    return String(v == null ? "" : v)
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  }
+
+  function competicoesFallback() {
+    var lista = [];
+    if (!CATALOGO || !CATALOGO.modalidades) return lista;
+    CATALOGO.modalidades().forEach(function (modalidade) {
+      if (modalidade === "Outro") return;
+      var comps = CATALOGO.competicoesDe ? CATALOGO.competicoesDe(modalidade) : [];
+      comps.forEach(function (nome, i) {
+        lista.push({
+          id: CATALOGO.idCompeticao ? CATALOGO.idCompeticao(modalidade, nome) : "",
+          modalidade: modalidade, nome: nome, aliases: [], ativo: true, ordem: i + 1
+        });
+      });
+    });
+    return lista;
+  }
+
+  async function carregarCompeticoes() {
+    try {
+      var linhas = await pedir("/rest/v1/competicoes?select=id,modalidade,nome,aliases,ativo,ordem&order=modalidade.asc,ordem.asc,nome.asc");
+      if (Array.isArray(linhas) && linhas.length) {
+        competicoesCatalogo = linhas.map(function (c) {
+          return {
+            id: String(c.id || ""), modalidade: String(c.modalidade || ""),
+            nome: String(c.nome || ""), aliases: Array.isArray(c.aliases) ? c.aliases : [],
+            ativo: c.ativo !== false, ordem: Number(c.ordem) || 0
+          };
+        }).filter(function (c) { return c.id && c.nome && c.modalidade; });
+        competicoesDisponiveis = competicoesCatalogo.length > 0;
+        return;
+      }
+    } catch (e) { /* tabela ainda não existe: usa o catálogo estático */ }
+    competicoesCatalogo = competicoesFallback();
+    competicoesDisponiveis = false;
+  }
+
+  function modalidadesLista() {
+    var lista = CATALOGO.modalidades ? CATALOGO.modalidades().slice() : [];
+    competicoesCatalogo.forEach(function (c) {
+      if (c.modalidade && lista.indexOf(c.modalidade) === -1) lista.push(c.modalidade);
+    });
+    return lista;
+  }
+
+  function competicoesDeModalidade(modalidade) {
+    var alvo = chaveTexto(modalidade);
+    return competicoesCatalogo.filter(function (c) {
+      return chaveTexto(c.modalidade) === alvo;
+    }).sort(function (a, b) {
+      return (Number(a.ordem) || 0) - (Number(b.ordem) || 0) || a.nome.localeCompare(b.nome, "pt");
+    });
+  }
+
   function edicoesVisiveis() {
     if (!autorAtualEhProprietario() || filtroAutor === "todos") return edicoes;
     return edicoes.filter(function (ed) {
@@ -650,7 +712,7 @@
 
   function novaTip(id, horaRef) {
     return {
-      id: id, destaque: false, unidades: "1", modalidade: "Futebol", competicao: "", evento: "", mercado: "", selecao: "",
+      id: id, destaque: false, unidades: "1", modalidade: "Futebol", competicaoId: "", competicao: "", evento: "", mercado: "", selecao: "",
       odd: "", horaRef: horaRef || horaLisboa(), risco: "médio", tese: "", estado: "pendente", notaEstado: ""
     };
   }
@@ -718,6 +780,7 @@
         return {
           id: String(t.id), destaque: !!t.destaque, unidades: numTexto(t.unidades),
           modalidade: modalidadeDe(t),
+          competicaoId: t.competicao_id || "",
           competicao: t.competicao, evento: t.evento, mercado: t.mercado, selecao: t.selecao,
           odd: numTexto(t.odd_ref), horaRef: t.hora_ref, risco: t.risco, tese: t.tese,
           estado: t.estado, notaEstado: t.nota_estado || ""
@@ -1077,11 +1140,54 @@
   }
 
   function opcoesModalidade(atual) {
-    var lista = CATALOGO.modalidades();
+    var lista = modalidadesLista();
     if (atual && lista.indexOf(atual) === -1) lista.push(atual);
     return lista.map(function (v) {
       return '<option value="' + esc(v) + '"' + (v === atual ? " selected" : "") + ">" + esc(v) + "</option>";
     }).join("");
+  }
+
+  function campoCompeticaoHTML(modalidade, tip) {
+    tip = tip || {};
+    var idAtual = tip.competicaoId || "";
+    var nomeAtual = tip.competicao || "";
+    var lista = competicoesDeModalidade(modalidade);
+    var compAtual = idAtual ? competicoesCatalogo.find(function (c) { return c.id === idAtual; }) : null;
+    if (compAtual && !lista.some(function (c) { return c.id === compAtual.id; })) lista.push(compAtual);
+    lista = lista.filter(function (c) {
+      return c.ativo !== false || c.id === idAtual || c.nome === nomeAtual;
+    });
+    var itens = [];
+    if (nomeAtual) {
+      var ligado = compAtual || lista.find(function (c) { return c.nome === nomeAtual; });
+      if (ligado && ligado.nome !== nomeAtual) {
+        itens.push({ valor: nomeAtual, nome: nomeAtual, id: ligado.id, rotulo: nomeAtual + " (nome da publicação)" });
+      }
+    }
+    lista.forEach(function (c) {
+      var renomeada = idAtual === c.id && nomeAtual && nomeAtual !== c.nome;
+      itens.push({
+        valor: c.nome, nome: c.nome, id: c.id,
+        rotulo: c.nome + (renomeada ? " (nome atual)" : "")
+      });
+    });
+    if (nomeAtual && !itens.some(function (o) { return o.valor === nomeAtual; })) {
+      var idLigado = compAtual ? compAtual.id : (idAtual || "");
+      itens.push({
+        valor: nomeAtual, nome: nomeAtual, id: idLigado,
+        rotulo: nomeAtual + (idLigado ? " (nome da publicação)" : "")
+      });
+    }
+    var opcoes = '<option value=""' + (!nomeAtual ? " selected" : "") + '>Escolhe…</option>';
+    opcoes += itens.map(function (o) {
+      return '<option value="' + esc(o.valor) + '" data-id="' + esc(o.id) + '" data-nome="' + esc(o.nome) + '"' +
+        (o.valor === nomeAtual ? " selected" : "") + '>' + esc(o.rotulo) + "</option>";
+    }).join("");
+    opcoes += '<option value="' + VALOR_OUTRO + '">Outro (escrever)…</option>';
+    return '<div class="campo"><label>Competição</label>' +
+      '<select data-campo="competicao" required>' + opcoes + '</select>' +
+      '<input data-campo="competicaoOutro" type="text" required maxlength="120" value="" placeholder="Premier League" hidden>' +
+      '</div>';
   }
 
   function campoCatalogoHTML(campoNome, rotulo, lista, atual, placeholder) {
@@ -1115,24 +1221,37 @@
     var selModalidade = bloco.querySelector('[data-campo="modalidade"]');
     if (!selModalidade) return;
     var modalidade = selModalidade.value;
-    ["competicao", "mercado"].forEach(function (campoNome) {
-      var lista = campoNome === "competicao" ? CATALOGO.competicoesDe(modalidade) : CATALOGO.mercadosDe(modalidade);
-      var select = bloco.querySelector('[data-campo="' + campoNome + '"]');
-      var outro = bloco.querySelector('[data-campo="' + campoNome + 'Outro"]');
-      if (!select) return;
-      var placeholder = campoNome === "competicao" ? "Premier League" : "Resultado Final";
-      var tmp = document.createElement("div");
-      tmp.innerHTML = campoCatalogoHTML(campoNome, campoNome === "competicao" ? "Competição" : "Mercado", lista, "", placeholder);
-      var novoSelect = tmp.querySelector('[data-campo="' + campoNome + '"]');
-      var novoOutro = tmp.querySelector('[data-campo="' + campoNome + 'Outro"]');
-      if (novoSelect) select.innerHTML = novoSelect.innerHTML;
-      if (outro && novoOutro) {
-        outro.value = "";
-        outro.hidden = novoOutro.hidden;
-        outro.required = novoOutro.required;
-        if (!outro.hidden) outro.focus();
+
+    var compSelect = bloco.querySelector('[data-campo="competicao"]');
+    var compOutro = bloco.querySelector('[data-campo="competicaoOutro"]');
+    if (compSelect) {
+      var tmpComp = document.createElement("div");
+      tmpComp.innerHTML = campoCompeticaoHTML(modalidade, {});
+      var novoComp = tmpComp.querySelector('[data-campo="competicao"]');
+      if (novoComp) compSelect.innerHTML = novoComp.innerHTML;
+      if (compOutro) {
+        compOutro.value = "";
+        compOutro.hidden = true;
+        compOutro.required = false;
       }
-    });
+    }
+
+    var mercadoLista = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidade) : [];
+    var selectMercado = bloco.querySelector('[data-campo="mercado"]');
+    var outroMercado = bloco.querySelector('[data-campo="mercadoOutro"]');
+    if (selectMercado) {
+      var tmpMercado = document.createElement("div");
+      tmpMercado.innerHTML = campoCatalogoHTML("mercado", "Mercado", mercadoLista, "", "Resultado Final");
+      var novoMercado = tmpMercado.querySelector('[data-campo="mercado"]');
+      var novoOutroMercado = tmpMercado.querySelector('[data-campo="mercadoOutro"]');
+      if (novoMercado) selectMercado.innerHTML = novoMercado.innerHTML;
+      if (outroMercado && novoOutroMercado) {
+        outroMercado.value = "";
+        outroMercado.hidden = novoOutroMercado.hidden;
+        outroMercado.required = novoOutroMercado.required;
+      }
+    }
+
     atualizarAjudaEvento(bloco);
     validarEventoBloco(bloco, false, false);
   }
@@ -1182,7 +1301,6 @@
 
   function tipFormHTML(tip) {
     var modalidade = modalidadeDe(tip);
-    var competicoes = CATALOGO.competicoesDe ? CATALOGO.competicoesDe(modalidade) : [];
     var mercados = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidade) : [];
     var dicaEvento = VALIDACAO.dicaEvento(modalidade);
     var placeholderEvento = VALIDACAO.placeholderEvento(modalidade);
@@ -1199,7 +1317,7 @@
         '</div>' +
         '<div class="admin-grelha admin-grelha--2">' +
           '<div class="campo"><label>Modalidade</label><select data-campo="modalidade" required>' + opcoesModalidade(modalidade) + '</select></div>' +
-          campoCatalogoHTML("competicao", "Competição", competicoes, tip.competicao, "Premier League") +
+          campoCompeticaoHTML(modalidade, tip) +
           '<div class="campo"><label>Evento</label><input data-campo="evento" type="text" required maxlength="120" value="' + esc(tip.evento) + '" placeholder="' + esc(placeholderEvento) + '">' +
             '<span class="campo-ajuda" data-ajuda-evento>' + esc(dicaEvento) + '</span>' +
             '<span class="campo-erro" data-erro-evento role="alert" hidden></span></div>' +
@@ -1483,16 +1601,31 @@
         }
         return select.value.trim();
       }
+      function campoCompeticao() {
+        var select = campo("competicao");
+        if (!select) return { id: "", nome: "" };
+        if (select.value === VALOR_OUTRO) {
+          var outro = campo("competicaoOutro");
+          return { id: "", nome: outro ? outro.value.trim() : "" };
+        }
+        var opcao = select.options[select.selectedIndex];
+        return {
+          id: opcao ? String(opcao.getAttribute("data-id") || "") : "",
+          nome: opcao ? String(opcao.getAttribute("data-nome") || select.value || "").trim() : select.value.trim()
+        };
+      }
       var destaque = campo("destaque");
       var modalidade = campo("modalidade") ? campo("modalidade").value.trim() : "";
       var eventoBruto = campo("evento").value.trim();
       var resEvento = VALIDACAO.validarEvento(modalidade, eventoBruto);
+      var competicaoEscolhida = campoCompeticao();
       tips.push({
         id: campo("id").value.trim(),
         destaque: !!(destaque && destaque.checked),
         unidades: campo("unidades").value.trim(),
         modalidade: modalidade,
-        competicao: campoCatalogo("competicao"),
+        competicaoId: competicaoEscolhida.id,
+        competicao: competicaoEscolhida.nome,
         evento: resEvento.ok ? resEvento.valor : eventoBruto,
         mercado: campoCatalogo("mercado"),
         selecao: campo("selecao").value.trim(),
@@ -1713,6 +1846,7 @@
         return {
           id: t.id, ordem: i, destaque: !!t.destaque,
           unidades: Number(t.unidades), modalidade: t.modalidade,
+          competicao_id: t.competicaoId || null,
           competicao: t.competicao, evento: t.evento,
           mercado: t.mercado, selecao: t.selecao, odd_ref: Number(t.odd), hora_ref: t.horaRef,
           risco: t.risco, tese: t.tese, estado: t.estado, nota_estado: t.notaEstado
@@ -2082,7 +2216,7 @@
     emailAdmin = eu.email || emailAdmin;
     plataformaConteudoDisponivel = await conteudoDisponivel();
     edicaoAtomicaDisponivel = await guardarAtomicaDisponivel();
-    await carregarEdicoes();
+    await Promise.all([carregarEdicoes(), carregarCompeticoes()]);
     if (autorAtualEhProprietario()) await carregarAutores(); else autores = [];
     if (!podePlataforma()) limparEstadoPlataforma();
     filtroAutor = "todos";
@@ -2099,7 +2233,8 @@
   function htmlAbaPlataforma() {
     var subabas = [
       ["painel", "Painel"], ["pesquisa", "Pesquisa"], ["lixeira", "Lixeira"],
-      ["versoes", "Versões"], ["auditoria", "Auditoria"], ["definicoes", "Definições"]
+      ["versoes", "Versões"], ["auditoria", "Auditoria"], ["definicoes", "Definições"],
+      ["competicoes", "Competições"]
     ];
     if (podeConteudo()) subabas.push(["conteudo", "Conteúdo"]);
     if (pSub === "conteudo" && !podeConteudo()) pSub = "painel";
@@ -2107,7 +2242,7 @@
       var ativa = pSub === s[0];
       return '<button class="admin-subaba' + (ativa ? " admin-subaba--ativa" : "") + '" type="button" data-psub="' + s[0] + '" aria-pressed="' + (ativa ? "true" : "false") + '">' + s[1] + "</button>";
     }).join("") + "</nav>";
-    if (!pPainel && pSub !== "pesquisa" && pSub !== "conteudo") {
+    if (!pPainel && pSub !== "pesquisa" && pSub !== "conteudo" && pSub !== "competicoes") {
       return nav + '<div class="vazio"><p class="kicker">A carregar a Plataforma…</p></div>';
     }
     var corpo;
@@ -2116,6 +2251,7 @@
     else if (pSub === "versoes") corpo = htmlPlataformaVersoes();
     else if (pSub === "auditoria") corpo = htmlPlataformaAuditoria();
     else if (pSub === "definicoes") corpo = htmlPlataformaDefinicoes();
+    else if (pSub === "competicoes") corpo = htmlPlataformaCompeticoes();
     else if (pSub === "conteudo") corpo = htmlPlataformaConteudo();
     else corpo = htmlPlataformaPainel();
     return nav + corpo;
@@ -2382,6 +2518,100 @@
         '<p class="erro" id="admin-erro-def-manutencao" role="alert"></p>' +
         '<div class="admin-form-acoes"><button class="botao botao--acento" type="submit"' + des + ">Guardar manutenção</button></div>" +
       "</form>";
+  }
+
+  function htmlPlataformaCompeticoes() {
+    var intro = '<p class="admin-intro">Catálogo de competições por modalidade. Renomear uma competição atualiza as escolhas dos novos palpites e das edições futuras; os palpites já publicados mantêm o nome que tinham na data da publicação. Podes usar aliases para reconhecer nomes antigos.</p>';
+    if (!competicoesDisponiveis) {
+      intro += '<p class="admin-msg admin-msg--erro">A tabela <code>competicoes</code> ainda não está disponível. Aplica a migração <code>20261230000011_competicoes.sql</code> no SQL Editor do Supabase.</p>';
+    }
+    var botaoNovo = '<button class="botao botao--acento" type="button" data-nova-competicao>Nova competição</button>';
+    var formHTML = "";
+    if (competicaoForm) {
+      var f = competicaoForm;
+      var modalidades = modalidadesLista();
+      if (f.modalidade && modalidades.indexOf(f.modalidade) === -1) modalidades.push(f.modalidade);
+      formHTML = '<form id="form-competicao" class="admin-form admin-cartao" novalidate>' +
+        "<h2>" + (f.id ? "Editar competição" : "Nova competição") + "</h2>" +
+        '<div class="admin-grelha admin-grelha--2">' +
+          '<div class="campo"><label for="comp-modalidade">Modalidade</label><select id="comp-modalidade" name="modalidade">' + opcoesHTML(modalidades, f.modalidade) + "</select></div>" +
+          '<div class="campo"><label for="comp-nome">Nome atual</label><input id="comp-nome" name="nome" type="text" required maxlength="120" value="' + esc(f.nome || "") + '"></div>' +
+          '<div class="campo"><label for="comp-ordem">Ordem</label><input id="comp-ordem" name="ordem" type="number" step="1" min="0" value="' + esc(f.ordem || 0) + '"></div>' +
+          '<div class="campo"><label for="comp-aliases">Aliases (separados por vírgula)</label><input id="comp-aliases" name="aliases" type="text" maxlength="500" value="' + esc((f.aliases || []).join(", ")) + '" placeholder="Nome antigo, outro nome"></div>' +
+        "</div>" +
+        '<div class="campo admin-campo-check"><label class="admin-check"><input id="comp-ativo" name="ativo" type="checkbox"' + (f.ativo !== false ? " checked" : "") + "> Ativa (disponível no editor para novos palpites)</label></div>" +
+        '<p class="campo-ajuda">O nome guardado em cada palpite não é alterado quando renomeias a competição. Os novos palpites usam o nome atual.</p>' +
+        '<p class="erro" id="admin-erro-competicao" role="alert"></p>' +
+        '<div class="admin-form-acoes"><button class="botao botao--acento" type="submit"' + (guardandoCompeticao ? " disabled" : "") + ">Guardar competição</button>" +
+        '<button class="botao botao--texto" type="button" data-fechar-competicao>Cancelar</button></div>' +
+      "</form>";
+    }
+    var lista = competicoesCatalogo.slice().sort(function (a, b) {
+      return a.modalidade.localeCompare(b.modalidade, "pt") ||
+        (Number(a.ordem) || 0) - (Number(b.ordem) || 0) ||
+        a.nome.localeCompare(b.nome, "pt");
+    });
+    var itens = lista.map(function (c) {
+      return '<li class="admin-item' + (c.ativo ? "" : " admin-item--inativo") + '">' +
+        '<div class="admin-item-info">' +
+          '<p class="kicker">' + esc(c.modalidade) + (c.ativo ? "" : " · inativa") + "</p>" +
+          "<h2>" + esc(c.nome) + "</h2>" +
+          '<p class="admin-item-meta"><code>' + esc(c.id) + "</code>" +
+            (c.aliases && c.aliases.length ? " · aliases: " + esc(c.aliases.join(", ")) : "") + "</p>" +
+        "</div>" +
+        '<div class="admin-item-acoes"><button class="botao" type="button" data-editar-competicao="' + esc(c.id) + '">Editar</button></div>' +
+      "</li>";
+    }).join("");
+    return intro +
+      '<div class="admin-secao-cabeca"><h2>Competições <span class="admin-contagem">' + lista.length + "</span></h2>" + botaoNovo + "</div>" +
+      formHTML +
+      (itens ? '<ul class="admin-lista">' + itens + "</ul>" : '<div class="vazio"><p>Ainda não há competições no catálogo.</p></div>');
+  }
+
+  async function guardarCompeticao() {
+    if (guardandoCompeticao) return;
+    var form = document.getElementById("form-competicao");
+    if (!form) return;
+    function val(nome) {
+      var c = form.querySelector('[name="' + nome + '"]');
+      return c ? String(c.value || "").trim() : "";
+    }
+    var nome = val("nome");
+    var modalidade = val("modalidade");
+    var aliasesTxt = val("aliases");
+    var ativoEl = form.querySelector('[name="ativo"]');
+    var ativo = !!(ativoEl && ativoEl.checked);
+    var ordem = Number(val("ordem")) || 0;
+    var erroEl = document.getElementById("admin-erro-competicao");
+    if (erroEl) erroEl.textContent = "";
+    if (!modalidade) { if (erroEl) erroEl.textContent = "Escolhe uma modalidade."; return; }
+    if (!nome) { if (erroEl) erroEl.textContent = "Escreve o nome da competição."; return; }
+    if (nome.length > 120) { if (erroEl) erroEl.textContent = "O nome não pode ter mais de 120 caracteres."; return; }
+    var aliases = aliasesTxt.split(/[,\n;]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    guardandoCompeticao = true;
+    try {
+      await pedir("/rest/v1/rpc/admin_guardar_competicao", {
+        method: "POST",
+        body: JSON.stringify({
+          p_id: competicaoForm && competicaoForm.id ? competicaoForm.id : null,
+          p_modalidade: modalidade,
+          p_nome: nome,
+          p_aliases: aliases,
+          p_ativo: ativo,
+          p_ordem: ordem
+        })
+      });
+      guardandoCompeticao = false;
+      competicaoForm = null;
+      await carregarCompeticoes();
+      mensagem = { tipo: "ok", texto: 'Competição "' + nome + '" guardada.' };
+    } catch (e) {
+      guardandoCompeticao = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      if (erroEl) erroEl.textContent = "Não foi possível guardar: " + (e.message || "erro desconhecido");
+      return;
+    }
+    render();
   }
 
   function nomeFicheiroConteudo() {
@@ -2901,6 +3131,8 @@
       guardarDefinicao("aviso_global");
     } else if (e.target && e.target.id === "form-def-manutencao") {
       guardarDefinicao("manutencao");
+    } else if (e.target && e.target.id === "form-competicao") {
+      guardarCompeticao();
     }
   });
 
@@ -2929,13 +3161,40 @@
     if (e.target.closest("[data-conteudo-importar]")) { importarConteudo(); return; }
     if ((alvo = e.target.closest("[data-psub]"))) {
       var sub = alvo.getAttribute("data-psub");
-      if (["painel", "pesquisa", "lixeira", "versoes", "auditoria", "definicoes", "conteudo"].indexOf(sub) !== -1) {
+      if (["painel", "pesquisa", "lixeira", "versoes", "auditoria", "definicoes", "competicoes", "conteudo"].indexOf(sub) !== -1) {
         if (sub === "conteudo" && !podeConteudo()) sub = "painel";
         pSub = sub;
       }
+      competicaoForm = null;
       mensagem = null;
       render();
-      if (pSub !== "pesquisa" && !pPainel) carregarPlataforma();
+      if (pSub !== "pesquisa" && pSub !== "competicoes" && !pPainel) carregarPlataforma();
+      return;
+    }
+    if (e.target.closest("[data-nova-competicao]")) {
+      competicaoForm = { id: "", modalidade: modalidadesLista()[0] || "Futebol", nome: "", aliases: [], ativo: true, ordem: 0 };
+      pSub = "competicoes";
+      render();
+      var campoCompNome = document.getElementById("comp-nome");
+      if (campoCompNome) campoCompNome.focus();
+      return;
+    }
+    if ((alvo = e.target.closest("[data-editar-competicao]"))) {
+      var compSel = competicoesCatalogo.find(function (c) { return c.id === alvo.getAttribute("data-editar-competicao"); });
+      if (!compSel) return;
+      competicaoForm = {
+        id: compSel.id, modalidade: compSel.modalidade, nome: compSel.nome,
+        aliases: (compSel.aliases || []).slice(), ativo: compSel.ativo !== false, ordem: compSel.ordem || 0
+      };
+      pSub = "competicoes";
+      render();
+      var campoCompEdit = document.getElementById("comp-nome");
+      if (campoCompEdit) campoCompEdit.focus();
+      return;
+    }
+    if (e.target.closest("[data-fechar-competicao]")) {
+      competicaoForm = null;
+      render();
       return;
     }
     if ((alvo = e.target.closest("[data-pesquisa-editar]"))) {

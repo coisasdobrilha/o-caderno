@@ -184,6 +184,14 @@
     return m ? m.mercados.slice() : [];
   }
 
+  function slug(texto) {
+    return normalizar(texto).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+
+  function idCompeticao(modalidade, nome) {
+    return slug(modalidade) + "-" + slug(nome);
+  }
+
   function inferirModalidade(tip) {
     if (!tip || typeof tip !== "object") return "Futebol";
     var direta = normalizar(tip.modalidade);
@@ -212,6 +220,7 @@
     modalidade: modalidade,
     competicoesDe: competicoesDe,
     mercadosDe: mercadosDe,
+    idCompeticao: idCompeticao,
     inferirModalidade: inferirModalidade
   };
 });

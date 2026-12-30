@@ -77,6 +77,7 @@ test("cria rascunho, guarda e publica com gravação atómica", async ({ page })
   expect(rascunho.dados.tips[0]).toMatchObject({
     id: "060",
     modalidade: "Hóquei no gelo",
+    competicao_id: "hoquei-no-gelo-nhl",
     competicao: "NHL",
     evento: "Casa – Fora",
     mercado: "Total de Golos",
@@ -334,6 +335,34 @@ test("erro de publicação explica o que falta e mantém o formulário", async (
   await expect(page.locator(".admin-cabeca h1")).toHaveText("Edição n.º 14");
   await expect(page.locator("#form-editor")).toBeVisible();
   expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(0);
+});
+
+test("renomear competição no catálogo mantém o nome histórico dos palpites", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-owner");
+
+  await page.locator('[data-aba="plataforma"]').click();
+  await page.locator('[data-psub="competicoes"]').click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Plataforma");
+  await page.locator('[data-editar-competicao="futebol-premier-league"]').click();
+  await expect(page.locator("#form-competicao")).toContainText("Editar competição");
+  await page.locator("#comp-nome").fill("Premier League Nova");
+  await page.getByRole("button", { name: "Guardar competição" }).click();
+  await expect(page.locator(".admin-msg")).toContainText('Competição "Premier League Nova" guardada.');
+  expect(mock.estado.competicoes.find(function (c) { return c.id === "futebol-premier-league"; }).nome).toBe("Premier League Nova");
+
+  await page.locator('[data-aba="edicoes"]').click();
+  await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })
+    .getByRole("button", { name: "Editar / liquidar" }).click();
+  const competicao = page.locator('[data-campo="competicao"]');
+  await expect(competicao).toHaveValue("Premier League");
+  await expect(competicao.locator("option")).toContainText(["Premier League (nome da publicação)", "Premier League Nova (nome atual)"]);
+  await page.getByRole("button", { name: "Guardar alterações (site atualiza já)" }).click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(1);
+  expect(mock.estado.rpcAdminGuardarEdicao[0].dados.tips[0]).toMatchObject({
+    competicao_id: "futebol-premier-league",
+    competicao: "Premier League"
+  });
 });
 
 test("erro de evento aparece junto ao campo e impede guardar", async ({ page }) => {
