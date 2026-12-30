@@ -35,6 +35,7 @@ function tipBruto(id, extra) {
     ordem: 0,
     destaque: false,
     unidades: 1,
+    modalidade: "Futebol",
     competicao: "Liga",
     evento: "Casa - Fora",
     mercado: "Resultado Final",
@@ -77,7 +78,7 @@ function respostaMock(edicoes, autores) {
 
 function criarDiretorioTemporario() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "caderno-fallback-"));
-  for (const ficheiro of ["styles.css", "tema.js", "app.js", "admin.js", "index.html", "admin.html"]) {
+  for (const ficheiro of ["styles.css", "tema.js", "app.js", "admin.js", "catalogo.js", "index.html", "admin.html"]) {
     fs.copyFileSync(path.join(RAIZ, ficheiro), path.join(dir, ficheiro));
   }
   // Base antiga fixa: os testes não podem depender do conteúdo real publicado.

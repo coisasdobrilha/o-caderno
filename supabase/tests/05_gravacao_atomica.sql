@@ -12,7 +12,7 @@ create table testes.ctx_05 (
 );
 grant select, insert, update, delete on testes.ctx_05 to authenticated;
 
-create or replace function testes.tip_05(p_id text, p_tese text default 'Tese base')
+create or replace function testes.tip_05(p_id text, p_tese text default 'Tese base', p_modalidade text default 'Futebol')
 returns jsonb
 language sql
 as $$
@@ -20,6 +20,7 @@ as $$
     'id', p_id,
     'destaque', false,
     'unidades', 1.00,
+    'modalidade', p_modalidade,
     'competicao', 'Liga',
     'evento', 'A vs B',
     'mercado', '1X2',
@@ -144,6 +145,7 @@ begin
   perform testes.ok(not (select publicado from public.editions where numero = 1), 'edição 1 é rascunho');
   perform testes.ok((select autor_id from public.editions where numero = 1) = public.autor_atual_id(), 'edição 1 pertence a A');
   perform testes.ok((select count(*) from public.tips where edicao = 1) = 1, 'palpite P1 gravado');
+  perform testes.ok((select modalidade from public.tips where id = 'P1') = 'Futebol', 'modalidade padrão gravada');
   perform testes.ok((select tese from public.tips where id = 'P1') = 'Tese base', 'tese original gravada');
   perform testes.ok((select ordem from public.tips where id = 'P1') = 0, 'ordem do palpite P1 é 0');
   perform testes.ok(testes.conta_versoes_05(1) = 0, 'criação não guarda versão');
@@ -392,7 +394,7 @@ begin
   v_tok := (select atualizado_em from public.editions where numero = 1);
   r := public.admin_guardar_edicao(
     testes.edicao_05(1, v_id, jsonb_build_array(
-      jsonb_set(testes.tip_05('P1', 'Tese P1 v2'), '{unidades}', '2.5'::jsonb)
+      jsonb_set(testes.tip_05('P1', 'Tese P1 v2', 'Hóquei no gelo'), '{unidades}', '2.5'::jsonb)
     ), false, null, 'Edição 1 atualizada'),
     'guardar', v_tok
   );
@@ -401,6 +403,7 @@ begin
   perform testes.ok((r ->> 'palpites')::int = 1, 'atualização: 1 palpite');
   perform testes.ok((select manchete from public.editions where numero = 1) = 'Edição 1 atualizada', 'manchete atualizada');
   perform testes.ok((select tese from public.tips where id = 'P1') = 'Tese P1 v2', 'tese do palpite atualizada');
+  perform testes.ok((select modalidade from public.tips where id = 'P1') = 'Hóquei no gelo', 'modalidade do palpite atualizada');
   perform testes.ok((select unidades from public.tips where id = 'P1') = 2.5, 'unidades do palpite atualizadas');
   perform testes.ok(testes.conta_versoes_05(1) = 1, 'uma versão guardada antes de alterar');
 

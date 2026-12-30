@@ -29,7 +29,7 @@ const RE_ID = /^[A-Za-z0-9._-]+$/;
 const AUTOR_PADRAO = { slug: "redacao", nome: "Redação", bio: "Ideias e contas de quem abre O Caderno." };
 const ASSETS_POR_HTML = {
   "index.html": ["styles.css", "tema.js", "config.js", "data.js", "app.js"],
-  "admin.html": ["styles.css", "tema.js", "config.js", "admin.js"]
+  "admin.html": ["styles.css", "tema.js", "config.js", "catalogo.js", "admin.js"]
 };
 
 function normalizarBase(url) {
@@ -90,10 +90,12 @@ function normalizarTip(t) {
   const id = textoLimpo(t && t.id);
   const notaEstado = t && typeof t.nota_estado === "string" ? t.nota_estado.trim()
     : (t && typeof t.notaEstado === "string" ? t.notaEstado.trim() : "");
+  const modalidade = textoLimpo(t && t.modalidade);
   const tip = {
     id: id,
     destaque: !!(t && t.destaque),
     unidades: Number(t && t.unidades),
+    modalidade: modalidade,
     competicao: textoLimpo(t && t.competicao),
     evento: textoLimpo(t && t.evento),
     mercado: textoLimpo(t && t.mercado),
@@ -114,6 +116,7 @@ function validarTip(tip, ref, erros) {
   if (!Number.isFinite(tip.unidades) || tip.unidades <= 0) erros.push(ref + ": unidades inválidas");
   if (!Number.isFinite(tip.odd) || tip.odd < 1.01) erros.push(ref + ": odd inválida");
   if (!RE_HORA.test(tip.horaRef)) erros.push(ref + ": horaRef inválida");
+  if (tip.modalidade && typeof tip.modalidade !== "string") erros.push(ref + ": modalidade inválida");
   ["competicao", "evento", "mercado", "selecao", "tese"].forEach(function (campo) {
     if (!tip[campo]) erros.push(ref + ": falta " + campo);
   });

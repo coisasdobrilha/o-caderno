@@ -72,6 +72,7 @@ function montarDadosMaliciosos() {
         id: PAYLOAD_ID,
         destaque: true,
         unidades: 1,
+        modalidade: PAYLOAD,
         competicao: PAYLOAD,
         evento: PAYLOAD,
         mercado: PAYLOAD,

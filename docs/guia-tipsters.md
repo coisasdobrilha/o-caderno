@@ -17,7 +17,8 @@ Não há password. Se o link não chegar em 2 minutos, confirma o spam e pede ou
 2. Preenche **Manchete**, **Intro** e, se quiseres, a **Nota da edição**.
 3. No palpite, preenche:
    - **Unidades** (ex.: `1`) e **Odd de referência** (ex.: `1.85`);
-   - **Competição**, **Evento**, **Mercado**, **Seleção** e **Hora da odd**;
+   - **Modalidade** (ex.: Futebol, NBA, Hóquei no gelo, Ténis) — as listas de **Competição** e **Mercado** ajustam-se à modalidade escolhida; se precisares de um valor fora da lista, escolhe **Outro (escrever)…**;
+   - **Evento**, **Seleção** e **Hora da odd**;
    - **Risco**, **Tese** (porque é que o palpite faz sentido) e **Estado** (normalmente **Em aberto**).
 4. Usa **Adicionar palpite** para mais entradas e **Remover** para apagar uma que não vás usar.
 5. Clica em **Guardar rascunho**. Confirmas no painel que a edição aparece com a etiqueta **Rascunho**.
@@ -61,7 +62,7 @@ Se algo falhar (por exemplo, outra pessoa alterou a edição entretanto), aparec
 ## Teste de 15 minutos
 
 - [ ] Entre no `/admin` com o meu email.
-- [ ] Criei um rascunho com manchete, intro e pelo menos um palpite completo.
+- [ ] Criei um rascunho com manchete, intro e pelo menos um palpite completo (com modalidade, competição e mercado escolhidos nas listas).
 - [ ] Guardei o rascunho e vi-o no painel.
 - [ ] Pré-visualizei como leitor.
 - [ ] Publiquei a edição de teste e vi-a no site público (ou agendei para daqui a 5 minutos e confirmei à hora).

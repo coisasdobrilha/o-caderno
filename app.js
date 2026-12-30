@@ -237,6 +237,7 @@
           id: String(t.id),
           destaque: !!t.destaque,
           unidades: Number(t.unidades),
+          modalidade: t.modalidade || "",
           competicao: t.competicao,
           evento: t.evento,
           mercado: t.mercado,
@@ -499,7 +500,7 @@
         '</header>' +
         '<div class="palpite-corpo">' +
           '<div class="palpite-prosa">' +
-            '<p class="palpite-kicker">' + escaparHtml(tip.competicao) + '</p>' +
+            '<p class="palpite-kicker">' + escaparHtml([tip.modalidade, tip.competicao].filter(Boolean).join(" · ")) + '</p>' +
             '<h2 class="palpite-evento" id="palpite-' + id + '-titulo">' + escaparHtml(tip.evento) + '</h2>' +
             '<p class="tese">' + escaparHtml(tip.tese) + '</p>' +
           '</div>' +

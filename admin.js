@@ -649,7 +649,7 @@
 
   function novaTip(id, horaRef) {
     return {
-      id: id, destaque: false, unidades: "1", competicao: "", evento: "", mercado: "", selecao: "",
+      id: id, destaque: false, unidades: "1", modalidade: "Futebol", competicao: "", evento: "", mercado: "", selecao: "",
       odd: "", horaRef: horaRef || horaLisboa(), risco: "médio", tese: "", estado: "pendente", notaEstado: ""
     };
   }
@@ -716,6 +716,7 @@
       tips: (ed.tips || []).map(function (t) {
         return {
           id: String(t.id), destaque: !!t.destaque, unidades: numTexto(t.unidades),
+          modalidade: modalidadeDe(t),
           competicao: t.competicao, evento: t.evento, mercado: t.mercado, selecao: t.selecao,
           odd: numTexto(t.odd_ref), horaRef: t.hora_ref, risco: t.risco, tese: t.tese,
           estado: t.estado, notaEstado: t.nota_estado || ""
@@ -739,7 +740,7 @@
         '<p>Esta área publica edições numa base de dados Supabase. Para a ligar:</p>' +
         '<ol class="admin-passos">' +
           '<li>Cria um projeto em <strong>supabase.com</strong> (plano gratuito).</li>' +
-          '<li>No <strong>SQL Editor</strong>, corre as migrações por ordem (<code>20261226000001_esquema_inicial.sql</code>, <code>20261227000002_agendamento.sql</code>, <code>20261227000003_autores.sql</code>, <code>20261227000004_plataforma.sql</code>, <code>20261228000005_contas_leitor.sql</code> e <code>20261229000006_exportar_restaurar.sql</code>) e depois <code>supabase/seed.sql</code>.</li>' +
+          '<li>No <strong>SQL Editor</strong>, corre as migrações por ordem (<code>20261226000001_esquema_inicial.sql</code>, <code>20261227000002_agendamento.sql</code>, <code>20261227000003_autores.sql</code>, <code>20261227000004_plataforma.sql</code>, <code>20261228000005_contas_leitor.sql</code>, <code>20261229000006_exportar_restaurar.sql</code>, <code>20261230000007_gravacao_atomica.sql</code>, <code>20261230000008_taloes_so_abertos.sql</code> e <code>20261230000009_modalidade_palpites.sql</code>) e depois <code>supabase/seed.sql</code>.</li>' +
           '<li>Em <strong>Authentication → URL Configuration</strong>, adiciona como Redirect URL o endereço desta página (<code>admin.html</code>).</li>' +
           '<li>Em <strong>Project Settings → API</strong>, copia o <em>Project URL</em> e a chave <em>anon / publishable</em> para <code>config.js</code>.</li>' +
         '</ol>' +
@@ -972,7 +973,82 @@
     }).join("");
   }
 
+  var CATALOGO = window.CADERNO_CATALOGO || {
+    modalidades: function () { return ["Futebol", "NBA", "Hóquei no gelo", "Ténis", "Outro"]; },
+    competicoesDe: function () { return []; },
+    mercadosDe: function () { return []; },
+    inferirModalidade: function () { return "Futebol"; }
+  };
+  var VALOR_OUTRO = "__outro__";
+
+  function modalidadeDe(tip) {
+    if (tip && tip.modalidade) return String(tip.modalidade);
+    return CATALOGO.inferirModalidade ? CATALOGO.inferirModalidade(tip || {}) : "Futebol";
+  }
+
+  function opcoesModalidade(atual) {
+    var lista = CATALOGO.modalidades();
+    if (atual && lista.indexOf(atual) === -1) lista.push(atual);
+    return lista.map(function (v) {
+      return '<option value="' + esc(v) + '"' + (v === atual ? " selected" : "") + ">" + esc(v) + "</option>";
+    }).join("");
+  }
+
+  function campoCatalogoHTML(campoNome, rotulo, lista, atual, placeholder) {
+    lista = Array.isArray(lista) ? lista.slice() : [];
+    atual = atual ? String(atual) : "";
+    if (!atual && !lista.length) atual = VALOR_OUTRO;
+    var outroVisivel = atual === VALOR_OUTRO;
+    if (atual && atual !== VALOR_OUTRO && lista.indexOf(atual) === -1) lista.unshift(atual);
+    var opcoes = '<option value=""' + (!atual ? " selected" : "") + '>Escolhe…</option>';
+    opcoes += lista.map(function (v) {
+      return '<option value="' + esc(v) + '"' + (v === atual ? " selected" : "") + ">" + esc(v) + "</option>";
+    }).join("");
+    opcoes += '<option value="' + VALOR_OUTRO + '"' + (outroVisivel ? " selected" : "") + '>Outro (escrever)…</option>';
+    return '<div class="campo"><label>' + esc(rotulo) + '</label>' +
+      '<select data-campo="' + campoNome + '" required>' + opcoes + '</select>' +
+      '<input data-campo="' + campoNome + 'Outro" type="text" required maxlength="120" value="" placeholder="' + esc(placeholder) + '"' + (outroVisivel ? "" : " hidden") + '>' +
+      '</div>';
+  }
+
+  function atualizarCampoOutro(bloco, campoNome) {
+    var select = bloco.querySelector('[data-campo="' + campoNome + '"]');
+    var outro = bloco.querySelector('[data-campo="' + campoNome + 'Outro"]');
+    if (!select || !outro) return;
+    var mostrar = select.value === VALOR_OUTRO;
+    outro.hidden = !mostrar;
+    outro.required = mostrar;
+    if (mostrar) outro.focus();
+  }
+
+  function atualizarCatalogoModalidade(bloco) {
+    var selModalidade = bloco.querySelector('[data-campo="modalidade"]');
+    if (!selModalidade) return;
+    var modalidade = selModalidade.value;
+    ["competicao", "mercado"].forEach(function (campoNome) {
+      var lista = campoNome === "competicao" ? CATALOGO.competicoesDe(modalidade) : CATALOGO.mercadosDe(modalidade);
+      var select = bloco.querySelector('[data-campo="' + campoNome + '"]');
+      var outro = bloco.querySelector('[data-campo="' + campoNome + 'Outro"]');
+      if (!select) return;
+      var placeholder = campoNome === "competicao" ? "Premier League" : "Resultado Final";
+      var tmp = document.createElement("div");
+      tmp.innerHTML = campoCatalogoHTML(campoNome, campoNome === "competicao" ? "Competição" : "Mercado", lista, "", placeholder);
+      var novoSelect = tmp.querySelector('[data-campo="' + campoNome + '"]');
+      var novoOutro = tmp.querySelector('[data-campo="' + campoNome + 'Outro"]');
+      if (novoSelect) select.innerHTML = novoSelect.innerHTML;
+      if (outro && novoOutro) {
+        outro.value = "";
+        outro.hidden = novoOutro.hidden;
+        outro.required = novoOutro.required;
+        if (!outro.hidden) outro.focus();
+      }
+    });
+  }
+
   function tipFormHTML(tip) {
+    var modalidade = modalidadeDe(tip);
+    var competicoes = CATALOGO.competicoesDe ? CATALOGO.competicoesDe(modalidade) : [];
+    var mercados = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidade) : [];
     return '' +
       '<article class="admin-palpite" data-palpite>' +
         '<header class="admin-palpite-topo">' +
@@ -985,9 +1061,10 @@
           '<div class="campo"><label>Odd de referência</label><input data-campo="odd" type="number" step="0.01" min="1.01" required value="' + esc(tip.odd) + '" placeholder="1.88"></div>' +
         '</div>' +
         '<div class="admin-grelha admin-grelha--2">' +
-          '<div class="campo"><label>Competição</label><input data-campo="competicao" type="text" required value="' + esc(tip.competicao) + '" placeholder="Premier League"></div>' +
+          '<div class="campo"><label>Modalidade</label><select data-campo="modalidade" required>' + opcoesModalidade(modalidade) + '</select></div>' +
+          campoCatalogoHTML("competicao", "Competição", competicoes, tip.competicao, "Premier League") +
           '<div class="campo"><label>Evento</label><input data-campo="evento" type="text" required value="' + esc(tip.evento) + '" placeholder="Casa – Fora"></div>' +
-          '<div class="campo"><label>Mercado</label><input data-campo="mercado" type="text" required value="' + esc(tip.mercado) + '" placeholder="Resultado Final"></div>' +
+          campoCatalogoHTML("mercado", "Mercado", mercados, tip.mercado, "Resultado Final") +
           '<div class="campo"><label>Seleção</label><input data-campo="selecao" type="text" required value="' + esc(tip.selecao) + '" placeholder="Equipa ou mercado"></div>' +
           '<div class="campo"><label>Risco</label><select data-campo="risco">' + opcoesHTML(RISCOS, tip.risco) + '</select></div>' +
           '<div class="campo"><label>Hora da odd</label><input data-campo="horaRef" type="time" required value="' + esc(tip.horaRef) + '"></div>' +
@@ -1167,7 +1244,7 @@
         '</header>' +
         '<div class="palpite-corpo">' +
           '<div class="palpite-prosa">' +
-            '<p class="palpite-kicker">' + esc(t.competicao || "(sem competição)") + '</p>' +
+            '<p class="palpite-kicker">' + esc([t.modalidade, t.competicao].filter(Boolean).join(" · ") || "(sem competição)") + '</p>' +
             '<h2 class="palpite-evento">' + esc(t.evento || "(sem evento)") + '</h2>' +
             '<p class="tese">' + esc(t.tese || "(sem tese)") + '</p>' +
           '</div>' +
@@ -1257,14 +1334,24 @@
     var tips = [];
     form.querySelectorAll("[data-palpite]").forEach(function (bloco) {
       function campo(nome) { return bloco.querySelector('[data-campo="' + nome + '"]'); }
+      function campoCatalogo(nome) {
+        var select = campo(nome);
+        if (!select) return "";
+        if (select.value === VALOR_OUTRO) {
+          var outro = campo(nome + "Outro");
+          return outro ? outro.value.trim() : "";
+        }
+        return select.value.trim();
+      }
       var destaque = campo("destaque");
       tips.push({
         id: campo("id").value.trim(),
         destaque: !!(destaque && destaque.checked),
         unidades: campo("unidades").value.trim(),
-        competicao: campo("competicao").value.trim(),
+        modalidade: campo("modalidade") ? campo("modalidade").value.trim() : "",
+        competicao: campoCatalogo("competicao"),
         evento: campo("evento").value.trim(),
-        mercado: campo("mercado").value.trim(),
+        mercado: campoCatalogo("mercado"),
         selecao: campo("selecao").value.trim(),
         odd: campo("odd").value.trim(),
         horaRef: campo("horaRef").value.trim(),
@@ -1305,6 +1392,7 @@
         });
         if (dona) erros.push("O ID " + t.id + " já pertence à edição n.º " + dona.numero + ".");
       }
+      if (!t.modalidade) erros.push(ref + ": falta a modalidade.");
       if (!t.competicao) erros.push(ref + ": falta a competição.");
       if (!t.evento) erros.push(ref + ": falta o evento.");
       if (!t.mercado) erros.push(ref + ": falta o mercado.");
@@ -1353,7 +1441,7 @@
       var blocos = document.querySelectorAll("[data-palpite]");
       if (blocos.length) {
         var ultimo = blocos[blocos.length - 1];
-        var foco = ultimo.querySelector('[data-campo="competicao"]');
+        var foco = ultimo.querySelector('[data-campo="modalidade"]');
         if (foco) foco.focus({ preventScroll: false });
       }
     } catch (e) {
@@ -1476,7 +1564,8 @@
       var linhasTips = dados.tips.map(function (t, i) {
         return {
           id: t.id, ordem: i, destaque: !!t.destaque,
-          unidades: Number(t.unidades), competicao: t.competicao, evento: t.evento,
+          unidades: Number(t.unidades), modalidade: t.modalidade,
+          competicao: t.competicao, evento: t.evento,
           mercado: t.mercado, selecao: t.selecao, odd_ref: Number(t.odd), hora_ref: t.horaRef,
           risco: t.risco, tese: t.tese, estado: t.estado, nota_estado: t.notaEstado
         };
@@ -2784,6 +2873,15 @@
   });
 
   el.admin.addEventListener("change", function (e) {
+    if (e.target && e.target.getAttribute) {
+      var campoCatalogo = e.target.getAttribute("data-campo");
+      var blocoPalpite = e.target.closest ? e.target.closest("[data-palpite]") : null;
+      if (blocoPalpite && campoCatalogo === "modalidade") {
+        atualizarCatalogoModalidade(blocoPalpite);
+      } else if (blocoPalpite && (campoCatalogo === "competicao" || campoCatalogo === "mercado")) {
+        atualizarCampoOutro(blocoPalpite, campoCatalogo);
+      }
+    }
     if (e.target && e.target.id === "filtro-autor") {
       filtroAutor = e.target.value || "todos";
       render();

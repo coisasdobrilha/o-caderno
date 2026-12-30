@@ -20,6 +20,7 @@ test("carrega a edição publicada e mostra os palpites", async ({ page }) => {
 
   await expect(page.locator("h1.manchete")).toHaveText("Boxing Day: o City em Newcastle");
   await expect(page.locator(".palpite-evento")).toHaveText("Newcastle – Manchester City");
+  await expect(page.locator(".palpite-kicker")).toHaveText("Futebol · Premier League");
   await expect(page.locator(".palpite")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Registar no talão" })).toBeVisible();
   await expect(page.locator("#faixa-copia")).toBeHidden();

@@ -19,7 +19,8 @@
         "horaRef": "09:02",
         "risco": "médio",
         "estado": "pendente",
-        "tese": "O Liverpool chega sem o lateral-direito titular e com dois jogos em três dias. O Arsenal, em casa, só perdeu uma vez desde agosto — e foi com o meio-campo todo mexido. A 2.05, o preço paga o risco."
+        "tese": "O Liverpool chega sem o lateral-direito titular e com dois jogos em três dias. O Arsenal, em casa, só perdeu uma vez desde agosto — e foi com o meio-campo todo mexido. A 2.05, o preço paga o risco.",
+        "modalidade": "Futebol"
       },
       {
         "id": "048",
@@ -32,7 +33,8 @@
         "horaRef": "09:05",
         "risco": "baixo",
         "estado": "pendente",
-        "tese": "Os Knicks vêm de dois jogos com ritmo baixo e o Celtics defende melhor em casa. A linha subiu com o último resultado, mas os números de ritmo dos últimos dez jogos apontam para menos."
+        "tese": "Os Knicks vêm de dois jogos com ritmo baixo e o Celtics defende melhor em casa. A linha subiu com o último resultado, mas os números de ritmo dos últimos dez jogos apontam para menos.",
+        "modalidade": "NBA"
       },
       {
         "id": "049",
@@ -45,7 +47,8 @@
         "horaRef": "09:08",
         "risco": "alto",
         "estado": "pendente",
-        "tese": "Osasuna marca fora em sete dos últimos oito. O Betis em casa cria muito e concede pouco, mas com o lateral-esquerdo de fora a profundidade muda. Jogo de golos dos dois lados, com risco."
+        "tese": "Osasuna marca fora em sete dos últimos oito. O Betis em casa cria muito e concede pouco, mas com o lateral-esquerdo de fora a profundidade muda. Jogo de golos dos dois lados, com risco.",
+        "modalidade": "Futebol"
       }
     ]
   },
@@ -68,7 +71,8 @@
         "horaRef": "09:04",
         "risco": "baixo",
         "estado": "ganha",
-        "tese": "Duas equipas no topo do ritmo e duas defesas com rotações curtas. O último confronto ficou nos 238 e o total abriu baixo para o que as duas produzem em transição."
+        "tese": "Duas equipas no topo do ritmo e duas defesas com rotações curtas. O último confronto ficou nos 238 e o total abriu baixo para o que as duas produzem em transição.",
+        "modalidade": "NBA"
       },
       {
         "id": "045",
@@ -81,7 +85,8 @@
         "horaRef": "09:06",
         "risco": "alto",
         "estado": "perde",
-        "tese": "O Newcastle joga melhor contra equipas que querem a bola e o United em casa tem sido irregular. A 2.30, o preço compensa o risco. O United marcou cedo e geriu."
+        "tese": "O Newcastle joga melhor contra equipas que querem a bola e o United em casa tem sido irregular. A 2.30, o preço compensa o risco. O United marcou cedo e geriu.",
+        "modalidade": "Futebol"
       },
       {
         "id": "046",
@@ -95,7 +100,8 @@
         "risco": "médio",
         "estado": "anulada",
         "tese": "O Inter em casa contra uma equipa que sobe bem, mas paga caro na profundidade. A linha de meia-linha protege o empate a meias.",
-        "notaEstado": "Jogo adiado por nevoeiro intenso. Entrada anulada."
+        "notaEstado": "Jogo adiado por nevoeiro intenso. Entrada anulada.",
+        "modalidade": "Futebol"
       }
     ]
   },
@@ -118,7 +124,8 @@
         "horaRef": "09:03",
         "risco": "baixo",
         "estado": "ganha",
-        "tese": "Os dois marcam e concedem com regularidade e o Dortmund em casa abre sempre o jogo. A linha de 2,5 é a mais natural para o ritmo das duas equipas."
+        "tese": "Os dois marcam e concedem com regularidade e o Dortmund em casa abre sempre o jogo. A linha de 2,5 é a mais natural para o ritmo das duas equipas.",
+        "modalidade": "Futebol"
       },
       {
         "id": "042",
@@ -131,7 +138,8 @@
         "horaRef": "09:06",
         "risco": "alto",
         "estado": "perde",
-        "tese": "O Braga chega no melhor momento da época e o Sporting vem de três jogos em oito dias. Meia unidade por ser um derby e pelo preço."
+        "tese": "O Braga chega no melhor momento da época e o Sporting vem de três jogos em oito dias. Meia unidade por ser um derby e pelo preço.",
+        "modalidade": "Futebol"
       },
       {
         "id": "043",
@@ -144,7 +152,8 @@
         "horaRef": "09:09",
         "risco": "médio",
         "estado": "meia-ganha",
-        "tese": "O Athletic em San Mamés é uma equipa de primeira linha e o Osasuna roda. A meia-linha dá margem para o empate."
+        "tese": "O Athletic em San Mamés é uma equipa de primeira linha e o Osasuna roda. A meia-linha dá margem para o empate.",
+        "modalidade": "Futebol"
       }
     ]
   },
@@ -167,7 +176,8 @@
         "horaRef": "09:02",
         "risco": "médio",
         "estado": "ganha",
-        "tese": "O Monaco em casa marca em todos os jogos do campeonato e o Lille vem de duas deslocações pesadas. A 2.00 é um preço justo para o que o jogo oferece."
+        "tese": "O Monaco em casa marca em todos os jogos do campeonato e o Lille vem de duas deslocações pesadas. A 2.00 é um preço justo para o que o jogo oferece.",
+        "modalidade": "Futebol"
       },
       {
         "id": "039",
@@ -180,7 +190,8 @@
         "horaRef": "09:05",
         "risco": "baixo",
         "estado": "perde",
-        "tese": "Os Nuggets em back-to-back e os Lakers em casa. Com o Jokic em dúvida, a linha de +4,5 parecia generosa."
+        "tese": "Os Nuggets em back-to-back e os Lakers em casa. Com o Jokic em dúvida, a linha de +4,5 parecia generosa.",
+        "modalidade": "NBA"
       },
       {
         "id": "040",
@@ -193,7 +204,8 @@
         "horaRef": "09:08",
         "risco": "médio",
         "estado": "ganha",
-        "tese": "O Norwich em casa é o segundo melhor ataque da liga e o Millwall marca em quase todos os jogos fora. O 2,10 num jogo aberto é valor."
+        "tese": "O Norwich em casa é o segundo melhor ataque da liga e o Millwall marca em quase todos os jogos fora. O 2,10 num jogo aberto é valor.",
+        "modalidade": "Futebol"
       }
     ]
   }

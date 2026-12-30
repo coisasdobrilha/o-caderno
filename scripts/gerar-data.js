@@ -14,7 +14,7 @@ const RAIZ = path.resolve(__dirname, "..");
 const DIR_CONTEUDO = path.join(RAIZ, "conteudo");
 const ESTADOS = ["pendente", "ganha", "perde", "anulada", "meia-ganha", "meia-perde"];
 const RISCOS = ["baixo", "médio", "alto"];
-const CAMPOS_TEXTO = ["competicao", "evento", "mercado", "selecao", "horaRef", "tese"];
+const CAMPOS_TEXTO = ["modalidade", "competicao", "evento", "mercado", "selecao", "horaRef", "tese"];
 const SLUG_AUTOR = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const AUTOR_PADRAO = {
   slug: "redacao",
@@ -221,7 +221,7 @@ function main() {
     fs.writeFileSync(caminho, html, "utf8");
   }
   atualizarVersoes("index.html", ["styles.css", "tema.js", "config.js", "data.js", "app.js"]);
-  atualizarVersoes("admin.html", ["styles.css", "tema.js", "config.js", "admin.js"]);
+  atualizarVersoes("admin.html", ["styles.css", "tema.js", "config.js", "catalogo.js", "admin.js"]);
 
   const reais = edicoes.filter((e) => !e.demo);
   const demos = edicoes.filter((e) => e.demo);

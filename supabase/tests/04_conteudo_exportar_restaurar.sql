@@ -71,6 +71,15 @@ begin
   select sum(jsonb_array_length(e -> 'tips'))::int into n
   from jsonb_array_elements(v -> 'edicoes') e;
   perform testes.ok(n = 4, 'exporta 4 palpites');
+  perform testes.ok(
+    exists (
+      select 1
+      from jsonb_array_elements(v -> 'edicoes') e
+      cross join jsonb_array_elements(e -> 'tips') t
+      where t ->> 'id' = 'T1' and t ->> 'modalidade' = 'Futebol'
+    ),
+    'exporta a modalidade dos palpites'
+  );
 
   perform testes.ok(not (v ? 'profiles') and not (v ? 'bets'), 'sem secções de contas/talões');
   perform testes.ok(v::text not like '%leitor@exemplo.pt%', 'sem emails de leitores');

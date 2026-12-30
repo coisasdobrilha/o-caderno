@@ -84,6 +84,7 @@ function criarMock(opcoes) {
             ordem: 0,
             destaque: true,
             unidades: 1,
+            modalidade: "Futebol",
             competicao: "Premier League",
             evento: "Newcastle – Manchester City",
             mercado: "Resultado Final",
@@ -116,6 +117,7 @@ function criarMock(opcoes) {
             ordem: 0,
             destaque: false,
             unidades: 1,
+            modalidade: "Futebol",
             competicao: "Liga Portugal",
             evento: "Casa – Fora",
             mercado: "Ambas marcam",
@@ -315,6 +317,7 @@ function criarMock(opcoes) {
           return {
             id: String(t.id), edicao: Number(dados.numero), ordem: i,
             destaque: !!t.destaque, unidades: Number(t.unidades),
+            modalidade: t.modalidade || "Futebol",
             competicao: t.competicao, evento: t.evento, mercado: t.mercado,
             selecao: t.selecao, odd_ref: Number(t.odd_ref), hora_ref: t.hora_ref,
             risco: t.risco, tese: t.tese, estado: t.estado, nota_estado: t.nota_estado || ""

@@ -24,6 +24,7 @@ styles.css                  identidade: papel e tinta, tipografia, carimbos, res
 tema.js                     tema escuro aplicado no <head> (script externo, sem inline; CSP sem 'unsafe-inline' em scripts)
 app.js                      site: conteúdo (Supabase → fallback data.js), assinaturas, autores, talão, Livro (local ou sincronizado), conta de leitor (ligação mágica, migração, exportação, apagar), aviso global e manutenção
 admin.js                    administração: login por ligação mágica, editor de edições e palpites, Autores, Plataforma (painel, pesquisa, lixeira, versões, auditoria, definições, conteúdo)
+catalogo.js                 catálogo de modalidades (Futebol, NBA, Hóquei no gelo, Ténis, etc.), competições e mercados usado pelo editor
 config.js                   URL + chave anon do Supabase (público; nunca a service_role)
 data.js                     GERADO por scripts/atualizar-data.js (conteúdo público) ou scripts/gerar-data.js (offline) — cópia estática de emergência com autores e data de atualização
 fonts/                      Fraunces + JetBrains Mono (self-hosted, OFL)
@@ -51,8 +52,8 @@ docs/
   alojamento-e-csp.md       decisão GitHub Pages vs Cloudflare/Netlify, CSP em <meta> e limites de cabeçalhos
   rgpd-fornecedores.md      fornecedores (Supabase, Brevo, GitHub, Microsoft/OneDrive) e pendências RGPD
 supabase/
-  migrations/               esquema SQL: base, agendamento, autores, Plataforma, contas de leitor, exportar/restaurar conteúdo e gravação atómica (editions, tips, autores, admin_emails, auditoria, versões, definições, profiles, bets, RLS, RPCs)
-  tests/                    testes SQL/RLS executados em PostgreSQL: 00_bootstrap.sql (auth/roles simulados) e 01–05 (RLS, Plataforma, contas, conteúdo, gravação atómica)
+  migrations/               esquema SQL: base, agendamento, autores, Plataforma, contas de leitor, exportar/restaurar conteúdo, gravação atómica, talões só abertos e modalidade dos palpites (editions, tips, autores, admin_emails, auditoria, versões, definições, profiles, bets, RLS, RPCs)
+  tests/                    testes SQL/RLS executados em PostgreSQL: 00_bootstrap.sql (auth/roles simulados) e 01–05 (RLS, Plataforma, contas, conteúdo, gravação atómica e modalidade)
   seed.sql                  copia a edição n.º 13 para a base de dados (opcional, assinada pelo proprietário)
   README.md                 guia passo a passo do Supabase, das migrações, dos testes e da administração
   BACKUPS.md                backup diário, segredos DPAPI, Agendador de Tarefas, verificação de saúde e restauro num projeto novo
@@ -64,7 +65,7 @@ robots.txt                  indexação
 
 ## Publicar pelo site (Supabase)
 
-1. Segue o guia em [`supabase/README.md`](supabase/README.md): criar o projeto, correr as migrações por ordem (`20261226000001_esquema_inicial.sql`, `20261227000002_agendamento.sql`, `20261227000003_autores.sql`, `20261227000004_plataforma.sql`, `20261228000005_contas_leitor.sql`, `20261229000006_exportar_restaurar.sql`, `20261230000007_gravacao_atomica.sql`, `20261230000008_taloes_so_abertos.sql`), o `seed.sql` e preencher `config.js`. O projeto online já tem as migrações 1 a 7 aplicadas e as Redirect URLs configuradas; a 8 falta aplicar no SQL Editor. Num projeto novo, segue o guia todo.
+1. Segue o guia em [`supabase/README.md`](supabase/README.md): criar o projeto, correr as migrações por ordem (`20261226000001_esquema_inicial.sql`, `20261227000002_agendamento.sql`, `20261227000003_autores.sql`, `20261227000004_plataforma.sql`, `20261228000005_contas_leitor.sql`, `20261229000006_exportar_restaurar.sql`, `20261230000007_gravacao_atomica.sql`, `20261230000008_taloes_so_abertos.sql`, `20261230000009_modalidade_palpites.sql`), o `seed.sql` e preencher `config.js`. O projeto online já tem as migrações 1 a 7 aplicadas e as Redirect URLs configuradas; as 8 e 9 faltam aplicar no SQL Editor. Num projeto novo, segue o guia todo. No editor de palpites escolhes a **Modalidade** (Futebol, NBA, Hóquei no gelo, Ténis, etc.) e as listas de **Competição** e **Mercado** ajustam-se; podes escrever outro valor com **Outro (escrever)…** (catálogo em `catalogo.js`).
 2. Abre `https://coisasdobrilha.github.io/o-caderno/admin.html` e entra com o email de administração (ligação mágica). O proprietário inicial é **Redação** (`#redacao`), ligado a `ocadernodeapostas@gmail.com`.
 3. **Convidar um tipster:** separador **Autores** (só o proprietário vê) → **Novo autor** → nome (assinatura), slug (endereço público em `#/autor/:slug`), email de entrada e biografia curta → **Criar autor**. Não há emails automáticos: diz ao tipster para pedir a ligação mágica em `/admin.html` com esse email e para seguir o [`docs/guia-tipsters.md`](docs/guia-tipsters.md). O email nunca aparece no site público. O próprio proprietário pode editar o seu perfil em **Autores** (para mudar o próprio email, altera `admin_emails` no SQL Editor).
 4. **Nova edição** → o proprietário escolhe o **Autor (assinatura)**; cada tipster assina sempre com o seu próprio perfil. Preenche os campos e os palpites → **Publicar edição** (ou guardar rascunho). Sem commit, sem deploy.
@@ -124,9 +125,10 @@ O fluxo antigo com `conteudo/` continua para testes locais sem Supabase, para o 
    - `numero` inteiro único; `data` `AAAA-MM-DD`; `hora` `HH:MM`;
    - `autor` opcional (por omissão usa o de `conteudo/config.json`): `slug` em minúsculas/números/hífens (2–40 caracteres), `nome` (1–80) e `bio` (até 600); o mesmo `slug` tem de ter o mesmo `nome` e a mesma `bio` em todas as edições;
    - `id` de palpite único em todas as edições (texto, ex.: `"050"`);
+   - `modalidade`, `competicao`, `evento`, `mercado`, `selecao` e `tese` obrigatórios (ex.: `"modalidade": "Futebol"`; podes usar `"NBA"`, `"Hóquei no gelo"`, `"Ténis"`, etc.);
    - `estado` em `pendente | ganha | perde | anulada | meia-ganha | meia-perde`;
    - `risco` em `baixo | médio | alto`; `odd >= 1.01`; `unidades > 0`.
-3. Corre `node scripts/gerar-data.js`. Se houver erros, o `data.js` não é tocado. O script gera também a lista `autores` (um perfil por slug) e atualiza os `?v=hash` de `styles.css`, `tema.js`, `config.js`, `data.js` e `app.js` no `index.html` e os de `styles.css`, `tema.js`, `config.js` e `admin.js` no `admin.html`.
+3. Corre `node scripts/gerar-data.js`. Se houver erros, o `data.js` não é tocado. O script gera também a lista `autores` (um perfil por slug) e atualiza os `?v=hash` de `styles.css`, `tema.js`, `config.js`, `data.js` e `app.js` no `index.html` e os de `styles.css`, `tema.js`, `config.js`, `catalogo.js` e `admin.js` no `admin.html`.
 4. Abre o site e confirma a edição de hoje, a assinatura, o arquivo, `#/autores` e o talão.
 5. Commit e push — o deploy publica em ~1 minuto. O GitHub Actions (`Validar conteúdo`) confirma o conteúdo e a sincronia.
 
@@ -165,7 +167,7 @@ O CI (`.github/workflows/validar.yml`) corre quatro verificações a cada push/P
 1. **Conteúdo e estáticos:** `node scripts/atualizar-data.js --validar-local` confirma `data.js` e os `?v=hash` de `index.html`/`admin.html`, `node --check` a todos os JS e o parser PowerShell aos scripts em `scripts/`. O workflow separado `.github/workflows/atualizar-data.yml` atualiza `data.js` diariamente (03:17 UTC) a partir do conteúdo público, valida e corre os testes do fallback.
 2. **Regressão Node** (`node --test tests/*.test.js`): escape/XSS no site público e no Livro, gerador/validação do fallback `data.js` (incluindo recusa de dados vazios ou regressões), CSP/`_headers` e ausência de segredos.
 3. **E2E Playwright** (`npm ci`, `npx playwright install --with-deps chromium`, `npx playwright test`): sobe um servidor estático local (`tests/e2e/servidor.js`) e intercepta a API Supabase com `tests/e2e/supabase-mock.js`, sem rede externa. Cobre edição publicada e modo offline com `data.js` e faixa de cópia de emergência, talão local e exportação do Livro, conta de leitor (ligação mágica, sincronização, migração, exportação, sair e apagar), admin (login, rascunho, publicação atómica, conflito, JSON inválido, isolamento do tipster), pré-visualização/avisos de alterações e XSS (HTML como texto). O site continua sem build; o Playwright só existe como ferramenta de desenvolvimento/CI.
-4. **Testes SQL/RLS** num serviço PostgreSQL: aplica `supabase/tests/00_bootstrap.sql` (simula `auth.users`, `auth.jwt()`/`auth.uid()`, papéis `anon`/`authenticated` e funções de asserção no schema `testes`), depois as migrações `000001`-`000008` por ordem e os ficheiros `supabase/tests/01`-`05` (cada um corre numa transação e termina com `rollback`).
+4. **Testes SQL/RLS** num serviço PostgreSQL: aplica `supabase/tests/00_bootstrap.sql` (simula `auth.users`, `auth.jwt()`/`auth.uid()`, papéis `anon`/`authenticated` e funções de asserção no schema `testes`), depois as migrações `000001`-`000009` por ordem e os ficheiros `supabase/tests/01`-`05` (cada um corre numa transação e termina com `rollback`).
 
 Para correr os testes E2E localmente (Node ≥ 18; o browser só é descarregado uma vez):
 
@@ -194,9 +196,10 @@ for f in supabase/tests/0[1-9]*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 - [x] (Privacidade) política de privacidade atualizada com Brevo e Microsoft/OneDrive; fornecedores, evidências e pendências em [`docs/rgpd-fornecedores.md`](docs/rgpd-fornecedores.md); DPAs/termos arquivados fora do repositório em `C:\Users\Brilhante\OneDrive\Documentos\O Caderno\DPAs`; região UE confirmada por evidência técnica (`eu-west-1`).
 - [ ] (Privacidade) fechar registo por email/password na Supabase (`disable_signup: true`; API ainda devolve `false`), confirmar/arquivar o DPA do GitHub (página oficial 404/500 em 30/12/2026), guardar captura do dashboard da região, rever logs/limites Brevo e obter revisão jurídica ([`docs/revisao-juridica.md`](docs/revisao-juridica.md)).
 - [x] (Testes) testes SQL/RLS em `supabase/tests/01`–`05` e job PostgreSQL no CI, verdes em `main` a 29/12/2026 (e localmente).
-- [x] (Testes) testes E2E Playwright em `tests/e2e/` (24 testes com Supabase simulado, sem rede externa, incluindo viewports de telemóvel 390×844 e 412×915 com toque) e job `testes-e2e` no CI; verdes em `main` a 30/12/2026.
+- [x] (Testes) testes E2E Playwright em `tests/e2e/` (25 testes com Supabase simulado, sem rede externa, incluindo viewports de telemóvel 390×844 e 412×915 com toque) e job `testes-e2e` no CI; verdes em `main` a 30/12/2026.
 - [x] (Taloes) bloqueio de talões em palpites liquidados e em edições cuja data passou (hora de Lisboa), no browser e na base de dados (`20261230000008_taloes_so_abertos.sql`); liquidação demo local removida; testes Node/E2E/SQL de regressão.
 - [ ] (Taloes) aplicar `supabase/migrations/20261230000008_taloes_so_abertos.sql` no SQL Editor do projeto online e liquidar o palpite 053 (CS Marítimo - SC Braga, edição 16) como `perde` no `/admin`.
+- [ ] (Modalidades) aplicar `supabase/migrations/20261230000009_modalidade_palpites.sql` no SQL Editor do projeto online (obrigatória para o editor atualizado guardar `modalidade`).
 - [x] (H1.6) onboarding de tipster: guia [`docs/guia-tipsters.md`](docs/guia-tipsters.md), **Pré-visualizar como leitor**, avisos de alterações por guardar e erros de publicação; validado com um tipster novo, que publicou uma edição de teste em menos de 15 minutos sem ajuda (30/12/2026).
 - [x] (Gravação atómica) aplicar `supabase/migrations/20261230000007_gravacao_atomica.sql` no Supabase e testar no `/admin` guardar uma edição e o aviso de edição alterada noutra sessão — aplicada e validada ao vivo a 29/12/2026 (RPC, conflito 40001, versões, 23503/23505/22023 atómicos).
 - [ ] Testar em telemóvel físico (iPhone e Android): edição, talão, Livro, arquivo, autores, conta com ligação mágica; e no `/admin` (ou assumir que a edição é só em desktop). Viewports de telemóvel já cobertos em E2E (3 testes em `tests/e2e/mobile.spec.js`); guião e registo em [`docs/testes-telemovel.md`](docs/testes-telemovel.md).

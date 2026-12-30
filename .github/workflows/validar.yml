@@ -27,6 +27,7 @@ jobs:
       - name: Sintaxe do JavaScript
         run: |
           node --check app.js
+          node --check catalogo.js
           node --check admin.js
           node --check config.js
           node --check data.js

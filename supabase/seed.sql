@@ -22,7 +22,7 @@ limit 1
 on conflict (numero) do nothing;
 
 insert into public.tips (
-  id, edicao, ordem, destaque, unidades, competicao, evento, mercado, selecao,
+  id, edicao, ordem, destaque, unidades, modalidade, competicao, evento, mercado, selecao,
   odd_ref, hora_ref, risco, tese, estado, nota_estado
 )
 values (
@@ -31,6 +31,7 @@ values (
   0,
   true,
   1,
+  'Futebol',
   'Premier League',
   'Newcastle – Manchester City',
   'Resultado Final',

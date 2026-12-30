@@ -23,7 +23,8 @@
       "horaRef": "09:02",
       "risco": "médio",
       "estado": "pendente",
-      "tese": "A análise em prosa: porque é que este é o palpite, em duas ou três frases. Sem promessas de lucro."
+      "tese": "A análise em prosa: porque é que este é o palpite, em duas ou três frases. Sem promessas de lucro.",
+      "modalidade": "Futebol"
     },
     {
       "id": "052",
@@ -37,7 +38,8 @@
       "risco": "baixo",
       "estado": "pendente",
       "tese": "Outro palpite, sem destaque. O campo destaque é opcional.",
-      "notaEstado": "Opcional: aparece por baixo do palpite quando o estado é anulada, meia-ganha, etc."
+      "notaEstado": "Opcional: aparece por baixo do palpite quando o estado é anulada, meia-ganha, etc.",
+      "modalidade": "NBA"
     }
   ]
 }

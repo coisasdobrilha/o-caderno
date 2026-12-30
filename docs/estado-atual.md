@@ -1,6 +1,6 @@
 # Estado atual — handoff para nova sessão
 
-Atualizado: 30/12/2026. Último commit em `main`: `bf0bfb2` (CI `Validar conteúdo` verde, run `52811203019`).
+Atualizado: 30/12/2026. Último commit em `main`: `de52f87` (modalidades/competições/mercados nos palpites; CI `Validar conteúdo` verde no commit anterior `bf0bfb2`, run `52811203019`).
 Manter este ficheiro curto e atualizado no fim de cada tarefa relevante.
 
 ## Onde está o projeto
@@ -20,12 +20,17 @@ Manter este ficheiro curto e atualizado no fim de cada tarefa relevante.
   - Removida a liquidação local de demonstração e o override `caderno.v1.resultados` (limpo no arranque).
   - Migração `supabase/migrations/20261230000008_taloes_so_abertos.sql`: `palpite_publico()` exige palpite `pendente`, edição pública/não eliminada/já visível e `e.data >= (now() at time zone 'Europe/Lisbon')::date`.
   - Validação: Node 17/17, E2E 24/24, suite SQL com migrações 1–8 verde, CI verde. Site publicado já tem `app.js?v=bbc5050f5c`.
+- **Modalidades, competições e mercados nos palpites (30/12/2026):**
+  - Novo catálogo partilhado `catalogo.js` (Futebol, NBA, Hóquei no gelo, Ténis, Futebol americano, Basebol, Andebol, Voleibol, Rugbi, Fórmula 1, Ciclismo, MMA, Boxe e Outro), com competições e mercados por modalidade.
+  - No `/admin`, o palpite passa a ter **Modalidade**, **Competição** e **Mercado** em listas que se ajustam à modalidade; **Outro (escrever)…** permite valores fora da lista e edições antigas mantêm o valor original.
+  - A modalidade é guardada em `tips.modalidade`, aparece no site/preview/recibo e é preservada na gravação atómica, versões e exportação/importação de conteúdo. Migração `supabase/migrations/20261230000009_modalidade_palpites.sql` (idempotente) adiciona a coluna e atualiza as RPCs.
+  - Validação local: Node 19/19, E2E 25/25, suite SQL com migrações 1–9 verde.
 - Decisões do proprietário (30/12/2026): H0.2 alojamento adiado (mantém GitHub Pages); H0.6 segunda cópia fora do OneDrive adiada; H0.7 testes em telemóvel físico adiados; H0.5 ensaio local de restauro concluído, falta projeto Supabase novo real.
 - Scripts úteis: `scripts/backup.ps1`, `scripts/decifrar-backup.ps1`, `scripts/verificar-backup.ps1`, `scripts/copiar-frase-backup.ps1`, `scripts/atualizar-data.js`.
 
 ## Pendente — ações do proprietário / produção
 
-1. **Aplicar a migração 8** no SQL Editor do Supabase: colar `supabase/migrations/20261230000008_taloes_so_abertos.sql`. Sem ela o browser já bloqueia, mas a API ainda aceita inserções diretas em palpites fechados.
+1. **Aplicar as migrações 8 e 9** no SQL Editor do Supabase, por esta ordem: colar `supabase/migrations/20261230000008_taloes_so_abertos.sql` e depois `supabase/migrations/20261230000009_modalidade_palpites.sql`. Sem a 8 o browser já bloqueia, mas a API ainda aceita inserções diretas em palpites fechados; sem a 9 o `/admin` atualizado não consegue guardar a modalidade escolhida.
 2. **Liquidar o palpite 053** no `/admin.html` (edição 16 → Editar / liquidar → estado `Perde` → nota `Resultado final: CS Marítimo 0-2 SC Braga. Palpite perdido.` → Guardar alterações). Estava `pendente`, `liquidado_em` nulo, na última verificação. O resultado real foi CS Marítimo 0–2 SC Braga.
 3. **Atualizar `data.js`** depois de liquidar: correr o workflow `Atualizar cópia de emergência` ou `node scripts/atualizar-data.js`; o fallback ainda mostra o 053 pendente até lá (o site já o mostra como encerrado pela data).
 4. **H0.5:** repetir o restauro de ensaio num projeto Supabase novo real (exige `npx supabase login` interativo ou `SUPABASE_ACCESS_TOKEN`; CLI sem sessão na última tentativa), registar no livro de restauros em `supabase/BACKUPS.md` e apagar o projeto de ensaio.
@@ -49,7 +54,7 @@ node --test tests/*.test.js
 npx playwright test --reporter=list
 ```
 
-Testes SQL: aplicar `supabase/tests/00_bootstrap.sql`, as migrações `000001`–`000008` e `supabase/tests/01`–`05` numa base PostgreSQL vazia (como no job `testes-sql` do CI). O CI `.github/workflows/validar.yml` corre `validar`, `testes-e2e` e `testes-sql`.
+Testes SQL: aplicar `supabase/tests/00_bootstrap.sql`, as migrações `000001`–`000009` e `supabase/tests/01`–`05` numa base PostgreSQL vazia (como no job `testes-sql` do CI). O CI `.github/workflows/validar.yml` corre `validar`, `testes-e2e` e `testes-sql`.
 
 ## Como começar a nova sessão
 

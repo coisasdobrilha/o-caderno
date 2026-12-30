@@ -52,10 +52,11 @@ test("cria rascunho, guarda e publica com gravação atómica", async ({ page })
   await page.locator('#form-editor [name="intro"]').fill("Intro do teste ponta a ponta.");
   await page.locator('[data-campo="unidades"]').fill("1");
   await page.locator('[data-campo="odd"]').fill("2.05");
-  await page.locator('[data-campo="competicao"]').fill("Liga de Teste");
+  await page.locator('[data-campo="modalidade"]').selectOption("Hóquei no gelo");
+  await page.locator('[data-campo="competicao"]').selectOption("NHL");
   await page.locator('[data-campo="evento"]').fill("Casa – Fora");
-  await page.locator('[data-campo="mercado"]').fill("Resultado Final");
-  await page.locator('[data-campo="selecao"]').fill("Casa");
+  await page.locator('[data-campo="mercado"]').selectOption("Total de Golos");
+  await page.locator('[data-campo="selecao"]').fill("Mais de 5,5");
   await page.locator('[data-campo="horaRef"]').fill("20:00");
   await page.locator('[data-campo="tese"]').fill("Tese do teste ponta a ponta.");
   await page.getByRole("button", { name: "Guardar rascunho" }).click();
@@ -75,8 +76,11 @@ test("cria rascunho, guarda e publica com gravação atómica", async ({ page })
   expect(rascunho.dados.tips).toHaveLength(1);
   expect(rascunho.dados.tips[0]).toMatchObject({
     id: "060",
+    modalidade: "Hóquei no gelo",
+    competicao: "NHL",
     evento: "Casa – Fora",
-    selecao: "Casa",
+    mercado: "Total de Golos",
+    selecao: "Mais de 5,5",
     odd_ref: 2.05,
     hora_ref: "20:00",
     estado: "pendente"
@@ -202,10 +206,11 @@ test("pré-visualização mostra o rascunho como leitor sem guardar nem publicar
   await page.locator('#form-editor [name="intro"]').fill("Intro do teste de pré-visualização.");
   await page.locator('[data-campo="unidades"]').fill("1");
   await page.locator('[data-campo="odd"]').fill("1.90");
-  await page.locator('[data-campo="competicao"]').fill("Liga de Teste");
+  await page.locator('[data-campo="modalidade"]').selectOption("NBA");
+  await page.locator('[data-campo="competicao"]').selectOption("NBA");
   await page.locator('[data-campo="evento"]').fill("Casa – Fora");
-  await page.locator('[data-campo="mercado"]').fill("Resultado Final");
-  await page.locator('[data-campo="selecao"]').fill("Casa");
+  await page.locator('[data-campo="mercado"]').selectOption("Total de Pontos");
+  await page.locator('[data-campo="selecao"]').fill("Mais de 220,5");
   await page.locator('[data-campo="tese"]').fill("<script>window.__pwned=2</script>Tese de teste.");
 
   await page.getByRole("button", { name: "Pré-visualizar como leitor" }).click();
@@ -248,6 +253,37 @@ test("avisa das alterações por guardar ao voltar e só sai depois de confirmar
   page.once("dialog", function (dialogo) { return dialogo.accept(); });
   await page.getByRole("button", { name: "Voltar", exact: false }).click();
   await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+});
+
+test("catálogo deixa escolher modalidade, competição e mercado e aceita outro valor", async ({ page }) => {
+  await abrirAdmin(page, "token-tipster");
+  await page.getByRole("button", { name: "Nova edição" }).click();
+
+  const modalidade = page.locator('[data-campo="modalidade"]');
+  const competicao = page.locator('[data-campo="competicao"]');
+  const mercado = page.locator('[data-campo="mercado"]');
+
+  await expect(modalidade.locator("option")).toContainText(["Futebol", "NBA", "Hóquei no gelo", "Ténis"]);
+  await expect(competicao.locator("option")).toContainText(["Premier League", "La Liga", "Outro (escrever)…"]);
+
+  await modalidade.selectOption("Hóquei no gelo");
+  await expect(competicao.locator("option")).toContainText(["NHL", "KHL"]);
+  await expect(mercado.locator("option")).toContainText(["Vencedor (3 vias)", "Total de Golos"]);
+
+  await modalidade.selectOption("Ténis");
+  await expect(competicao.locator("option")).toContainText(["ATP", "WTA", "Wimbledon"]);
+  await expect(mercado.locator("option")).toContainText(["Vencedor do Encontro", "Total de Jogos"]);
+
+  await competicao.selectOption("__outro__");
+  const outroCompeticao = page.locator('[data-campo="competicaoOutro"]');
+  await expect(outroCompeticao).toBeVisible();
+  await outroCompeticao.fill("Liga de Teste");
+  await mercado.selectOption("__outro__");
+  const outroMercado = page.locator('[data-campo="mercadoOutro"]');
+  await expect(outroMercado).toBeVisible();
+  await outroMercado.fill("Mercado Personalizado");
+
+  await expect(page.locator("#admin-estado-form")).toHaveText("Tens alterações por guardar.");
 });
 
 test("erro de publicação explica o que falta e mantém o formulário", async ({ page }) => {

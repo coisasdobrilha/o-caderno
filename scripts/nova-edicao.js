@@ -125,6 +125,7 @@ function main() {
     const tip = {
       id: String(ultimoId).padStart(largura, "0"),
       unidades: exemplo ? 2 : 1,
+      modalidade: "Futebol",
       competicao: "Competição",
       evento: "Equipa A – Equipa B",
       mercado: "Mercado",
