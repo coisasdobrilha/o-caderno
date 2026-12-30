@@ -24,8 +24,13 @@ Manter este ficheiro curto e atualizado no fim de cada tarefa relevante.
   - Novo catálogo partilhado `catalogo.js` (Futebol, NBA, Hóquei no gelo, Ténis, Futebol americano, Basebol, Andebol, Voleibol, Rugbi, Fórmula 1, Ciclismo, MMA, Boxe e Outro), com competições e mercados por modalidade.
   - No `/admin`, o palpite passa a ter **Modalidade**, **Competição** e **Mercado** em listas que se ajustam à modalidade; **Outro (escrever)…** permite valores fora da lista e edições antigas mantêm o valor original.
   - A modalidade é guardada em `tips.modalidade`, aparece no site/preview/recibo e é preservada na gravação atómica, versões e exportação/importação de conteúdo. Migração `supabase/migrations/20261230000009_modalidade_palpites.sql` (idempotente) adiciona a coluna e atualiza as RPCs.
-  - Validação local: Node 19/19, E2E 25/25, suite SQL com migrações 1–9 verde.
+  - Validação local à data: Node 19/19, E2E 25/25, suite SQL com migrações 1–9 verde.
   - **Migrações 8 e 9 aplicadas no projeto online a 30/12/2026** (autorização do proprietário): verificada a coluna `tips.modalidade` preenchida nos 3 palpites existentes (todos `Futebol`), `admin_guardar_edicao`/`admin_exportar_conteudo`/`admin_importar_conteudo` com modalidade e `palpite_publico` atualizado.
+  - **Validação do campo Evento e mensagens da plataforma (30/12/2026):**
+    - Novo `validacao.js`: nas modalidades de confronto o evento exige `Equipa A – Equipa B` (aceita `-`, `–`, `—`, `vs` e `v` e normaliza para `–`); Fórmula 1, Ciclismo e Outro aceitam texto descritivo; limites de 3–120 caracteres e lados de 2–60; sem quebras de linha nem lados iguais.
+    - O `/admin` mostra ajuda e erro inline junto ao campo Evento; a RPC/trigger `20261230000010_validacao_evento.sql` aplica a mesma regra na base de dados (aplicada em produção a 30/12/2026).
+    - Todos os `window.confirm`/`prompt` do `/admin` e do Livro foram substituídos por diálogos próprios (`#dialogo-acao`) na linguagem visual do Caderno; erros de campo usam `.campo-erro`.
+    - Validação local final: Node 22/22, E2E 27/27, suite SQL com migrações 1–10 verde (testes 01–06).
   - Campo **Risco** no `/admin` mostra as opções com iniciais maiúsculas: **Baixo**, **Médio** e **Alto** (os valores guardados continuam `baixo`/`médio`/`alto`).
   - **Palpite 053 liquidado como `perde` no projeto online a 30/12/2026** (edição 16, CS Marítimo 0-2 SC Braga): nota de estado `Resultado final: CS Marítimo 0-2 SC Braga. Palpite perdido.` guardada pela RPC do `/admin`, com auditoria e versão anterior preservada; `data.js` atualizado a partir do conteúdo público.
 - Decisões do proprietário (30/12/2026): H0.2 alojamento adiado (mantém GitHub Pages); H0.6 segunda cópia fora do OneDrive adiada; H0.7 testes em telemóvel físico adiados; H0.5 ensaio local de restauro concluído, falta projeto Supabase novo real.
@@ -54,7 +59,7 @@ node --test tests/*.test.js
 npx playwright test --reporter=list
 ```
 
-Testes SQL: aplicar `supabase/tests/00_bootstrap.sql`, as migrações `000001`–`000009` e `supabase/tests/01`–`05` numa base PostgreSQL vazia (como no job `testes-sql` do CI). O CI `.github/workflows/validar.yml` corre `validar`, `testes-e2e` e `testes-sql`.
+Testes SQL: aplicar `supabase/tests/00_bootstrap.sql`, as migrações `000001`–`000010` e `supabase/tests/01`–`06` numa base PostgreSQL vazia (como no job `testes-sql` do CI). O CI `.github/workflows/validar.yml` corre `validar`, `testes-e2e` e `testes-sql`.
 
 ## Como começar a nova sessão
 

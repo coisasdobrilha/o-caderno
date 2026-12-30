@@ -221,7 +221,7 @@ function main() {
     fs.writeFileSync(caminho, html, "utf8");
   }
   atualizarVersoes("index.html", ["styles.css", "tema.js", "config.js", "data.js", "app.js"]);
-  atualizarVersoes("admin.html", ["styles.css", "tema.js", "config.js", "catalogo.js", "admin.js"]);
+  atualizarVersoes("admin.html", ["styles.css", "tema.js", "config.js", "catalogo.js", "validacao.js", "admin.js"]);
 
   const reais = edicoes.filter((e) => !e.demo);
   const demos = edicoes.filter((e) => e.demo);

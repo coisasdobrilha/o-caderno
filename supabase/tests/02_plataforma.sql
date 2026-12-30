@@ -20,10 +20,10 @@ insert into public.editions (numero, autor_id, data, hora, manchete, intro, nota
   (12, (select id from public.autores where slug = 'tipster-b'), current_date, '10:00', 'Rascunho B', 'Intro 12', '', false, null);
 
 insert into public.tips (id, edicao, ordem, unidades, competicao, evento, mercado, selecao, odd_ref, hora_ref, risco, tese) values
-  ('P10', 10, 0, 1, 'Liga', 'A vs B', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese P10'),
-  ('P11', 10, 1, 1, 'Liga', 'C vs D', '1X2', 'Fora', 2.1, '12:00', 'médio', 'Tese P11'),
-  ('P20', 11, 0, 1, 'Liga', 'E vs F', '1X2', 'Casa', 1.8, '12:00', 'baixo', 'Tese P20'),
-  ('P30', 12, 0, 1, 'Liga', 'G vs H', '1X2', 'Casa', 2.2, '12:00', 'alto', 'Tese P30');
+  ('P10', 10, 0, 1, 'Liga', 'Casa vs Fora', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese P10'),
+  ('P11', 10, 1, 1, 'Liga', 'Equipa C vs Equipa D', '1X2', 'Fora', 2.1, '12:00', 'médio', 'Tese P11'),
+  ('P20', 11, 0, 1, 'Liga', 'Equipa E vs Equipa F', '1X2', 'Casa', 1.8, '12:00', 'baixo', 'Tese P20'),
+  ('P30', 12, 0, 1, 'Liga', 'Equipa G vs Equipa H', '1X2', 'Casa', 2.2, '12:00', 'alto', 'Tese P30');
 
 -- Leitor com talão no palpite P20 (para testar recusa de eliminação).
 insert into auth.users (id, email, raw_user_meta_data)

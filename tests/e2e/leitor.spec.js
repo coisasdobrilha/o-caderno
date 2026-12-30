@@ -113,8 +113,12 @@ test("sai da conta e apaga a conta com confirmação explícita", async ({ page 
   await expect(page).toHaveURL(/#\/livro$/);
   await page.goto("/index.html#/conta");
   await expect(page.getByRole("button", { name: "Apagar conta" })).toBeVisible();
-  page.once("dialog", function (dialogo) { return dialogo.accept("APAGAR"); });
   await page.getByRole("button", { name: "Apagar conta" }).click();
+  const confirmarConta = page.locator("#dialogo-acao");
+  await expect(confirmarConta).toBeVisible();
+  await expect(confirmarConta).toContainText("Escreve APAGAR");
+  await confirmarConta.locator("#dlg-acao-campo").fill("APAGAR");
+  await confirmarConta.getByRole("button", { name: "Apagar conta" }).click();
 
   await expect(page.locator(".conta-mensagem")).toContainText("Conta apagada. Os teus dados foram eliminados.");
   expect(mock.estado.bets).toHaveLength(0);

@@ -22,7 +22,7 @@ as $$
     'unidades', 1.00,
     'modalidade', p_modalidade,
     'competicao', 'Liga',
-    'evento', 'A vs B',
+    'evento', 'Casa vs Fora',
     'mercado', '1X2',
     'selecao', 'Casa',
     'odd_ref', 2.000,

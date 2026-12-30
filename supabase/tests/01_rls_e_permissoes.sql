@@ -54,11 +54,11 @@ insert into public.editions (numero, autor_id, data, hora, manchete, intro, nota
 update public.editions set eliminado_em = now() where numero = 4;
 
 insert into public.tips (id, edicao, ordem, unidades, competicao, evento, mercado, selecao, odd_ref, hora_ref, risco, tese) values
-  ('T1', 1, 0, 1, 'Liga', 'A vs B', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese 1'),
-  ('T2', 2, 0, 1, 'Liga', 'A vs B', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese 2'),
-  ('T3', 3, 0, 1, 'Liga', 'A vs B', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese 3'),
-  ('T4', 4, 0, 1, 'Liga', 'A vs B', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese 4'),
-  ('T5', 5, 0, 1, 'Liga', 'A vs B', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese 5');
+  ('T1', 1, 0, 1, 'Liga', 'Casa vs Fora', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese 1'),
+  ('T2', 2, 0, 1, 'Liga', 'Casa vs Fora', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese 2'),
+  ('T3', 3, 0, 1, 'Liga', 'Casa vs Fora', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese 3'),
+  ('T4', 4, 0, 1, 'Liga', 'Casa vs Fora', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese 4'),
+  ('T5', 5, 0, 1, 'Liga', 'Casa vs Fora', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese 5');
 
 -- ---------------------------------------------------------------------------
 -- 3. Anónimo: só conteúdo público; sem RPCs de administração
@@ -77,7 +77,7 @@ select testes.erro($$select public.admin_listar_autores()$$, '42501', 'anónimo 
 select testes.erro($$select public.proximo_numero_edicao()$$, '42501', 'anónimo sem numeração de edições');
 select testes.erro($$
   insert into public.tips (id, edicao, unidades, competicao, evento, mercado, selecao, odd_ref, hora_ref, risco, tese)
-  values ('HACK', 1, 1, 'x', 'x', 'x', 'x', 2, '12:00', 'baixo', 'x')
+  values ('HACK', 1, 1, 'x', 'Casa vs Fora', 'x', 'x', 2, '12:00', 'baixo', 'x')
 $$, '42501', 'anónimo não insere palpites');
 
 reset role;
@@ -128,14 +128,14 @@ select testes.erro($$
 $$, '42501', 'A não cria edição com autor B');
 select testes.erro($$
   insert into public.tips (id, edicao, unidades, competicao, evento, mercado, selecao, odd_ref, hora_ref, risco, tese)
-  values ('HACK2', 2, 1, 'x', 'x', 'x', 'x', 2, '12:00', 'baixo', 'x')
+  values ('HACK2', 2, 1, 'x', 'Casa vs Fora', 'x', 'x', 2, '12:00', 'baixo', 'x')
 $$, '42501', 'A não cria palpite em edição de B');
 insert into public.tips (id, edicao, unidades, competicao, evento, mercado, selecao, odd_ref, hora_ref, risco, tese)
-values ('TA1', 5, 1, 'Liga', 'X vs Y', '1X2', 'Casa', 2, '12:00', 'baixo', 'Tese A1');
+values ('TA1', 5, 1, 'Liga', 'Casa X vs Fora Y', '1X2', 'Casa', 2, '12:00', 'baixo', 'Tese A1');
 select testes.ok((select count(*) from public.tips) = 3, 'A criou um palpite na sua edição');
 select testes.erro($$
   insert into public.tips (id, edicao, unidades, competicao, evento, mercado, selecao, odd_ref, hora_ref, risco, tese)
-  values ('T4B', 4, 1, 'Liga', 'X vs Y', '1X2', 'Casa', 2, '12:00', 'baixo', 'Tese')
+  values ('T4B', 4, 1, 'Liga', 'Casa X vs Fora Y', '1X2', 'Casa', 2, '12:00', 'baixo', 'Tese')
 $$, '42501', 'A não cria palpite numa edição na lixeira');
 
 reset role;
@@ -220,7 +220,7 @@ reset role;
 -- 8. Numeração global: sem colisões, sincronizada com o máximo existente
 -- ---------------------------------------------------------------------------
 insert into public.tips (id, edicao, unidades, competicao, evento, mercado, selecao, odd_ref, hora_ref, risco, tese)
-values ('999', 5, 1, 'Liga', 'X vs Y', '1X2', 'Casa', 2, '12:00', 'baixo', 'Tese limite');
+values ('999', 5, 1, 'Liga', 'Casa X vs Fora Y', '1X2', 'Casa', 2, '12:00', 'baixo', 'Tese limite');
 
 select set_config('request.jwt.claims', '{"email":"a@exemplo.pt"}', true);
 set local role authenticated;

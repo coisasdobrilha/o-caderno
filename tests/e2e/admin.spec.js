@@ -240,19 +240,54 @@ test("avisa das alterações por guardar ao voltar e só sai depois de confirmar
   await page.locator('#form-editor [name="manchete"]').fill("Alteração ainda não guardada");
   await expect(page.locator("#admin-estado-form")).toHaveText("Tens alterações por guardar.");
 
-  let mensagemConfirmacao = "";
-  page.once("dialog", async function (dialogo) {
-    mensagemConfirmacao = dialogo.message();
-    await dialogo.dismiss();
-  });
   await page.getByRole("button", { name: "Voltar", exact: false }).click();
-  expect(mensagemConfirmacao).toContain("alterações por guardar");
+  const confirmar = page.locator("#dialogo-acao");
+  await expect(confirmar).toContainText("alterações por guardar");
+  await confirmar.getByRole("button", { name: "Cancelar" }).click();
+  await expect(page.locator("#dialogo-acao")).toHaveCount(0);
   await expect(page.locator(".admin-cabeca h1")).toHaveText("Edição n.º 13");
   await expect(page.locator('#form-editor [name="manchete"]')).toHaveValue("Alteração ainda não guardada");
 
-  page.once("dialog", function (dialogo) { return dialogo.accept(); });
   await page.getByRole("button", { name: "Voltar", exact: false }).click();
+  await page.locator("#dialogo-acao").getByRole("button", { name: "Voltar sem guardar" }).click();
   await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+});
+
+test("evento valida formato por modalidade e normaliza o separador", async ({ page }) => {
+  await abrirAdmin(page, "token-tipster");
+  await page.getByRole("button", { name: "Nova edição" }).click();
+
+  const modalidade = page.locator('[data-campo="modalidade"]');
+  const evento = page.locator('[data-campo="evento"]');
+  const erro = page.locator("[data-erro-evento]");
+
+  await evento.fill("Casa");
+  await evento.blur();
+  await expect(erro).toBeVisible();
+  await expect(erro).toContainText('formato "Equipa A – Equipa B"');
+  await expect(evento).toHaveAttribute("aria-invalid", "true");
+
+  await evento.fill("Casa - Fora");
+  await evento.blur();
+  await expect(evento).toHaveValue("Casa – Fora");
+  await expect(erro).toBeHidden();
+  await expect(evento).not.toHaveAttribute("aria-invalid", "true");
+
+  await evento.fill("Casa vs Casa");
+  await evento.blur();
+  await expect(erro).toContainText("não podem ser iguais");
+
+  await modalidade.selectOption("Fórmula 1");
+  await expect(erro).toBeHidden();
+  await evento.fill("GP de Portugal");
+  await evento.blur();
+  await expect(erro).toBeHidden();
+
+  await modalidade.selectOption("Ténis");
+  await evento.fill("Jogador A - Jogador B");
+  await evento.blur();
+  await expect(evento).toHaveValue("Jogador A – Jogador B");
+  await expect(erro).toBeHidden();
 });
 
 test("catálogo deixa escolher modalidade, competição e mercado e aceita outro valor", async ({ page }) => {
@@ -298,5 +333,25 @@ test("erro de publicação explica o que falta e mantém o formulário", async (
   await expect(page.locator("#admin-erro-editor")).toContainText("Falta a manchete.");
   await expect(page.locator(".admin-cabeca h1")).toHaveText("Edição n.º 14");
   await expect(page.locator("#form-editor")).toBeVisible();
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(0);
+});
+
+test("erro de evento aparece junto ao campo e impede guardar", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-tipster");
+  await page.getByRole("button", { name: "Nova edição" }).click();
+  await page.locator('#form-editor [name="manchete"]').fill("Teste de evento");
+  await page.locator('#form-editor [name="intro"]').fill("Intro de teste.");
+  await page.locator('[data-campo="unidades"]').fill("1");
+  await page.locator('[data-campo="odd"]').fill("2.00");
+  await page.locator('[data-campo="competicao"]').selectOption("Premier League");
+  await page.locator('[data-campo="mercado"]').selectOption("Resultado Final");
+  await page.locator('[data-campo="evento"]').fill("Casa");
+  await page.locator('[data-campo="selecao"]').fill("Casa");
+  await page.locator('[data-campo="risco"]').selectOption("baixo");
+  await page.locator('[data-campo="tese"]').fill("Tese de teste.");
+
+  await page.getByRole("button", { name: "Guardar rascunho" }).click();
+  await expect(page.locator("[data-erro-evento]")).toContainText('formato "Equipa A – Equipa B"');
+  await expect(page.locator("#admin-erro-editor")).toContainText("formato");
   expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(0);
 });

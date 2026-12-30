@@ -31,10 +31,10 @@ insert into public.editions (numero, autor_id, data, hora, manchete, intro, nota
 update public.editions set eliminado_em = now() where numero = 3;
 
 insert into public.tips (id, edicao, ordem, unidades, competicao, evento, mercado, selecao, odd_ref, hora_ref, risco, tese) values
-  ('T1', 1, 0, 1.50, 'Liga', 'A vs B', '1X2', 'Casa', 2.00, '12:00', 'médio', 'Tese T1 original'),
-  ('T2', 1, 1, 1.00, 'Liga', 'C vs D', '1X2', 'Fora', 1.80, '14:00', 'baixo', 'Tese T2'),
-  ('T3', 2, 0, 1.00, 'Liga', 'E vs F', '1X2', 'Casa', 2.10, '16:00', 'alto', 'Tese T3'),
-  ('T4', 4, 0, 1.00, 'Liga', 'G vs H', '1X2', 'Casa', 1.90, '18:00', 'médio', 'Tese T4');
+  ('T1', 1, 0, 1.50, 'Liga', 'Casa vs Fora', '1X2', 'Casa', 2.00, '12:00', 'médio', 'Tese T1 original'),
+  ('T2', 1, 1, 1.00, 'Liga', 'Equipa C vs Equipa D', '1X2', 'Fora', 1.80, '14:00', 'baixo', 'Tese T2'),
+  ('T3', 2, 0, 1.00, 'Liga', 'Equipa E vs Equipa F', '1X2', 'Casa', 2.10, '16:00', 'alto', 'Tese T3'),
+  ('T4', 4, 0, 1.00, 'Liga', 'Equipa G vs Equipa H', '1X2', 'Casa', 1.90, '18:00', 'médio', 'Tese T4');
 
 insert into public.definicoes (chave, valor, publico) values
   ('interna_teste', '{"segredo":true}'::jsonb, false);

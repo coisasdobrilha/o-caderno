@@ -29,7 +29,7 @@ const RE_ID = /^[A-Za-z0-9._-]+$/;
 const AUTOR_PADRAO = { slug: "redacao", nome: "Redação", bio: "Ideias e contas de quem abre O Caderno." };
 const ASSETS_POR_HTML = {
   "index.html": ["styles.css", "tema.js", "config.js", "data.js", "app.js"],
-  "admin.html": ["styles.css", "tema.js", "config.js", "catalogo.js", "admin.js"]
+  "admin.html": ["styles.css", "tema.js", "config.js", "catalogo.js", "validacao.js", "admin.js"]
 };
 
 function normalizarBase(url) {

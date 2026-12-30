@@ -102,7 +102,7 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 **Dependência:** backups diários a funcionar.
 
-**Estado (30/12/2026):** ensaio local feito com o backup `o-caderno-20261230-020023.zip.gpg` num cluster PostgreSQL 18 temporário (bootstrap + extensão de colunas `auth`, migrações 1-7 na altura; hoje o restauro aplica 1-9, `truncate public`, `dados.sql --single-transaction`): contagens iguais às do manifesto (`auth.users=4`, `auth.identities=4`, `editions=3`, `tips=3`, `bets=8`, etc.), `contas_ativas()`, `plataforma_conteudo_ativa()` e `plataforma_ativa()` a `true`, `anon` sem acesso a `admin_emails` e leitor autenticado só com perfil/talões próprios. Falta repetir num projeto Supabase novo real (requer `npx supabase login`/dashboard), registar no livro de restauros e apagar o projeto de ensaio.
+**Estado (30/12/2026):** ensaio local feito com o backup `o-caderno-20261230-020023.zip.gpg` num cluster PostgreSQL 18 temporário (bootstrap + extensão de colunas `auth`, migrações 1-7 na altura; hoje o restauro aplica 1-10, `truncate public`, `dados.sql --single-transaction`): contagens iguais às do manifesto (`auth.users=4`, `auth.identities=4`, `editions=3`, `tips=3`, `bets=8`, etc.), `contas_ativas()`, `plataforma_conteudo_ativa()` e `plataforma_ativa()` a `true`, `anon` sem acesso a `admin_emails` e leitor autenticado só com perfil/talões próprios. Falta repetir num projeto Supabase novo real (requer `npx supabase login`/dashboard), registar no livro de restauros e apagar o projeto de ensaio.
 
 **Esforço indicativo:** 2–4 horas.
 

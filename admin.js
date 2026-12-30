@@ -980,7 +980,96 @@
     mercadosDe: function () { return []; },
     inferirModalidade: function () { return "Futebol"; }
   };
+  var VALIDACAO = window.CADERNO_VALIDACAO || {
+    modalidadeEhConfronto: function () { return false; },
+    normalizarEvento: function (m, v) { return String(v == null ? "" : v).trim(); },
+    validarEvento: function (m, v) {
+      var t = String(v == null ? "" : v).trim();
+      return { ok: !!t, valor: t, erro: t ? "" : "Falta o evento." };
+    },
+    dicaEvento: function () { return "Texto descritivo do evento."; },
+    placeholderEvento: function () { return "Nome do evento"; }
+  };
   var VALOR_OUTRO = "__outro__";
+  var dialogoAcao = null;
+
+  function fecharDialogoAcao(resultado) {
+    var d = dialogoAcao;
+    if (!d) return;
+    dialogoAcao = null;
+    if (d._resolver) { var r = d._resolver; d._resolver = null; r(resultado); }
+    try { if (d.open) d.close(); } catch (e) {}
+    if (d.parentNode) d.parentNode.removeChild(d);
+  }
+
+  function abrirDialogoAcao(opcoes) {
+    return new Promise(function (resolve) {
+      if (dialogoAcao) fecharDialogoAcao(null);
+      var dialog = document.createElement("dialog");
+      dialog.id = "dialogo-acao";
+      dialog.className = "dialogo dialogo-acao";
+      dialog.setAttribute("aria-labelledby", "dlg-acao-titulo");
+      var titulo = opcoes.titulo || "Confirmar";
+      var texto = esc(opcoes.mensagem || "").replace(/\n/g, "<br>");
+      var campo = opcoes.campo
+        ? '<div class="campo"><label for="dlg-acao-campo">' + esc(opcoes.campoRotulo || "Confirmação") + '</label>' +
+          '<input id="dlg-acao-campo" type="text" autocomplete="off" spellcheck="false" value="' + esc(opcoes.valorInicial || "") + '" placeholder="' + esc(opcoes.placeholder || "") + '"></div>'
+        : "";
+      dialog.innerHTML = '<div class="dialogo-corpo">' +
+        '<div class="dialogo-topo"><span class="kicker kicker--acento">O Caderno</span>' +
+        '<button class="dialogo-fechar" type="button" data-acao-cancelar>Fechar</button></div>' +
+        '<h2 id="dlg-acao-titulo" tabindex="-1">' + esc(titulo) + '</h2>' +
+        '<p class="dialogo-sub">' + texto + '</p>' +
+        campo +
+        '<div class="dialogo-acoes">' +
+          '<button class="botao botao--texto" type="button" data-acao-cancelar>Cancelar</button>' +
+          '<button class="botao ' + (opcoes.perigo ? "botao--perigo" : "botao--acento") + '" type="button" data-acao-confirmar>' + esc(opcoes.confirmar || "Confirmar") + '</button>' +
+        '</div></div>';
+      dialog._resolver = resolve;
+      dialog.addEventListener("click", function (ev) {
+        if (ev.target === dialog || (ev.target.closest && ev.target.closest("[data-acao-cancelar]"))) {
+          fecharDialogoAcao(opcoes.campo ? null : false);
+        } else if (ev.target.closest && ev.target.closest("[data-acao-confirmar]")) {
+          var valor = opcoes.campo ? String((dialog.querySelector("#dlg-acao-campo") || {}).value || "").trim() : true;
+          fecharDialogoAcao(valor);
+        }
+      });
+      dialog.addEventListener("cancel", function (ev) {
+        ev.preventDefault();
+        fecharDialogoAcao(opcoes.campo ? null : false);
+      });
+      document.body.appendChild(dialog);
+      dialogoAcao = dialog;
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+      var inp = dialog.querySelector("#dlg-acao-campo");
+      if (inp) { inp.focus(); inp.select(); }
+      else { var btn = dialog.querySelector("[data-acao-confirmar]"); if (btn) btn.focus(); }
+    });
+  }
+
+  function confirmar(mensagem, opcoes) {
+    opcoes = opcoes || {};
+    return abrirDialogoAcao({
+      titulo: opcoes.titulo || "Confirmar",
+      mensagem: mensagem,
+      confirmar: opcoes.confirmar || "Confirmar",
+      perigo: !!opcoes.perigo
+    });
+  }
+
+  function pedirTexto(opcoes) {
+    return abrirDialogoAcao({
+      titulo: opcoes.titulo || "Confirmar",
+      mensagem: opcoes.mensagem || "",
+      campo: true,
+      campoRotulo: opcoes.campoRotulo || "Confirmação",
+      valorInicial: opcoes.valorInicial || "",
+      placeholder: opcoes.placeholder || "",
+      confirmar: opcoes.confirmar || "Confirmar",
+      perigo: !!opcoes.perigo
+    });
+  }
 
   function modalidadeDe(tip) {
     if (tip && tip.modalidade) return String(tip.modalidade);
@@ -1044,12 +1133,59 @@
         if (!outro.hidden) outro.focus();
       }
     });
+    atualizarAjudaEvento(bloco);
+    validarEventoBloco(bloco, false, false);
+  }
+
+  function atualizarAjudaEvento(bloco) {
+    var sel = bloco.querySelector('[data-campo="modalidade"]');
+    var modalidade = sel ? sel.value : "";
+    var input = bloco.querySelector('[data-campo="evento"]');
+    var ajuda = bloco.querySelector("[data-ajuda-evento]");
+    if (ajuda) ajuda.textContent = VALIDACAO.dicaEvento(modalidade);
+    if (input) input.placeholder = VALIDACAO.placeholderEvento(modalidade);
+  }
+
+  function mostrarErroEvento(bloco, texto) {
+    var input = bloco.querySelector('[data-campo="evento"]');
+    var erro = bloco.querySelector("[data-erro-evento]");
+    if (erro) {
+      erro.textContent = texto || "";
+      erro.hidden = !texto;
+    }
+    if (input) {
+      if (texto) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    }
+  }
+
+  function validarEventoBloco(bloco, normalizar, mostrarVazio) {
+    var sel = bloco.querySelector('[data-campo="modalidade"]');
+    var input = bloco.querySelector('[data-campo="evento"]');
+    if (!input) return { ok: true, valor: "", erro: "" };
+    var res = VALIDACAO.validarEvento(sel ? sel.value : "", input.value);
+    if (normalizar && res.ok) input.value = res.valor;
+    var erro = res.ok ? "" : ((input.value.trim() || mostrarVazio) ? res.erro : "");
+    mostrarErroEvento(bloco, erro);
+    return res;
+  }
+
+  function marcarErrosEvento(dados) {
+    var blocos = document.querySelectorAll("[data-palpite]");
+    dados.tips.forEach(function (t, i) {
+      var bloco = blocos[i];
+      if (!bloco) return;
+      var res = VALIDACAO.validarEvento(t.modalidade, t.evento);
+      mostrarErroEvento(bloco, res.ok ? "" : res.erro);
+    });
   }
 
   function tipFormHTML(tip) {
     var modalidade = modalidadeDe(tip);
     var competicoes = CATALOGO.competicoesDe ? CATALOGO.competicoesDe(modalidade) : [];
     var mercados = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidade) : [];
+    var dicaEvento = VALIDACAO.dicaEvento(modalidade);
+    var placeholderEvento = VALIDACAO.placeholderEvento(modalidade);
     return '' +
       '<article class="admin-palpite" data-palpite>' +
         '<header class="admin-palpite-topo">' +
@@ -1064,7 +1200,9 @@
         '<div class="admin-grelha admin-grelha--2">' +
           '<div class="campo"><label>Modalidade</label><select data-campo="modalidade" required>' + opcoesModalidade(modalidade) + '</select></div>' +
           campoCatalogoHTML("competicao", "Competição", competicoes, tip.competicao, "Premier League") +
-          '<div class="campo"><label>Evento</label><input data-campo="evento" type="text" required value="' + esc(tip.evento) + '" placeholder="Casa – Fora"></div>' +
+          '<div class="campo"><label>Evento</label><input data-campo="evento" type="text" required maxlength="120" value="' + esc(tip.evento) + '" placeholder="' + esc(placeholderEvento) + '">' +
+            '<span class="campo-ajuda" data-ajuda-evento>' + esc(dicaEvento) + '</span>' +
+            '<span class="campo-erro" data-erro-evento role="alert" hidden></span></div>' +
           campoCatalogoHTML("mercado", "Mercado", mercados, tip.mercado, "Resultado Final") +
           '<div class="campo"><label>Seleção</label><input data-campo="selecao" type="text" required value="' + esc(tip.selecao) + '" placeholder="Equipa ou mercado"></div>' +
           '<div class="campo"><label>Risco</label><select data-campo="risco">' + opcoesHTML(RISCOS, tip.risco, NOMES_RISCO) + '</select></div>' +
@@ -1291,6 +1429,7 @@
     if (!dados) return;
     fecharPrevisualizacao();
     var erros = validarRascunho(dados);
+    marcarErrosEvento(dados);
     var avisoFalta = erros.length
       ? '<p class="admin-preview-aviso admin-preview-aviso--falta"><strong>Faltam campos obrigatórios.</strong> Os campos vazios aparecem entre parênteses; completa-os antes de publicar.</p>'
       : "";
@@ -1345,13 +1484,16 @@
         return select.value.trim();
       }
       var destaque = campo("destaque");
+      var modalidade = campo("modalidade") ? campo("modalidade").value.trim() : "";
+      var eventoBruto = campo("evento").value.trim();
+      var resEvento = VALIDACAO.validarEvento(modalidade, eventoBruto);
       tips.push({
         id: campo("id").value.trim(),
         destaque: !!(destaque && destaque.checked),
         unidades: campo("unidades").value.trim(),
-        modalidade: campo("modalidade") ? campo("modalidade").value.trim() : "",
+        modalidade: modalidade,
         competicao: campoCatalogo("competicao"),
-        evento: campo("evento").value.trim(),
+        evento: resEvento.ok ? resEvento.valor : eventoBruto,
         mercado: campoCatalogo("mercado"),
         selecao: campo("selecao").value.trim(),
         odd: campo("odd").value.trim(),
@@ -1395,7 +1537,8 @@
       }
       if (!t.modalidade) erros.push(ref + ": falta a modalidade.");
       if (!t.competicao) erros.push(ref + ": falta a competição.");
-      if (!t.evento) erros.push(ref + ": falta o evento.");
+      var resEvento = VALIDACAO.validarEvento(t.modalidade, t.evento);
+      if (!resEvento.ok) erros.push(ref + ": " + resEvento.erro);
       if (!t.mercado) erros.push(ref + ": falta o mercado.");
       if (!t.selecao) erros.push(ref + ": falta a seleção.");
       if (!t.tese) erros.push(ref + ": falta a tese.");
@@ -1452,9 +1595,9 @@
     }
   }
 
-  function removerPalpite(bloco) {
+  async function removerPalpite(bloco) {
     if (!bloco) return;
-    if (!window.confirm("Remover este palpite do formulário? Ao guardar, sai também da base de dados.")) return;
+    if (!(await confirmar("Remover este palpite do formulário? Ao guardar, sai também da base de dados.", { titulo: "Remover palpite", confirmar: "Remover", perigo: true }))) return;
     var dados = lerFormulario();
     if (!dados) return;
     var blocos = Array.prototype.slice.call(document.querySelectorAll("[data-palpite]"));
@@ -1545,7 +1688,11 @@
       : modo === "rascunho" ? "guardar o rascunho"
       : (rascunho && rascunho.publicado ? "guardar as alterações" : "guardar a edição");
     var erros = validarRascunho(dados);
-    if (erros.length) { mostrarErroEditor("Não foi possível " + acao + ": " + erros.join(" ")); return; }
+    if (erros.length) {
+      marcarErrosEvento(dados);
+      mostrarErroEditor("Não foi possível " + acao + ": " + erros.join(" "));
+      return;
+    }
     var numero = dados.numero;
     var original = edicoes.find(function (e) { return Number(e.numero) === Number(numero); }) || null;
     var estadoOriginal = original ? estadoPublicacao(original) : "rascunho";
@@ -1723,7 +1870,7 @@
       render();
       return;
     }
-    if (!publicar && !window.confirm("Despublicar a edição n.º " + numero + "? Deixa de aparecer no site até voltares a publicar.")) return;
+    if (!publicar && !(await confirmar("Despublicar a edição n.º " + numero + "? Deixa de aparecer no site até voltares a publicar.", { titulo: "Despublicar edição", confirmar: "Despublicar", perigo: true }))) return;
     await atualizarPublicacao(numero,
       { publicado: publicar, publicado_em: publicar ? new Date().toISOString() : null },
       publicar ? "Edição n.º " + numero + " publicada. O site já está atualizado." : "Edição n.º " + numero + " despublicada.",
@@ -1731,7 +1878,7 @@
   }
 
   async function publicarAgora(numero) {
-    if (!window.confirm("Publicar agora a edição n.º " + numero + "? Deixa de estar agendada e fica visível de imediato.")) return;
+    if (!(await confirmar("Publicar agora a edição n.º " + numero + "? Deixa de estar agendada e fica visível de imediato.", { titulo: "Publicar agora", confirmar: "Publicar agora" }))) return;
     await atualizarPublicacao(numero,
       { publicado: true, publicado_em: new Date().toISOString() },
       "Edição n.º " + numero + " publicada agora. O site já está atualizado.",
@@ -1739,7 +1886,7 @@
   }
 
   async function cancelarAgendamento(numero) {
-    if (!window.confirm("Cancelar o agendamento da edição n.º " + numero + "? Fica como rascunho e não aparece no site.")) return;
+    if (!(await confirmar("Cancelar o agendamento da edição n.º " + numero + "? Fica como rascunho e não aparece no site.", { titulo: "Cancelar agendamento", confirmar: "Cancelar agendamento", perigo: true }))) return;
     await atualizarPublicacao(numero,
       { publicado: false, publicado_em: null },
       "Agendamento da edição n.º " + numero + " cancelado. Ficou como rascunho.",
@@ -1760,7 +1907,7 @@
     var pergunta = publicada
       ? "Enviar a edição publicada n.º " + numero + " para a lixeira? Deixa de aparecer no site e passa para a Lixeira da Plataforma, onde a podes restaurar."
       : "Enviar a edição n.º " + numero + " para a lixeira? Deixa de aparecer no /admin e no site; podes restaurá-la em Plataforma → Lixeira.";
-    if (!window.confirm(pergunta)) return;
+    if (!(await confirmar(pergunta, { titulo: "Enviar para a lixeira", confirmar: "Enviar para a lixeira", perigo: true }))) return;
     try {
       await pedir("/rest/v1/rpc/admin_eliminar_edicao", { method: "POST", body: JSON.stringify({ p_numero: Number(numero) }) });
       await carregarEdicoes();
@@ -1873,7 +2020,7 @@
     var pergunta = ativar
       ? "Reativar " + a.nome + "? Volta a poder entrar em /admin e publicar as suas edições."
       : "Desativar " + a.nome + "? Deixa de conseguir entrar em /admin e o perfil sai da lista pública de autores. As edições publicadas continuam no site e podes reativá-lo quando quiseres.";
-    if (!window.confirm(pergunta)) return;
+    if (!(await confirmar(pergunta, { titulo: ativar ? "Reativar autor" : "Desativar autor", confirmar: ativar ? "Reativar" : "Desativar", perigo: !ativar }))) return;
     try {
       await pedir("/rest/v1/rpc/admin_atualizar_autor", {
         method: "POST",
@@ -1906,7 +2053,7 @@
     var pergunta = alvoFinal === "proprietario"
       ? "Tornar " + a.nome + " proprietário? Passa a ver e gerir tudo, incluindo Autores e Plataforma." + (a.ativo ? "" : " O autor está inativo; reativa-o para poder entrar.")
       : "Tornar " + a.nome + " tipster? Deixa de ver Autores e Plataforma e passa a ver apenas as suas edições." + (eu ? " Vais perder o acesso de proprietário nesta sessão." : "");
-    if (!window.confirm(pergunta)) return;
+    if (!(await confirmar(pergunta, { titulo: "Alterar papel", confirmar: "Alterar papel", perigo: alvoFinal === "tipster" }))) return;
     try {
       await pedir("/rest/v1/rpc/admin_definir_papel", { method: "POST", body: JSON.stringify({ p_autor_id: id, p_papel: alvoFinal }) });
       if (eu) {
@@ -2485,9 +2632,9 @@
         render();
         return;
       }
-      if (!window.confirm("Substituir o conteúdo do Caderno pelo ficheiro \"" + pConteudo.ficheiroNome + "\"?\n\nAs edições e os autores que não estão no ficheiro são removidos (autores com acesso de equipa ficam preservados). As edições alteradas guardam primeiro o estado atual como versão. Esta operação é recusada se houver talões de leitores ligados a palpites a remover.")) return;
+      if (!(await confirmar("Substituir o conteúdo do Caderno pelo ficheiro \"" + pConteudo.ficheiroNome + "\"?\n\nAs edições e os autores que não estão no ficheiro são removidos (autores com acesso de equipa ficam preservados). As edições alteradas guardam primeiro o estado atual como versão. Esta operação é recusada se houver talões de leitores ligados a palpites a remover.", { titulo: "Substituir conteúdo", confirmar: "Substituir conteúdo", perigo: true }))) return;
     } else {
-      if (!window.confirm("Importar \"" + pConteudo.ficheiroNome + "\" no modo Atualizar?\n\nO que está no ficheiro é criado ou atualizado; as edições que não estão no ficheiro ficam como estão.")) return;
+      if (!(await confirmar("Importar \"" + pConteudo.ficheiroNome + "\" no modo Atualizar?\n\nO que está no ficheiro é criado ou atualizado; as edições que não estão no ficheiro ficam como estão.", { titulo: "Importar conteúdo", confirmar: "Importar" }))) return;
     }
     pConteudo.importando = true;
     pConteudo.erroImportacao = "";
@@ -2616,7 +2763,7 @@
   async function restaurarEdicao(numero) {
     var ed = pLixeira.find(function (x) { return Number(x.numero) === Number(numero); });
     var aviso = ed && ed.publicado ? " Como estava publicada, volta a aparecer no site." : "";
-    if (!window.confirm("Restaurar a edição n.º " + numero + " da lixeira?" + aviso)) return;
+    if (!(await confirmar("Restaurar a edição n.º " + numero + " da lixeira?" + aviso, { titulo: "Restaurar edição", confirmar: "Restaurar" }))) return;
     try {
       await pedir("/rest/v1/rpc/admin_restaurar_edicao", { method: "POST", body: JSON.stringify({ p_numero: Number(numero) }) });
       await Promise.all([carregarEdicoes(), carregarAutores()]);
@@ -2630,7 +2777,14 @@
   }
 
   async function eliminarDefinitivamente(numero) {
-    var conf = window.prompt("Eliminar definitivamente a edição n.º " + numero + "?\n\nApaga a edição, os palpites e todas as versões guardadas. Não se pode desfazer.\n\nEscreve " + numero + " para confirmar:");
+    var conf = await pedirTexto({
+      titulo: "Eliminar definitivamente",
+      mensagem: "Eliminar definitivamente a edição n.º " + numero + "?\n\nApaga a edição, os palpites e todas as versões guardadas. Não se pode desfazer.\n\nEscreve " + numero + " para confirmar:",
+      campoRotulo: "Número da edição",
+      placeholder: String(numero),
+      confirmar: "Eliminar definitivamente",
+      perigo: true
+    });
     if (conf == null) return;
     try {
       await pedir("/rest/v1/rpc/admin_eliminar_definitivamente", {
@@ -2650,7 +2804,7 @@
 
   async function restaurarVersao(id, numero) {
     var n = Number(numero) || Number(pVersoes.numero);
-    if (!window.confirm("Restaurar esta versão da edição n.º " + n + "?\n\nO estado atual é guardado primeiro como versão, para poderes voltar atrás. Os palpites voltam aos valores e estados dessa versão.")) return;
+    if (!(await confirmar("Restaurar esta versão da edição n.º " + n + "?\n\nO estado atual é guardado primeiro como versão, para poderes voltar atrás. Os palpites voltam aos valores e estados dessa versão.", { titulo: "Restaurar versão", confirmar: "Restaurar versão", perigo: true }))) return;
     try {
       await pedir("/rest/v1/rpc/admin_restaurar_versao", { method: "POST", body: JSON.stringify({ p_id: Number(id) }) });
       await Promise.all([carregarEdicoes(), carregarAutores()]);
@@ -2750,10 +2904,10 @@
     }
   });
 
-  el.admin.addEventListener("click", function (e) {
+  el.admin.addEventListener("click", async function (e) {
     var alvo;
     if ((alvo = e.target.closest("[data-sair]"))) {
-      if (temAlteracoesNaoGuardadas() && !window.confirm("Tens alterações por guardar. Sair sem guardar?")) return;
+      if (temAlteracoesNaoGuardadas() && !(await confirmar("Tens alterações por guardar. Sair sem guardar?", { titulo: "Sair sem guardar", confirmar: "Sair sem guardar", perigo: true }))) return;
       sair();
       return;
     }
@@ -2854,16 +3008,16 @@
     if ((alvo = e.target.closest("[data-guardar]"))) {
       var modo = alvo.getAttribute("data-guardar");
       var numero = rascunho ? rascunho.numero : "";
-      if (modo === "despublicar" && !window.confirm("Despublicar? A edição deixa de aparecer no site (as alterações do formulário são guardadas).")) return;
-      if (modo === "publicar_agora" && !window.confirm("Publicar agora a edição n.º " + numero + "? Deixa de estar agendada e fica visível de imediato (as alterações do formulário são guardadas).")) return;
-      if (modo === "cancelar_agendamento" && !window.confirm("Cancelar o agendamento da edição n.º " + numero + "? Fica como rascunho e não aparece no site (as alterações do formulário são guardadas).")) return;
+      if (modo === "despublicar" && !(await confirmar("Despublicar? A edição deixa de aparecer no site (as alterações do formulário são guardadas).", { titulo: "Despublicar", confirmar: "Despublicar", perigo: true }))) return;
+      if (modo === "publicar_agora" && !(await confirmar("Publicar agora a edição n.º " + numero + "? Deixa de estar agendada e fica visível de imediato (as alterações do formulário são guardadas).", { titulo: "Publicar agora", confirmar: "Publicar agora" }))) return;
+      if (modo === "cancelar_agendamento" && !(await confirmar("Cancelar o agendamento da edição n.º " + numero + "? Fica como rascunho e não aparece no site (as alterações do formulário são guardadas).", { titulo: "Cancelar agendamento", confirmar: "Cancelar agendamento", perigo: true }))) return;
       guardarEdicao(modo);
       return;
     }
     if (e.target.closest("[data-apagar-edicao]")) { enviarParaLixeira(); return; }
     if (e.target.closest("[data-previsualizar]")) { abrirPrevisualizacao(); return; }
     if (e.target.closest("[data-voltar]")) {
-      if (temAlteracoesNaoGuardadas() && !window.confirm("Tens alterações por guardar. Voltar sem guardar?")) return;
+      if (temAlteracoesNaoGuardadas() && !(await confirmar("Tens alterações por guardar. Voltar sem guardar?", { titulo: "Voltar sem guardar", confirmar: "Voltar sem guardar", perigo: true }))) return;
       rascunho = null;
       formularioBase = "";
       vista = "painel";
@@ -2871,6 +3025,13 @@
       render();
       return;
     }
+  });
+
+  el.admin.addEventListener("focusout", function (e) {
+    if (!e.target || !e.target.getAttribute || e.target.getAttribute("data-campo") !== "evento") return;
+    var bloco = e.target.closest ? e.target.closest("[data-palpite]") : null;
+    if (bloco) validarEventoBloco(bloco, true, true);
+    if (vista === "editor") atualizarEstadoFormulario();
   });
 
   el.admin.addEventListener("change", function (e) {
@@ -2909,6 +3070,12 @@
         var confirmado = pConteudo.modo !== "substituir" || String(pConteudo.confirmacao || "").trim().toUpperCase() === "SUBSTITUIR";
         btnConteudo.disabled = !(pConteudo.ficheiroObj && !pConteudo.importando && confirmado);
       }
+      return;
+    }
+    if (e.target.getAttribute("data-campo") === "evento") {
+      var blocoEvento = e.target.closest("[data-palpite]");
+      if (blocoEvento) validarEventoBloco(blocoEvento, false, false);
+      if (vista === "editor") atualizarEstadoFormulario();
       return;
     }
     if (e.target.getAttribute("data-campo") === "id") {

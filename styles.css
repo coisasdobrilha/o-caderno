@@ -998,6 +998,21 @@ html[data-tema="escuro"] .dialogo {
 .campo input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .campo input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .campo-ajuda { font-family: var(--mono); font-size: 0.64rem; color: var(--tinta-suave); line-height: 1.4; }
+.campo-erro {
+  display: block;
+  margin-top: 0.2rem;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  line-height: 1.4;
+  color: var(--perde);
+}
+.campo-erro[hidden] { display: none; }
+.campo input[aria-invalid="true"],
+.campo select[aria-invalid="true"],
+.campo textarea[aria-invalid="true"] {
+  border-color: var(--perde);
+  box-shadow: 0 0 0 1px var(--perde);
+}
 
 .atalhos-valor { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 1rem; align-items: center; }
 .atalhos-valor .kicker { margin-right: 0.2rem; }
@@ -1035,6 +1050,20 @@ html[data-tema="escuro"] .dialogo {
   color: var(--perde);
 }
 .erro:empty { display: none; }
+
+.dialogo-acao h2 { font-size: 1.35rem; }
+.dialogo-acao .dialogo-sub { margin-bottom: 0.9rem; }
+.dialogo-acao .campo { margin-bottom: 1rem; }
+.dialogo-acao .campo input {
+  width: 100%;
+  padding: 0.45rem 0.5rem;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  color: var(--tinta);
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: 0;
+}
 
 .dialogo-acoes { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: flex-end; align-items: center; margin-top: 0.4rem; }
 

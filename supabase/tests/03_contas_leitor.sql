@@ -21,12 +21,12 @@ insert into public.editions (numero, autor_id, data, hora, manchete, intro, nota
 update public.editions set eliminado_em = now() where numero = 4;
 
 insert into public.tips (id, edicao, ordem, unidades, competicao, evento, mercado, selecao, odd_ref, hora_ref, risco, tese) values
-  ('L1', 1, 0, 1, 'Liga', 'A vs B', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese pública'),
-  ('L5', 1, 1, 1, 'Liga', 'I vs J', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese pública 2'),
-  ('L2', 2, 0, 1, 'Liga', 'C vs D', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese rascunho'),
-  ('L3', 3, 0, 1, 'Liga', 'E vs F', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese agendada'),
-  ('L4', 4, 0, 1, 'Liga', 'G vs H', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese lixeira'),
-  ('L6', 5, 0, 1, 'Liga', 'K vs L', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese de ontem');
+  ('L1', 1, 0, 1, 'Liga', 'Casa vs Fora', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese pública'),
+  ('L5', 1, 1, 1, 'Liga', 'Equipa I vs Equipa J', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese pública 2'),
+  ('L2', 2, 0, 1, 'Liga', 'Equipa C vs Equipa D', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese rascunho'),
+  ('L3', 3, 0, 1, 'Liga', 'Equipa E vs Equipa F', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese agendada'),
+  ('L4', 4, 0, 1, 'Liga', 'Equipa G vs Equipa H', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese lixeira'),
+  ('L6', 5, 0, 1, 'Liga', 'Equipa K vs Equipa L', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese de ontem');
 
 -- Duas leitoras e um leitor; nome de 90 caracteres é truncado a 80 pelo gatilho.
 insert into auth.users (id, email, raw_user_meta_data) values

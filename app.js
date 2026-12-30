@@ -62,6 +62,85 @@
       .replace(/'/g, "&#39;");
   }
 
+  var dialogoAcao = null;
+
+  function fecharDialogoAcao(resultado) {
+    var d = dialogoAcao;
+    if (!d) return;
+    dialogoAcao = null;
+    if (d._resolver) { var r = d._resolver; d._resolver = null; r(resultado); }
+    try { if (d.open) d.close(); } catch (e) {}
+    if (d.parentNode) d.parentNode.removeChild(d);
+  }
+
+  function abrirDialogoAcao(opcoes) {
+    return new Promise(function (resolve) {
+      if (dialogoAcao) fecharDialogoAcao(null);
+      var dialog = document.createElement("dialog");
+      dialog.id = "dialogo-acao";
+      dialog.className = "dialogo dialogo-acao";
+      dialog.setAttribute("aria-labelledby", "dlg-acao-titulo");
+      var texto = escaparHtml(opcoes.mensagem || "").replace(/\n/g, "<br>");
+      var campo = opcoes.campo
+        ? '<div class="campo"><label for="dlg-acao-campo">' + escaparHtml(opcoes.campoRotulo || "Confirmação") + '</label>' +
+          '<input id="dlg-acao-campo" type="text" autocomplete="off" spellcheck="false" value="' + escaparHtml(opcoes.valorInicial || "") + '" placeholder="' + escaparHtml(opcoes.placeholder || "") + '"></div>'
+        : "";
+      dialog.innerHTML = '<div class="dialogo-corpo">' +
+        '<div class="dialogo-topo"><span class="kicker kicker--acento">O Caderno</span>' +
+        '<button class="dialogo-fechar" type="button" data-acao-cancelar>Fechar</button></div>' +
+        '<h2 id="dlg-acao-titulo" tabindex="-1">' + escaparHtml(opcoes.titulo || "Confirmar") + '</h2>' +
+        '<p class="dialogo-sub">' + texto + '</p>' +
+        campo +
+        '<div class="dialogo-acoes">' +
+          '<button class="botao botao--texto" type="button" data-acao-cancelar>Cancelar</button>' +
+          '<button class="botao ' + (opcoes.perigo ? "botao--perigo" : "botao--acento") + '" type="button" data-acao-confirmar>' + escaparHtml(opcoes.confirmar || "Confirmar") + '</button>' +
+        '</div></div>';
+      dialog._resolver = resolve;
+      dialog.addEventListener("click", function (ev) {
+        if (ev.target === dialog || (ev.target.closest && ev.target.closest("[data-acao-cancelar]"))) {
+          fecharDialogoAcao(opcoes.campo ? null : false);
+        } else if (ev.target.closest && ev.target.closest("[data-acao-confirmar]")) {
+          var valor = opcoes.campo ? String((dialog.querySelector("#dlg-acao-campo") || {}).value || "").trim() : true;
+          fecharDialogoAcao(valor);
+        }
+      });
+      dialog.addEventListener("cancel", function (ev) {
+        ev.preventDefault();
+        fecharDialogoAcao(opcoes.campo ? null : false);
+      });
+      document.body.appendChild(dialog);
+      dialogoAcao = dialog;
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+      var inp = dialog.querySelector("#dlg-acao-campo");
+      if (inp) { inp.focus(); inp.select(); }
+      else { var btn = dialog.querySelector("[data-acao-confirmar]"); if (btn) btn.focus(); }
+    });
+  }
+
+  function confirmar(mensagem, opcoes) {
+    opcoes = opcoes || {};
+    return abrirDialogoAcao({
+      titulo: opcoes.titulo || "Confirmar",
+      mensagem: mensagem,
+      confirmar: opcoes.confirmar || "Confirmar",
+      perigo: !!opcoes.perigo
+    });
+  }
+
+  function pedirTexto(opcoes) {
+    return abrirDialogoAcao({
+      titulo: opcoes.titulo || "Confirmar",
+      mensagem: opcoes.mensagem || "",
+      campo: true,
+      campoRotulo: opcoes.campoRotulo || "Confirmação",
+      valorInicial: opcoes.valorInicial || "",
+      placeholder: opcoes.placeholder || "",
+      confirmar: opcoes.confirmar || "Confirmar",
+      perigo: !!opcoes.perigo
+    });
+  }
+
   function normalizarDefinicoes(linhas) {
     var defs = {
       aviso_global: { ativo: false, texto: "", nivel: "info" },
@@ -1201,7 +1280,14 @@
 
   async function apagarContaLeitor() {
     if (!leitorAtivo() || contaOperacao) return;
-    var resposta = window.prompt("Apagar a conta é definitivo: elimina o teu email, o perfil e todos os talões sincronizados. Os talões guardados apenas neste navegador também são apagados.\n\nEscreve APAGAR para confirmar:");
+    var resposta = await pedirTexto({
+      titulo: "Apagar conta",
+      mensagem: "Apagar a conta é definitivo: elimina o teu email, o perfil e todos os talões sincronizados. Os talões guardados apenas neste navegador também são apagados.\n\nEscreve APAGAR para confirmar:",
+      campoRotulo: "Confirmação",
+      placeholder: "APAGAR",
+      confirmar: "Apagar conta",
+      perigo: true
+    });
     if (resposta === null) return;
     if (resposta.trim().toUpperCase() !== "APAGAR") {
       leitor.mensagem = { tipo: "erro", texto: "Confirmação inválida. A conta não foi apagada." };
@@ -1849,12 +1935,12 @@
 
   /* ---------- Livro: remover, exportar, banca ---------- */
 
-  function removerAposta(id) {
+  async function removerAposta(id) {
     var aposta = apostas.find(function (a) { return a.id === id; });
     if (!aposta) return;
     var d = infoAposta(aposta);
     var nome = d.info ? " do palpite n.º " + d.info.tip.id : "";
-    if (!window.confirm("Remover o talão" + nome + " do Livro?")) return;
+    if (!(await confirmar("Remover o talão" + nome + " do Livro?", { titulo: "Remover talão", confirmar: "Remover", perigo: true }))) return;
     if (!leitorAtivo()) {
       apostas = apostas.filter(function (a) { return a.id !== id; });
       guardarApostas();
@@ -1892,8 +1978,14 @@
     mostrarAviso("Livro exportado em JSON.");
   }
 
-  function ajustarBanca() {
-    var resposta = window.prompt("Banca inicial (€):", fmtMoedaInput(bancaInicial));
+  async function ajustarBanca() {
+    var resposta = await pedirTexto({
+      titulo: "Ajustar banca",
+      mensagem: "Banca inicial (€):",
+      campoRotulo: "Valor (€)",
+      valorInicial: fmtMoedaInput(bancaInicial),
+      confirmar: "Guardar banca"
+    });
     if (resposta === null) return;
     var n = parseNumero(resposta);
     if (!(n > 0) || n > 100000000) { mostrarAviso("Valor inválido. A banca inicial não mudou."); return; }
