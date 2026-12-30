@@ -40,6 +40,8 @@
   var criandoEdicao = false;
   var adicionandoPalpite = false;
   var guardandoAutor = false;
+  var formularioBase = "";
+  var dialogoPreview = null;
 
   // Plataforma (só proprietário / capacidade plataforma.ver)
   var migracaoEmFalta = "";
@@ -437,6 +439,8 @@
   function falha(e, fallback) {
     if (!sessao || /Sessão expirada/.test(e.message || "")) {
       guardarSessao(null);
+      fecharPrevisualizacao();
+      formularioBase = "";
       rascunho = null;
       vista = "login";
       mensagem = { tipo: "erro", texto: "A sessão expirou. Pede um novo link de entrada." };
@@ -585,6 +589,8 @@
       } catch (e) {}
     }
     guardarSessao(null);
+    fecharPrevisualizacao();
+    formularioBase = "";
     emailAdmin = "";
     autorAtual = null;
     autores = [];
@@ -682,6 +688,7 @@
       mensagem = null;
       criandoEdicao = false;
       render();
+      marcarFormularioGuardado();
     } catch (e) {
       criandoEdicao = false;
       if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
@@ -720,6 +727,7 @@
     vista = "editor";
     mensagem = null;
     render();
+    marcarFormularioGuardado();
   }
 
   /* ---------- Vistas ---------- */
@@ -1050,7 +1058,7 @@
             '<p class="kicker kicker--acento">' + rotuloEstado + '</p>' +
             '<h1>Edição n.º ' + esc(r.numero) + '</h1>' +
           '</div>' +
-          '<div class="admin-acoes"><button class="botao botao--texto" type="button" data-voltar>← Voltar</button></div>' +
+          '<div class="admin-acoes"><button class="botao" type="button" data-previsualizar>Pré-visualizar como leitor</button><button class="botao botao--texto" type="button" data-voltar>← Voltar</button></div>' +
         '</div>' +
         msgHTML() +
         '<div class="admin-cartao">' +
@@ -1071,8 +1079,10 @@
         '</div>' +
         '<div id="admin-palpites">' + r.tips.map(tipFormHTML).join("") + '</div>' +
         '<p class="erro" id="admin-erro-editor" role="alert"></p>' +
+        '<p class="admin-estado-form" id="admin-estado-form" role="status" aria-live="polite"></p>' +
         '<div class="admin-acoes admin-acoes--fim">' + acoes + '</div>' +
         '<p class="campo-ajuda">Ao publicar, o site mostra a alteração de imediato; se escolheres uma data futura em <strong>Publicar em</strong>, a edição fica agendada e aparece sozinha à hora marcada. Rascunhos e edições agendadas ficam só visíveis aqui. Para liquidar um palpite, muda o campo <strong>Estado</strong> (e escreve a nota de estado) e guarda. Os números das edições e os IDs dos palpites são atribuídos automaticamente pela base de dados para não colidirem entre autores.</p>' +
+        '<p class="campo-ajuda">Usa <strong>Pré-visualizar como leitor</strong> antes de publicar. Guia rápido em <code>docs/guia-tipsters.md</code> · dúvidas: <a href="mailto:ocadernodeapostas@gmail.com">ocadernodeapostas@gmail.com</a>.</p>' +
       '</form>';
   }
 
@@ -1085,7 +1095,10 @@
     else if (vista === "painel") el.admin.innerHTML = htmlPainel();
     else if (vista === "editor") el.admin.innerHTML = htmlEditor();
     else el.admin.innerHTML = "";
-    if (vista === "editor") atualizarBotaoPublicar();
+    if (vista === "editor") {
+      atualizarBotaoPublicar();
+      atualizarEstadoFormulario();
+    }
   }
 
   function atualizarBotaoPublicar() {
@@ -1099,6 +1112,135 @@
     botao.textContent = new Date(conv.iso).getTime() > Date.now()
       ? "Agendar para " + fmtLisboa(conv.iso, true)
       : "Publicar edição";
+  }
+
+  /* ---------- Alterações não guardadas e pré-visualização ---------- */
+
+  function instantaneoFormulario() {
+    var dados = lerFormulario();
+    return dados ? JSON.stringify(dados) : "";
+  }
+
+  function temAlteracoesNaoGuardadas() {
+    if (vista !== "editor" || !document.getElementById("form-editor")) return false;
+    return instantaneoFormulario() !== formularioBase;
+  }
+
+  function atualizarEstadoFormulario() {
+    var alvo = document.getElementById("admin-estado-form");
+    if (!alvo) return;
+    var sujo = temAlteracoesNaoGuardadas();
+    alvo.textContent = sujo ? "Tens alterações por guardar." : "Sem alterações por guardar.";
+    alvo.className = "admin-estado-form" + (sujo ? " admin-estado-form--sujo" : "");
+  }
+
+  function marcarFormularioGuardado() {
+    formularioBase = instantaneoFormulario();
+    atualizarEstadoFormulario();
+  }
+
+  function previewDadoHTML(rotulo, valorHtml, extra) {
+    return '<div class="dado' + (extra ? " " + extra : "") + '"><dt>' + esc(rotulo) + '</dt>' +
+      '<span class="pontos" aria-hidden="true"></span><dd>' + valorHtml + '</dd></div>';
+  }
+
+  function previewEdicaoHTML(dados) {
+    var autor = null;
+    for (var i = 0; i < autores.length; i++) {
+      if (autores[i].id === dados.autor_id) { autor = autores[i]; break; }
+    }
+    var nomeAutor = autor ? autor.nome : (autorAtual ? autorAtual.nome : "—");
+    var dataTxt = dados.data ? fmtDataISO(dados.data) : "(sem data)";
+    var tipsHTML = (dados.tips || []).map(function (t) {
+      var estadoClasse = ESTADOS.indexOf(t.estado) !== -1 ? t.estado : "pendente";
+      var selo = NOMES_ESTADO[estadoClasse] || "Em aberto";
+      var odd = Number(t.odd);
+      var oddTxt = isFinite(odd) && odd > 0 ? odd.toFixed(2) : "—";
+      var unidades = t.unidades ? String(t.unidades).replace(".", ",") + "u" : "—";
+      var risco = t.risco ? String(t.risco).charAt(0).toUpperCase() + String(t.risco).slice(1) : "—";
+      return '<article class="palpite' + (t.destaque ? " palpite--destaque" : "") + '">' +
+        '<header class="palpite-topo">' +
+          '<span class="palpite-num">Palpite n.º ' + esc(t.id || "—") + '</span>' +
+          '<span class="palpite-unidades">' + esc(unidades) + '</span>' +
+        '</header>' +
+        '<div class="palpite-corpo">' +
+          '<div class="palpite-prosa">' +
+            '<p class="palpite-kicker">' + esc(t.competicao || "(sem competição)") + '</p>' +
+            '<h2 class="palpite-evento">' + esc(t.evento || "(sem evento)") + '</h2>' +
+            '<p class="tese">' + esc(t.tese || "(sem tese)") + '</p>' +
+          '</div>' +
+          '<aside class="palpite-ficha" aria-label="Ficha do palpite n.º ' + esc(t.id || "—") + '">' +
+            '<dl class="dados">' +
+              previewDadoHTML("Mercado", esc(t.mercado || "—")) +
+              previewDadoHTML("Seleção", "<strong>" + esc(t.selecao || "—") + "</strong>") +
+              previewDadoHTML("Odd ref.", esc(oddTxt) + "<small>às " + esc(t.horaRef || "--:--") + "</small>", "dado--odd") +
+              previewDadoHTML("Risco", esc(risco)) +
+            '</dl>' +
+            '<div class="palpite-acoes"><span class="selo selo--' + esc(estadoClasse) + '">' + esc(selo) + '</span></div>' +
+          '</aside>' +
+        '</div>' +
+        (t.notaEstado ? '<p class="nota-estado">' + esc(t.notaEstado) + '</p>' : "") +
+      '</article>';
+    }).join("");
+    if (!tipsHTML) tipsHTML = '<p class="admin-preview-vazio">Ainda não há palpites no formulário.</p>';
+    return '<article class="edicao admin-preview-edicao">' +
+      '<header class="edicao-cabeca">' +
+        '<div class="edicao-linha">' +
+          '<p class="kicker kicker--acento">Edição n.º ' + esc(dados.numero) + '</p>' +
+          '<p class="edicao-data">' + esc(dataTxt) + (dados.hora ? ' · ' + esc(dados.hora) : "") + '</p>' +
+        '</div>' +
+        '<h1 class="manchete">' + esc(dados.manchete || "(sem manchete)") + '</h1>' +
+        '<p class="entrada">' + esc(dados.intro || "(sem intro)") + '</p>' +
+        '<p class="byline">Por <strong>' + esc(nomeAutor) + '</strong></p>' +
+      '</header>' +
+      '<section class="palpites" aria-label="Palpites desta edição">' + tipsHTML + '</section>' +
+      (dados.nota ? '<p class="edicao-nota">' + esc(dados.nota) + '</p>' : "") +
+    '</article>';
+  }
+
+  function fecharPrevisualizacao() {
+    var d = dialogoPreview;
+    dialogoPreview = null;
+    if (!d) return;
+    try { if (d.open) d.close(); } catch (e) {}
+    if (d.parentNode) d.parentNode.removeChild(d);
+  }
+
+  function abrirPrevisualizacao() {
+    var dados = lerFormulario();
+    if (!dados) return;
+    fecharPrevisualizacao();
+    var erros = validarRascunho(dados);
+    var avisoFalta = erros.length
+      ? '<p class="admin-preview-aviso admin-preview-aviso--falta"><strong>Faltam campos obrigatórios.</strong> Os campos vazios aparecem entre parênteses; completa-os antes de publicar.</p>'
+      : "";
+    var dialog = document.createElement("dialog");
+    dialog.id = "dialogo-preview";
+    dialog.className = "dialogo admin-preview-dialog";
+    dialog.setAttribute("aria-labelledby", "preview-titulo");
+    dialog.innerHTML = '<div class="dialogo-corpo admin-preview">' +
+      '<div class="admin-preview-topo">' +
+        '<p class="kicker kicker--acento" id="preview-titulo">Pré-visualização · só tu vês</p>' +
+        '<button class="botao botao--texto" type="button" data-fechar-preview>Voltar ao editor</button>' +
+      '</div>' +
+      '<p class="admin-preview-sub">Assim é que os leitores verão esta edição. Nada foi guardado nem publicado; o que vês vem do formulário atual.</p>' +
+      avisoFalta +
+      previewEdicaoHTML(dados) +
+      '<div class="admin-acoes admin-acoes--fim"><button class="botao botao--acento" type="button" data-fechar-preview>Voltar ao editor</button></div>' +
+    '</div>';
+    document.body.appendChild(dialog);
+    dialog.addEventListener("click", function (ev) {
+      if (ev.target === dialog || (ev.target && ev.target.closest && ev.target.closest("[data-fechar-preview]"))) {
+        dialog.close();
+      }
+    });
+    dialog.addEventListener("close", function () {
+      if (dialog.parentNode) dialog.parentNode.removeChild(dialog);
+      if (dialogoPreview === dialog) dialogoPreview = null;
+    });
+    dialogoPreview = dialog;
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
   }
 
   /* ---------- Leitura/validação do formulário ---------- */
@@ -1305,20 +1447,26 @@
   async function guardarEdicao(modo) {
     var dados = lerFormulario();
     if (!dados) return;
+    var acao = modo === "publicar" ? "publicar a edição"
+      : modo === "publicar_agora" ? "publicar a edição agora"
+      : modo === "despublicar" ? "despublicar a edição"
+      : modo === "cancelar_agendamento" ? "cancelar o agendamento"
+      : modo === "rascunho" ? "guardar o rascunho"
+      : (rascunho && rascunho.publicado ? "guardar as alterações" : "guardar a edição");
     var erros = validarRascunho(dados);
-    if (erros.length) { mostrarErroEditor(erros.join(" ")); return; }
+    if (erros.length) { mostrarErroEditor("Não foi possível " + acao + ": " + erros.join(" ")); return; }
     var numero = dados.numero;
     var original = edicoes.find(function (e) { return Number(e.numero) === Number(numero); }) || null;
     var estadoOriginal = original ? estadoPublicacao(original) : "rascunho";
     var alvo = resolverAgendamento(modo, dados, original);
-    if (alvo.erro) { mostrarErroEditor(alvo.erro); return; }
+    if (alvo.erro) { mostrarErroEditor("Não foi possível " + acao + ": " + alvo.erro); return; }
     mostrarErroEditor("");
     bloquearBotoes(true);
 
     try {
       if (alvo.agendada && !(await agendamentoDisponivel())) {
         bloquearBotoes(false);
-        mostrarErroEditor("O agendamento ainda não está ativo na base de dados. Aplica o ficheiro supabase/migrations/20261227000002_agendamento.sql no SQL Editor do Supabase e tenta outra vez. Nada foi guardado.");
+        mostrarErroEditor("Não foi possível " + acao + ": o agendamento ainda não está ativo na base de dados. Aplica o ficheiro supabase/migrations/20261227000002_agendamento.sql no SQL Editor do Supabase e tenta outra vez. Nada foi guardado.");
         return;
       }
 
@@ -1424,6 +1572,7 @@
 
       await carregarEdicoes();
       rascunho = null;
+      formularioBase = "";
       vista = "painel";
       if (modo === "despublicar") mensagem = { tipo: "ok", texto: "Edição n.º " + numero + " despublicada. Deixou de aparecer no site." };
       else if (modo === "cancelar_agendamento") mensagem = { tipo: "ok", texto: "Agendamento da edição n.º " + numero + " cancelado. Ficou como rascunho." + avisoRemocao };
@@ -1454,7 +1603,8 @@
       rascunho = Object.assign({}, rascunho, dados);
       try { await carregarEdicoes(); } catch (e2) {}
       render();
-      mostrarErroEditor("Não foi possível guardar: " + texto);
+      mostrarErroEditor("Não foi possível " + acao + ": " + texto +
+        (e.code === "40001" ? "" : " As tuas alterações continuam no formulário."));
     }
   }
 
@@ -2510,7 +2660,11 @@
 
   el.admin.addEventListener("click", function (e) {
     var alvo;
-    if ((alvo = e.target.closest("[data-sair]"))) { sair(); return; }
+    if ((alvo = e.target.closest("[data-sair]"))) {
+      if (temAlteracoesNaoGuardadas() && !window.confirm("Tens alterações por guardar. Sair sem guardar?")) return;
+      sair();
+      return;
+    }
     if ((alvo = e.target.closest("[data-aba]"))) {
       var abaAlvo = alvo.getAttribute("data-aba");
       aba = abaAlvo === "autores" || abaAlvo === "plataforma" ? abaAlvo : "edicoes";
@@ -2615,9 +2769,11 @@
       return;
     }
     if (e.target.closest("[data-apagar-edicao]")) { enviarParaLixeira(); return; }
+    if (e.target.closest("[data-previsualizar]")) { abrirPrevisualizacao(); return; }
     if (e.target.closest("[data-voltar]")) {
-      if (!window.confirm("Voltar sem guardar? As alterações não guardadas perdem-se.")) return;
+      if (temAlteracoesNaoGuardadas() && !window.confirm("Tens alterações por guardar. Voltar sem guardar?")) return;
       rascunho = null;
+      formularioBase = "";
       vista = "painel";
       mensagem = null;
       render();
@@ -2640,6 +2796,7 @@
       pConteudo.erroImportacao = "";
       render();
     }
+    if (vista === "editor") atualizarEstadoFormulario();
   });
 
   el.admin.addEventListener("input", function (e) {
@@ -2657,6 +2814,7 @@
       var bloco = e.target.closest("[data-palpite]");
       var rotulo = bloco && bloco.querySelector("[data-palpite-numero]");
       if (rotulo) rotulo.textContent = e.target.value.trim() || "—";
+      if (vista === "editor") atualizarEstadoFormulario();
       return;
     }
     if (e.target.id === "ed-publicar-em") {
@@ -2671,6 +2829,13 @@
         if (campoHora) campoHora.value = p.hour + ":" + p.minute;
       }
     }
+    if (vista === "editor") atualizarEstadoFormulario();
+  });
+
+  window.addEventListener("beforeunload", function (e) {
+    if (!temAlteracoesNaoGuardadas()) return;
+    e.preventDefault();
+    e.returnValue = "";
   });
 
   /* ---------- Arranque ---------- */

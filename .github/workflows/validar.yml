@@ -59,6 +59,37 @@ jobs:
           }
           if ($falhou) { exit 1 }
 
+  testes-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar ferramentas de teste
+        run: npm ci
+
+      - name: Instalar Chromium do Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Testes E2E (site estático + Supabase simulado)
+        run: npx playwright test
+
+      - name: Guardar diagnóstico em caso de falha
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-diagnostico
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+
   testes-sql:
     runs-on: ubuntu-latest
     services:

@@ -1,0 +1,253 @@
+"use strict";
+
+const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
+const { criarMock } = require("./supabase-mock");
+
+async function abrirAdmin(page, token) {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+  await page.goto(
+    "/admin.html#access_token=" + token + "&refresh_token=" + token + "&expires_in=3600"
+  );
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+  return mock;
+}
+
+test("login de autor pede ligação mágica", async ({ page }) => {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+  await page.goto("/admin.html");
+
+  await expect(page.locator(".vista-cabeca h1")).toHaveText("Entrada");
+  await page.locator("#email-admin").fill("owner@exemplo.pt");
+  await page.getByRole("button", { name: "Enviar link de entrada" }).click();
+
+  await expect(page.locator(".admin-msg")).toContainText("Link enviado para owner@exemplo.pt");
+  const pedido = mock.estado.otpPedidos.find(function (p) { return p.email === "owner@exemplo.pt"; });
+  expect(pedido).toBeTruthy();
+  expect(pedido.redirectTo).toContain("/admin.html");
+});
+
+test("login de proprietário troca a ligação mágica por sessão e abre o painel", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-owner");
+
+  await expect(page.locator(".admin-cabeca .kicker")).toContainText("Proprietário");
+  await expect(page.locator(".admin-cabeca .kicker")).toContainText("owner@exemplo.pt");
+  await expect(page.locator(".admin-lista .admin-item")).toHaveCount(2);
+  await expect(page.locator('[data-aba="autores"]')).toBeVisible();
+  await expect(page.locator('[data-aba="plataforma"]')).toBeVisible();
+  expect(mock.estado.pedidos.some(function (p) {
+    return p.metodo === "POST" && p.caminho === "/rest/v1/rpc/guardar_edicao_atomica_ativa";
+  })).toBe(true);
+});
+
+test("cria rascunho, guarda e publica com gravação atómica", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-owner");
+
+  await page.getByRole("button", { name: "Nova edição" }).click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edição n.º 14");
+
+  await page.locator('#form-editor [name="manchete"]').fill("Teste E2E: rascunho atómico");
+  await page.locator('#form-editor [name="intro"]').fill("Intro do teste ponta a ponta.");
+  await page.locator('[data-campo="unidades"]').fill("1");
+  await page.locator('[data-campo="odd"]').fill("2.05");
+  await page.locator('[data-campo="competicao"]').fill("Liga de Teste");
+  await page.locator('[data-campo="evento"]').fill("Casa – Fora");
+  await page.locator('[data-campo="mercado"]').fill("Resultado Final");
+  await page.locator('[data-campo="selecao"]').fill("Casa");
+  await page.locator('[data-campo="horaRef"]').fill("20:00");
+  await page.locator('[data-campo="tese"]').fill("Tese do teste ponta a ponta.");
+  await page.getByRole("button", { name: "Guardar rascunho" }).click();
+
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+  await expect(page.locator(".admin-msg")).toContainText("Rascunho da edição n.º 14 guardado.");
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(1);
+  const rascunho = mock.estado.rpcAdminGuardarEdicao[0];
+  expect(rascunho.modo).toBe("rascunho");
+  expect(rascunho.dados).toMatchObject({
+    numero: 14,
+    manchete: "Teste E2E: rascunho atómico",
+    intro: "Intro do teste ponta a ponta.",
+    publicado: false,
+    publicado_em: null
+  });
+  expect(rascunho.dados.tips).toHaveLength(1);
+  expect(rascunho.dados.tips[0]).toMatchObject({
+    id: "060",
+    evento: "Casa – Fora",
+    selecao: "Casa",
+    odd_ref: 2.05,
+    hora_ref: "20:00",
+    estado: "pendente"
+  });
+  let edicao = mock.estado.edicoes.find(function (e) { return e.numero === 14; });
+  expect(edicao).toBeTruthy();
+  expect(edicao.publicado).toBe(false);
+
+  const item = page.locator(".admin-item", { hasText: "Teste E2E: rascunho atómico" });
+  await expect(item).toContainText("Rascunho");
+  await item.getByRole("button", { name: "Editar / liquidar" }).click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edição n.º 14");
+  await expect(page.locator('#form-editor [name="manchete"]')).toHaveValue("Teste E2E: rascunho atómico");
+
+  await page.locator("#botao-publicar").click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+  await expect(page.locator(".admin-msg")).toContainText("Edição n.º 14 publicada. O site já está atualizado.");
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(2);
+  const publicacao = mock.estado.rpcAdminGuardarEdicao[1];
+  expect(publicacao.modo).toBe("publicar");
+  expect(publicacao.dados.publicado).toBe(true);
+  expect(publicacao.dados.publicado_em).toBeTruthy();
+  expect(publicacao.esperado).toBeTruthy();
+  edicao = mock.estado.edicoes.find(function (e) { return e.numero === 14; });
+  expect(edicao.publicado).toBe(true);
+  await expect(page.locator(".admin-item", { hasText: "Teste E2E: rascunho atómico" })).toContainText("Publicada");
+});
+
+test("avisa em conflito de edição concorrente sem apagar o formulário", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-owner");
+
+  const item = page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" });
+  await item.getByRole("button", { name: "Editar / liquidar" }).click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edição n.º 13");
+  await page.locator('#form-editor [name="manchete"]').fill("Alteração local que não deve ser perdida");
+
+  const edicao = mock.estado.edicoes.find(function (e) { return e.numero === 13; });
+  edicao.atualizado_em = "2026-12-30T12:00:00.000Z";
+
+  await page.getByRole("button", { name: "Guardar alterações (site atualiza já)" }).click();
+  await expect(page.locator("#admin-erro-editor")).toContainText("A edição foi alterada noutra sessão");
+  await expect(page.locator("#admin-erro-editor")).toContainText("As tuas alterações continuam no formulário");
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edição n.º 13");
+  await expect(page.locator('#form-editor [name="manchete"]')).toHaveValue("Alteração local que não deve ser perdida");
+  expect(edicao.manchete).toBe("Boxing Day: o City em Newcastle");
+});
+
+test("Plataforma exporta conteúdo e recusa JSON inválido sem chamar a importação", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-owner");
+
+  await page.locator('[data-aba="plataforma"]').click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Plataforma");
+  await expect(page.locator('[data-psub="conteudo"]')).toBeVisible();
+  await page.locator('[data-psub="conteudo"]').click();
+  await expect(page.getByRole("button", { name: "Exportar conteúdo (JSON)" })).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Exportar conteúdo (JSON)" }).click()
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^o-caderno-conteudo-\d{4}-\d{2}-\d{2}-\d{4}\.json$/);
+  const exportado = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+  expect(exportado.formato).toBe("o-caderno-conteudo");
+  expect(exportado.versao).toBe(1);
+  expect(exportado.edicoes.length).toBe(2);
+
+  await page.locator("#conteudo-ficheiro").setInputFiles({
+    name: "invalido.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{ isto não é JSON")
+  });
+  await expect(page.locator(".admin-conteudo")).toContainText("O ficheiro não é JSON válido");
+  await expect(page.locator("#conteudo-importar")).toBeDisabled();
+
+  await page.locator("#conteudo-ficheiro").setInputFiles({
+    name: "formato-errado.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ formato: "outro", versao: 1 }))
+  });
+  await expect(page.locator(".admin-conteudo")).toContainText("Este ficheiro não é uma exportação de conteúdo do O Caderno.");
+  await expect(page.locator("#conteudo-importar")).toBeDisabled();
+
+  expect(mock.estado.rpcImportarConteudo).toHaveLength(0);
+  expect(mock.estado.pedidos.some(function (p) {
+    return p.caminho === "/rest/v1/rpc/admin_elemento_invalido";
+  })).toBe(false);
+});
+
+test("tipster só vê as suas edições e não vê Autores nem Plataforma", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-tipster");
+
+  await expect(page.locator(".admin-cabeca .kicker")).toContainText("Tipster");
+  await expect(page.locator(".admin-lista .admin-item")).toHaveCount(1);
+  await expect(page.locator(".admin-lista .admin-item")).toContainText("Véspera de Natal em casa");
+  await expect(page.locator(".admin-lista .admin-item")).not.toContainText("Boxing Day");
+  await expect(page.locator('[data-aba="autores"]')).toHaveCount(0);
+  await expect(page.locator('[data-aba="plataforma"]')).toHaveCount(0);
+
+  const pedido = mock.estado.pedidos.find(function (p) {
+    return p.metodo === "GET" && p.caminho === "/rest/v1/editions";
+  });
+  expect(pedido.busca).toContain("autor_id=eq.tipster-1");
+});
+
+test("pré-visualização mostra o rascunho como leitor sem guardar nem publicar", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-tipster");
+  const payload = '<img src=x onerror="window.__pwned=1">Rascunho seguro';
+
+  await page.getByRole("button", { name: "Nova edição" }).click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edição n.º 14");
+  await page.locator('#form-editor [name="manchete"]').fill(payload);
+  await page.locator('#form-editor [name="intro"]').fill("Intro do teste de pré-visualização.");
+  await page.locator('[data-campo="unidades"]').fill("1");
+  await page.locator('[data-campo="odd"]').fill("1.90");
+  await page.locator('[data-campo="competicao"]').fill("Liga de Teste");
+  await page.locator('[data-campo="evento"]').fill("Casa – Fora");
+  await page.locator('[data-campo="mercado"]').fill("Resultado Final");
+  await page.locator('[data-campo="selecao"]').fill("Casa");
+  await page.locator('[data-campo="tese"]').fill("<script>window.__pwned=2</script>Tese de teste.");
+
+  await page.getByRole("button", { name: "Pré-visualizar como leitor" }).click();
+  const dialogo = page.locator("#dialogo-preview");
+  await expect(dialogo).toBeVisible();
+  await expect(dialogo).toContainText("Pré-visualização · só tu vês");
+  await expect(dialogo).toContainText("Nada foi guardado nem publicado");
+  await expect(dialogo.locator("h1.manchete")).toHaveText(payload);
+  await expect(dialogo.locator(".tese")).toContainText("<script>window.__pwned=2</script>");
+  await expect(dialogo.locator("img, svg, script")).toHaveCount(0);
+  expect(await page.evaluate(function () { return window.__pwned; })).toBeUndefined();
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(0);
+
+  await dialogo.getByRole("button", { name: "Voltar ao editor" }).first().click();
+  await expect(page.locator("#dialogo-preview")).toHaveCount(0);
+  await expect(page.locator('#form-editor [name="manchete"]')).toHaveValue(payload);
+  await expect(page.locator("#admin-estado-form")).toHaveText("Tens alterações por guardar.");
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(0);
+});
+
+test("avisa das alterações por guardar ao voltar e só sai depois de confirmar", async ({ page }) => {
+  await abrirAdmin(page, "token-owner");
+
+  await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })
+    .getByRole("button", { name: "Editar / liquidar" }).click();
+  await expect(page.locator("#admin-estado-form")).toHaveText("Sem alterações por guardar.");
+  await page.locator('#form-editor [name="manchete"]').fill("Alteração ainda não guardada");
+  await expect(page.locator("#admin-estado-form")).toHaveText("Tens alterações por guardar.");
+
+  let mensagemConfirmacao = "";
+  page.once("dialog", async function (dialogo) {
+    mensagemConfirmacao = dialogo.message();
+    await dialogo.dismiss();
+  });
+  await page.getByRole("button", { name: "Voltar", exact: false }).click();
+  expect(mensagemConfirmacao).toContain("alterações por guardar");
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edição n.º 13");
+  await expect(page.locator('#form-editor [name="manchete"]')).toHaveValue("Alteração ainda não guardada");
+
+  page.once("dialog", function (dialogo) { return dialogo.accept(); });
+  await page.getByRole("button", { name: "Voltar", exact: false }).click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+});
+
+test("erro de publicação explica o que falta e mantém o formulário", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-tipster");
+
+  await page.getByRole("button", { name: "Nova edição" }).click();
+  await page.locator("#botao-publicar").click();
+
+  await expect(page.locator("#admin-erro-editor")).toContainText("Não foi possível publicar a edição:");
+  await expect(page.locator("#admin-erro-editor")).toContainText("Falta a manchete.");
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edição n.º 14");
+  await expect(page.locator("#form-editor")).toBeVisible();
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(0);
+});

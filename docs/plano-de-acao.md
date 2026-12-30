@@ -6,11 +6,11 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 **Legenda:** `P0` bloqueador; `P1` importante antes de crescer; `P2` melhoria com evidência; `P3` condicional, só com justificação.
 
-## Estado (29/12/2026)
+## Estado (30/12/2026)
 
-- **Feito no repositório e no CI:** H0.1 (escape de todos os campos editoriais no site público + testes de regressão), H1.1 (testes SQL/RLS `01`–`05` + job PostgreSQL no CI, verde em `main` a 29/12/2026), H1.3 (migração `20261230000007_gravacao_atomica.sql` com `admin_guardar_edicao`, integração no `/admin` e testes `05`), parte de H0.2 (CSP em `<meta>`, `tema.js` externo, `_headers` pronto e [`alojamento-e-csp.md`](alojamento-e-csp.md)), parte de H0.6 (`scripts/verificar-backup.ps1`, opções da tarefa e runbook em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md)) e parte de H1.4 (política de privacidade com Brevo e Microsoft/OneDrive, [`rgpd-fornecedores.md`](rgpd-fornecedores.md)).
+- **Feito no repositório e no CI:** H0.1 (escape de todos os campos editoriais no site público + testes de regressão), H1.1 (testes SQL/RLS `01`–`05` + job PostgreSQL no CI, verde em `main` a 29/12/2026), H1.2 (17 testes E2E Playwright em `tests/e2e/` com Supabase simulado e job `testes-e2e` no CI, verdes localmente a 30/12/2026), H1.3 (migração `20261230000007_gravacao_atomica.sql` com `admin_guardar_edicao`, integração no `/admin` e testes `05`), parte de H0.2 (CSP em `<meta>`, `tema.js` externo, `_headers` pronto e [`alojamento-e-csp.md`](alojamento-e-csp.md)), parte de H0.6 (`scripts/verificar-backup.ps1`, opções da tarefa e runbook em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md)), parte de H1.4 (política de privacidade com Brevo e Microsoft/OneDrive, [`rgpd-fornecedores.md`](rgpd-fornecedores.md)) e H1.6 no repositório (guia [`guia-tipsters.md`](guia-tipsters.md), pré-visualização “Pré-visualizar como leitor” no editor, avisos reforçados de alterações por guardar e erros de publicação; falta confirmar o tempo com um tipster novo).
 - **Validado no projeto online (29/12/2026):** migrações 6 e 7 aplicadas; H0.3 (exportar/reimportar idempotente, auditoria e JSON inválido recusado), H0.4 (isolamento dos tipsters reais `rubalex`/`spoty`, leitor só com perfil/talões próprios e sem RPCs de administração) e H1.3 (gravação atómica, conflito `40001`, versões `guardar`, `23503`/`23505`/`22023` atómicos e talões recusados em edição agendada até ficar pública).
-- **Pendente em produção / pelo proprietário:** restauro de ensaio num projeto novo (H0.5); frase-senha fora do PC, segunda cópia encriptada e agendar opções da tarefa/verificação (H0.6 — `verificar-backup.ps1` já testado e passou; falta guardar frase-senha fora do PC e criar segunda cópia fora do OneDrive); testes em telemóvel (H0.7); decidir se mantém GitHub Pages ou migra de alojamento para aplicar `_headers` (H0.2 — CSP em `<meta>` já ativa e verificada em produção); região UE, DPAs, registo por password fechado e revisão jurídica (H1.4). H1.2 (E2E), H1.5 e H1.6 por iniciar.
+- **Pendente em produção / pelo proprietário:** restauro de ensaio num projeto novo (H0.5); frase-senha fora do PC, segunda cópia encriptada e agendar opções da tarefa/verificação (H0.6 — `verificar-backup.ps1` já testado e passou; falta guardar frase-senha fora do PC e criar segunda cópia fora do OneDrive); testes em telemóvel (H0.7); decidir se mantém GitHub Pages ou migra de alojamento para aplicar `_headers` (H0.2 — CSP em `<meta>` já ativa e verificada em produção); região UE, DPAs, registo por password fechado e revisão jurídica (H1.4); H1.5 por iniciar e H1.6 falta validar o tempo com um tipster novo (guia, pré-visualização e avisos já no repositório).
 
 ---
 
@@ -157,6 +157,8 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 **Critério de aceitação:** percursos críticos protegidos por testes automáticos; execução estável e rápida.
 
+**Estado (30/12/2026):** feito no repositório e no CI — `playwright.config.js`, `tests/e2e/` (servidor estático local + `supabase-mock.js` sem rede externa) e job `testes-e2e`; 17 testes cobrem os percursos pedidos, conta de leitor, pré-visualização/avisos e XSS. Suite local: 17/17 em ~15 s. O site continua sem build nem dependências de runtime.
+
 **Esforço indicativo:** 2–4 dias.
 
 ### H1.3 — Gravação atómica de edição e palpites `P1`
@@ -207,6 +209,8 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 4. Confirmar que o tipster não vê áreas de administração desnecessárias.
 
 **Critério de aceitação:** um tipster novo publica uma edição de teste sem ajuda em menos de 15 minutos; guia disponível no repositório.
+
+**Estado (30/12/2026):** guia disponível em [`guia-tipsters.md`](guia-tipsters.md); editor com **Pré-visualizar como leitor** (lê o formulário, escapa tudo, não guarda nem publica), indicador/aviso de alterações por guardar (inclui `beforeunload`), erros de publicação com acção explícita e ligação de ajuda; isolamento do tipster coberto em E2E. Falta validar com um tipster novo o tempo real até publicar (<15 min).
 
 **Esforço indicativo:** 1–2 dias.
 
@@ -332,11 +336,11 @@ Só avançar com os gates definidos abaixo.
 
 ### H1
 - [x] H1.1 Testes SQL/RLS no repositório e CI (testes `01`–`05`, bootstrap e job PostgreSQL; verde em `main` a 29/12/2026)
-- [ ] H1.2 Testes E2E mínimos
+- [x] H1.2 Testes E2E mínimos — 17 testes Playwright em `tests/e2e/` com Supabase simulado (percursos críticos, conta de leitor, pré-visualização/avisos e XSS), job `testes-e2e` no CI; verdes localmente a 30/12/2026 (~15 s)
 - [x] H1.3 Gravação atómica de edições e palpites — migração 7, integração no `/admin`, testes SQL e validação ao vivo a 29/12/2026 (RPC, conflito 40001, versões, 23503/23505/22023, edição agendada)
 - [ ] H1.4 RGPD, privacidade e fornecedores — política e [`rgpd-fornecedores.md`](rgpd-fornecedores.md) atualizados; faltam região UE, DPAs, registo por password fechado e revisão jurídica
 - [ ] H1.5 Validação com leitores e métricas base
-- [ ] H1.6 Onboarding de tipster e pré-visualização
+- [ ] H1.6 Onboarding de tipster e pré-visualização — guia `docs/guia-tipsters.md`, **Pré-visualizar como leitor**, avisos de alterações por guardar e erros de publicação feitos no repositório; falta confirmar com um tipster novo em menos de 15 minutos sem ajuda
 
 ### H2
 - [ ] H2.1 Desempenho do arquivo e payload público

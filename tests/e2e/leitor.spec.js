@@ -1,0 +1,127 @@
+"use strict";
+
+const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
+const { criarMock } = require("./supabase-mock");
+
+test("pede ligação mágica de leitor", async ({ page }) => {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+  await page.goto("/index.html#/conta");
+
+  await expect(page.getByRole("heading", { name: "A minha conta" })).toBeVisible();
+  await page.locator("#conta-email").fill("novo@exemplo.pt");
+  await page.getByRole("button", { name: "Receber ligação" }).click();
+
+  await expect(page.locator(".conta-mensagem")).toContainText("Link enviado para novo@exemplo.pt");
+  const pedido = mock.estado.otpPedidos.find(function (p) { return p.email === "novo@exemplo.pt"; });
+  expect(pedido).toBeTruthy();
+  expect(pedido.redirectTo).toContain("/index.html");
+});
+
+test("login de leitor por ligação mágica sincroniza o Livro e permite registar talão", async ({ page }) => {
+  const mock = criarMock();
+  mock.estado.bets.push({
+    id: "bet-1", user_id: "leitor-1", tip_id: "050",
+    odd: 1.9, valor: 10, criado_em: "2026-12-27T10:00:00.000Z"
+  });
+  await mock.instalar(page.context());
+  await page.goto("/index.html#access_token=token-leitor&refresh_token=token-leitor&expires_in=3600");
+
+  await expect(page).toHaveURL(/#\/livro$/);
+  await expect(page.locator(".livro-conta")).toContainText("Livro sincronizado com leitor@exemplo.pt");
+  await expect(page.locator(".lancamento")).toHaveCount(1);
+
+  await page.locator('.nav a[href="#/hoje"]').click();
+  await expect(page.locator("h1.manchete")).toBeVisible();
+  await page.getByRole("button", { name: "Registar no talão" }).click();
+  await page.locator("#campo-valor").fill("15");
+  await page.getByRole("button", { name: "Confirmar talão" }).click();
+
+  await expect(page.locator("#dialogo")).toContainText("Talão registado");
+  await expect(page.locator("#aviso")).toContainText("Talão guardado na tua conta.");
+  const posts = mock.estado.pedidos.filter(function (p) {
+    return p.metodo === "POST" && p.caminho === "/rest/v1/bets";
+  });
+  expect(posts).toHaveLength(1);
+  expect(JSON.parse(posts[0].corpo)).toMatchObject({ tip_id: "050", valor: 15 });
+
+  await page.getByRole("button", { name: "Ver no Livro →" }).click();
+  await expect(page.locator(".lancamento")).toHaveCount(2);
+  await expect(page.locator("#nav-contador")).toHaveText("2");
+
+  await page.goto("/index.html#/conta");
+  await expect(page.getByRole("heading", { name: "A minha conta" })).toBeVisible();
+  await expect(page.locator(".conta-cartao")).toContainText("leitor@exemplo.pt");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Exportar os meus dados" }).click()
+  ]);
+  expect(download.suggestedFilename()).toBe("o-caderno-conta.json");
+  const dados = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+  expect(dados.conta.email).toBe("leitor@exemplo.pt");
+  expect(dados.apostas).toHaveLength(2);
+});
+
+test("migra talões locais para a conta sem duplicar", async ({ page }) => {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+  await page.addInitScript(function () {
+    var locais = [{
+      id: "local-1", tipId: "050", odd: 1.88, stake: 5,
+      criadoEm: "2026-12-27T12:00:00.000Z"
+    }];
+    localStorage.setItem("caderno.v1.apostas", JSON.stringify(locais));
+    localStorage.setItem("caderno.v1.banca", "200");
+  });
+  await page.goto("/index.html#access_token=token-leitor&refresh_token=token-leitor&expires_in=3600");
+
+  await expect(page.locator(".conta-migrar")).toContainText("Há 1 talão guardado neste navegador.");
+  await page.getByRole("button", { name: "Migrar talão" }).click();
+  await expect(page.locator("#aviso")).toContainText("1 talão migrado para a tua conta.");
+  expect(mock.estado.bets).toHaveLength(1);
+  expect(mock.estado.bets[0]).toMatchObject({ user_id: "leitor-1", tip_id: "050", valor: 5, odd: 1.88 });
+  const restantes = await page.evaluate(function () {
+    return JSON.parse(localStorage.getItem("caderno.v1.apostas") || "[]");
+  });
+  expect(restantes).toEqual([]);
+});
+
+test("sai da conta e apaga a conta com confirmação explícita", async ({ page }) => {
+  const mock = criarMock();
+  mock.estado.bets.push({
+    id: "bet-1", user_id: "leitor-1", tip_id: "050",
+    odd: 1.88, valor: 10, criado_em: "2026-12-27T10:00:00.000Z"
+  });
+  await mock.instalar(page.context());
+  await page.goto("/index.html#access_token=token-leitor&refresh_token=token-leitor&expires_in=3600");
+  await expect(page).toHaveURL(/#\/livro$/);
+  await page.goto("/index.html#/conta");
+
+  await expect(page.getByRole("button", { name: "Sair da conta" })).toBeVisible();
+  await page.getByRole("button", { name: "Sair da conta" }).click();
+  await expect(page.getByRole("button", { name: "Receber ligação" })).toBeVisible();
+  expect(await page.evaluate(function () {
+    return localStorage.getItem("caderno.v1.leitor.sessao");
+  })).toBeNull();
+  expect(mock.estado.pedidos.some(function (p) {
+    return p.metodo === "POST" && p.caminho === "/auth/v1/logout";
+  })).toBe(true);
+
+  await page.goto("about:blank");
+  await page.goto("/index.html#access_token=token-leitor&refresh_token=token-leitor&expires_in=3600");
+  await expect(page).toHaveURL(/#\/livro$/);
+  await page.goto("/index.html#/conta");
+  await expect(page.getByRole("button", { name: "Apagar conta" })).toBeVisible();
+  page.once("dialog", function (dialogo) { return dialogo.accept("APAGAR"); });
+  await page.getByRole("button", { name: "Apagar conta" }).click();
+
+  await expect(page.locator(".conta-mensagem")).toContainText("Conta apagada. Os teus dados foram eliminados.");
+  expect(mock.estado.bets).toHaveLength(0);
+  expect(mock.estado.pedidos.some(function (p) {
+    return p.metodo === "POST" && p.caminho === "/rest/v1/rpc/apagar_conta";
+  })).toBe(true);
+  expect(await page.evaluate(function () {
+    return localStorage.getItem("caderno.v1.apostas");
+  })).toBeNull();
+});

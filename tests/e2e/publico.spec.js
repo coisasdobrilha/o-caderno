@@ -1,0 +1,102 @@
+"use strict";
+
+const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
+const { criarMock } = require("./supabase-mock");
+
+test("carrega a edição publicada e mostra os palpites", async ({ page }) => {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+
+  await expect(page.locator("h1.manchete")).toHaveText("Boxing Day: o City em Newcastle");
+  await expect(page.locator(".palpite-evento")).toHaveText("Newcastle – Manchester City");
+  await expect(page.locator(".palpite")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Registar no talão" })).toBeVisible();
+
+  const pedidoEdicoes = mock.estado.pedidos.find(function (p) {
+    return p.metodo === "GET" && p.caminho === "/rest/v1/editions";
+  });
+  expect(pedidoEdicoes).toBeTruthy();
+  expect(pedidoEdicoes.busca).toContain("publicado=eq.true");
+});
+
+test("regista talão local, persiste no Livro e exporta JSON", async ({ page }) => {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+
+  await page.getByRole("button", { name: "Registar no talão" }).click();
+  await expect(page.locator("#dialogo")).toBeVisible();
+  await page.locator("#campo-valor").fill("20");
+  await expect(page.locator("#previa")).toContainText("37,60");
+  await page.getByRole("button", { name: "Confirmar talão" }).click();
+
+  await expect(page.locator("#dialogo")).toContainText("Talão registado");
+  await expect(page.locator("#dialogo")).toContainText("Palpite n.º 050");
+  await page.getByRole("button", { name: "Ver no Livro →" }).click();
+
+  await expect(page).toHaveURL(/#\/livro$/);
+  await expect(page.locator(".lancamento")).toHaveCount(1);
+  await expect(page.locator(".lancamento")).toContainText("20,00");
+  await expect(page.locator("#nav-contador")).toHaveText("1");
+
+  const guardado = await page.evaluate(function () {
+    return JSON.parse(localStorage.getItem("caderno.v1.apostas") || "[]");
+  });
+  expect(guardado).toHaveLength(1);
+  expect(guardado[0]).toMatchObject({ tipId: "050", odd: 1.88, stake: 20 });
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Exportar", exact: true }).click()
+  ]);
+  expect(download.suggestedFilename()).toBe("o-caderno-livro.json");
+  const dados = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+  expect(dados.caderno).toBe("O Caderno");
+  expect(dados.bancaInicial).toBe(200);
+  expect(dados.apostas).toHaveLength(1);
+  expect(dados.apostas[0]).toMatchObject({ tipId: "050", odd: 1.88, stake: 20 });
+
+  await page.reload();
+  await expect(page.locator(".lancamento")).toHaveCount(1);
+  await expect(page.locator(".lancamento")).toContainText("Newcastle – Manchester City");
+});
+
+test("usa data.js como cópia de emergência quando a base falha", async ({ page }) => {
+  const mock = criarMock({ falhar: true });
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+
+  await expect(page.locator("h1.manchete")).toContainText("Boxing Day");
+  await expect(page.locator("#aviso")).toContainText("Sem ligação à base de dados. A mostrar a última cópia guardada.");
+  await expect(page.locator(".palpite")).toHaveCount(1);
+});
+
+test("conteúdo com HTML aparece como texto (regressão XSS)", async ({ page }) => {
+  const payload = '<img src=x onerror="window.__pwned=1"><svg onload="window.__pwned=2">';
+  const mock = criarMock();
+  const ed = mock.estado.edicoes[0];
+  ed.manchete = payload;
+  ed.intro = payload;
+  ed.nota = payload;
+  ed.tips[0].evento = payload;
+  ed.tips[0].tese = payload;
+  ed.tips[0].selecao = payload;
+  const autor = mock.estado.autores.find(function (a) { return a.id === ed.autor_id; });
+  autor.nome = payload;
+  autor.bio = payload;
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+
+  await expect(page.locator("h1.manchete")).toHaveText(payload);
+  await expect(page.locator(".palpite-evento")).toHaveText(payload);
+  await expect(page.locator(".byline")).toContainText(payload);
+  await expect(page.locator("article.edicao img, article.edicao svg")).toHaveCount(0);
+  expect(await page.evaluate(function () { return window.__pwned; })).toBeUndefined();
+
+  await page.goto("/index.html#/autores");
+  await expect(page.getByRole("heading", { name: payload })).toBeVisible();
+  await expect(page.locator(".autores-lista img, .autores-lista svg")).toHaveCount(0);
+  expect(await page.evaluate(function () { return window.__pwned; })).toBeUndefined();
+});

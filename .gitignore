@@ -3,8 +3,11 @@
 Thumbs.db
 desktop.ini
 
-# Dependências e ferramentas (não usadas neste projeto, mas por higiene)
+# Dependências e ferramentas (Playwright é só ferramenta de desenvolvimento/CI; o site não tem build)
 node_modules/
+test-results/
+playwright-report/
+blob-report/
 .wrangler/
 supabase/.temp/
 

@@ -1307,6 +1307,31 @@ a.tema:hover { color: var(--papel); }
 }
 .admin-form-acoes { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.8rem; }
 .admin-form button[disabled] { opacity: 0.55; cursor: wait; }
+.admin-estado-form {
+  margin: 0.5rem 0 0; font-family: var(--mono); font-size: 0.68rem;
+  letter-spacing: 0.04em; color: var(--tinta-suave);
+}
+.admin-estado-form--sujo { color: var(--acento); font-weight: 600; }
+
+/* Pré-visualização do editor (só dentro do /admin) */
+.admin-preview-dialog { width: min(96vw, 58rem); max-height: 92dvh; }
+.admin-preview { padding: 1.2rem 1.3rem 1.4rem; }
+.admin-preview-topo {
+  display: flex; flex-wrap: wrap; justify-content: space-between;
+  align-items: center; gap: 0.6rem; margin-bottom: 0.4rem;
+}
+.admin-preview-sub {
+  margin: 0 0 1rem; font-family: var(--mono); font-size: 0.72rem;
+  line-height: 1.55; color: var(--tinta-suave);
+}
+.admin-preview-aviso {
+  margin: 0 0 1rem; padding: 0.55rem 0.7rem;
+  border-left: 3px solid var(--acento); background: rgba(178, 58, 42, 0.07);
+  font-family: var(--mono); font-size: 0.72rem; line-height: 1.5;
+}
+.admin-preview-aviso--falta { border-left-color: var(--perde); background: rgba(163, 48, 42, 0.08); }
+.admin-preview-edicao { margin: 0; }
+.admin-preview-vazio { font-family: var(--mono); font-size: 0.78rem; color: var(--tinta-suave); }
 
 .admin-msg {
   margin: 0 0 1rem; padding: 0.6rem 0.75rem;
