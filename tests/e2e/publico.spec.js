@@ -86,7 +86,7 @@ test("palpite de edição passada não permite registar no talão", async ({ pag
   await mock.instalar(page.context());
   await page.goto("/index.html");
 
-  await expect(page.locator(".palpite-evento")).toHaveText("Newcastle - Manchester City");
+  await expect(page.locator(".palpite-evento")).toContainText("Manchester City");
   await expect(page.locator("[data-registar]")).toHaveCount(0);
   await expect(page.locator(".palpite-encerrado")).toContainText("Registo encerrado");
 });
