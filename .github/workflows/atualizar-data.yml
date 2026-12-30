@@ -1,0 +1,58 @@
+name: Atualizar cópia de emergência
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Aceitar remoção/recuo intencional de edições no arquivo"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: atualizar-data
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Atualizar data.js a partir do conteúdo público
+        env:
+          FORCAR: ${{ inputs.forcar }}
+        run: |
+          if [ "$FORCAR" = "true" ]; then
+            node scripts/atualizar-data.js --forcar
+          else
+            node scripts/atualizar-data.js
+          fi
+
+      - name: Validar data.js e versões dos assets
+        run: node scripts/atualizar-data.js --validar-local
+
+      - name: Testes de regressão do fallback
+        run: node --test tests/fallback-data.test.js
+
+      - name: Publicar alterações
+        run: |
+          if git diff --quiet -- data.js index.html admin.html; then
+            echo "Cópia de emergência já está atualizada."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.js index.html admin.html
+          git commit -m "Atualizar cópia de emergência data.js"
+          git push

@@ -32,8 +32,8 @@ Pergunta extra, se a conversa render: confiarias no conteúdo? Se não, o que fa
 - No fim da ronda, junta os padrões: o que 2 ou mais pessoas disseram espontaneamente é prioridade.
 - Só depois de corrigir o que for óbvio vale a pena abrir contas (Fase 3, Supabase).
 
-## Liquidação da edição n.º 13
+## Liquidação das edições
 
-- `ganha` se o Manchester City vencer; `perde` se houver empate ou vitória do Newcastle.
-- Atualizar `conteudo/edicoes/2026-12-26.json`: `estado` do palpite 050 e `notaEstado` com o resultado final.
-- Correr `node scripts/gerar-data.js`, confirmar no browser, commit e push — o estado aparece para todos.
+- O estado do palpite 050 da edição n.º 13 já está registado no Supabase (ganha, com nota do resultado) e visível no site.
+- A liquidação faz-se no `/admin`: abrir a edição, mudar o **Estado** do palpite e escrever a **Nota de estado**; guardar. O site e a cópia de emergência `data.js` (workflow diário) atualizam-se sem commit nem deploy manual.
+- O fluxo `conteudo/` + `node scripts/gerar-data.js` fica apenas para testes offline e arquivo.

@@ -21,16 +21,8 @@ jobs:
         with:
           node-version: 22
 
-      - name: Validar conteúdo e regenerar data.js
-        run: node scripts/gerar-data.js
-
-      - name: Confirmar que data.js, index.html e admin.html estão em sincronia
-        run: |
-          if ! git diff --quiet -- data.js index.html admin.html; then
-            echo "::error::data.js, index.html ou admin.html estão desatualizados. Corre 'node scripts/gerar-data.js' e faz commit."
-            git diff -- data.js index.html admin.html
-            exit 1
-          fi
+      - name: Validar data.js e versões dos assets
+        run: node scripts/atualizar-data.js --validar-local
 
       - name: Sintaxe do JavaScript
         run: |
@@ -40,6 +32,7 @@ jobs:
           node --check data.js
           node --check tema.js
           node --check scripts/gerar-data.js
+          node --check scripts/atualizar-data.js
           node --check scripts/nova-edicao.js
 
       - name: Testes de regressão (XSS e fallback estático)
@@ -49,7 +42,7 @@ jobs:
         shell: pwsh
         run: |
           $falhou = $false
-          foreach ($f in @('scripts/backup.ps1', 'scripts/decifrar-backup.ps1', 'scripts/verificar-backup.ps1')) {
+          foreach ($f in @('scripts/backup.ps1', 'scripts/decifrar-backup.ps1', 'scripts/verificar-backup.ps1', 'scripts/copiar-frase-backup.ps1')) {
             $erros = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $f), [ref]$null, [ref]$erros)
             if ($erros.Count -gt 0) {

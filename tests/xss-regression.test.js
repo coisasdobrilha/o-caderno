@@ -78,9 +78,9 @@ function montarDadosMaliciosos() {
   };
 }
 
-async function carregarApp({ hash, dados, localStorageInicial }) {
+async function carregarApp({ hash, dados, localStorageInicial, config }) {
   const elementos = {};
-  for (const id of ["conteudo", "dialogo", "dialogo-corpo", "aviso", "aviso-global", "botao-tema", "botao-conta", "nav-contador"]) {
+  for (const id of ["conteudo", "dialogo", "dialogo-corpo", "aviso", "aviso-global", "faixa-copia", "botao-tema", "botao-conta", "nav-contador"]) {
     elementos[id] = criarElemento(id);
   }
   elementos["nav-contador"].parentElement = { setAttribute() {} };
@@ -120,7 +120,7 @@ async function carregarApp({ hash, dados, localStorageInicial }) {
     __CADERNO_TESTE__: {}
   };
   sandbox.window = sandbox;
-  sandbox.CADERNO_CONFIG = {};
+  sandbox.CADERNO_CONFIG = config || {};
   sandbox.CADERNO_DATA = dados;
   sandbox.addEventListener = function () {};
 
@@ -226,4 +226,17 @@ test("cópia estática data.js (camelCase) é normalizada corretamente", async (
   assert.match(html, /1\.88/);
   assert.match(html, /às 19:20/);
   assert.match(html, /Nota de estado/);
+});
+
+test("com Supabase configurado e sem rede, mostra a faixa persistente de cópia de emergência", async () => {
+  const dados = Object.assign(montarDadosMaliciosos(), { atualizadoEm: "2026-12-30T02:00:00.000Z" });
+  const { elementos } = await carregarApp({
+    hash: "#/hoje",
+    dados,
+    config: { supabaseUrl: "https://exemplo.supabase.co", supabaseAnonKey: "sb_publishable_teste" }
+  });
+  const faixa = elementos["faixa-copia"];
+  assert.equal(faixa.hidden, false);
+  assert.match(faixa.textContent, /Cópia de emergência de 30\/12\/2026/);
+  assert.match(faixa.textContent, /pode estar desatualizada/);
 });

@@ -21,6 +21,7 @@
     dialogoCorpo: document.getElementById("dialogo-corpo"),
     aviso: document.getElementById("aviso"),
     avisoGlobal: document.getElementById("aviso-global"),
+    faixaCopia: document.getElementById("faixa-copia"),
     botaoTema: document.getElementById("botao-tema"),
     botaoConta: document.getElementById("botao-conta"),
     contador: document.getElementById("nav-contador")
@@ -1596,6 +1597,25 @@
     aplicarBotaoTema();
   });
 
+  /* Faixa discreta e persistente quando o site cai para a cópia estática data.js. */
+  function atualizarFaixaCopia(ativa) {
+    if (!el.faixaCopia) return;
+    if (!ativa) {
+      el.faixaCopia.hidden = true;
+      el.faixaCopia.textContent = "";
+      return;
+    }
+    var estatico = window.CADERNO_DATA || {};
+    var texto = "Sem ligação à base de dados. Cópia de emergência";
+    var quando = estatico.atualizadoEm ? new Date(estatico.atualizadoEm) : null;
+    if (quando && Number.isFinite(quando.getTime())) {
+      texto += " de " + fmtDataCurta.format(quando);
+    }
+    texto += " — pode estar desatualizada.";
+    el.faixaCopia.textContent = texto;
+    el.faixaCopia.hidden = false;
+  }
+
   /* ---------- Aviso ---------- */
 
   var temporizadorAviso = null;
@@ -2039,10 +2059,12 @@
     }
     pronta = true;
     render();
-    if (!pub.ok && CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) {
-      mostrarAviso("Sem ligação à base de dados. A mostrar a última cópia guardada.");
+    var semBase = !pub.ok && CONFIG.supabaseUrl && CONFIG.supabaseAnonKey;
+    if (semBase) {
+      mostrarAviso("Sem ligação à base de dados. A mostrar a cópia de emergência.");
     } else if (entrouAgora && leitorAtivo()) {
       mostrarAviso("Sessão iniciada. O teu Livro está sincronizado.");
     }
+    atualizarFaixaCopia(semBase);
   });
 })();

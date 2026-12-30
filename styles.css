@@ -411,6 +411,22 @@ main {
 }
 .aviso-global--destaque .aviso-global-selo { color: #fff8ef; }
 
+/* Faixa da cópia de emergência (data.js) quando a base de dados não responde. */
+.faixa-copia {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--linha);
+  border-left: 4px solid var(--acento);
+  background: var(--papel-2);
+  color: var(--tinta-suave);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.03em;
+  line-height: 1.5;
+}
+.faixa-copia[hidden] { display: none; }
+
 /* Modo de manutenção (substitui o conteúdo do site público). */
 .manutencao-cartao {
   max-width: 44rem;

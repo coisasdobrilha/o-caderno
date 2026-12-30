@@ -6,7 +6,7 @@ Estado atual (dezembro de 2026): o site está em **GitHub Pages** (`https://cois
 
 ## O que já está ativo
 
-- O script inline do tema saiu de `index.html` e `admin.html` para `tema.js` (externo, com `?v=` atualizado por `scripts/gerar-data.js`).
+- O script inline do tema saiu de `index.html` e `admin.html` para `tema.js` (externo, com `?v=` atualizado por `scripts/atualizar-data.js` ou, no modo offline, `scripts/gerar-data.js`).
 - As duas páginas têm uma **CSP em `<meta http-equiv="Content-Security-Policy">`**, aplicada pelo browser mesmo em GitHub Pages:
   - `default-src 'self'`
   - `script-src 'self'` (sem `'unsafe-inline'` em scripts)

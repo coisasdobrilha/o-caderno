@@ -2,7 +2,16 @@
 
 const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 const { criarMock } = require("./supabase-mock");
+
+function lerDatajs() {
+  const sandbox = { window: {} };
+  const ficheiro = path.join(__dirname, "..", "..", "data.js");
+  vm.runInNewContext(fs.readFileSync(ficheiro, "utf8"), sandbox, { filename: "data.js" });
+  return sandbox.window.CADERNO_DATA;
+}
 
 test("carrega a edição publicada e mostra os palpites", async ({ page }) => {
   const mock = criarMock();
@@ -13,6 +22,7 @@ test("carrega a edição publicada e mostra os palpites", async ({ page }) => {
   await expect(page.locator(".palpite-evento")).toHaveText("Newcastle – Manchester City");
   await expect(page.locator(".palpite")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Registar no talão" })).toBeVisible();
+  await expect(page.locator("#faixa-copia")).toBeHidden();
 
   const pedidoEdicoes = mock.estado.pedidos.find(function (p) {
     return p.metodo === "GET" && p.caminho === "/rest/v1/editions";
@@ -68,9 +78,15 @@ test("usa data.js como cópia de emergência quando a base falha", async ({ page
   await mock.instalar(page.context());
   await page.goto("/index.html");
 
-  await expect(page.locator("h1.manchete")).toContainText("Boxing Day");
-  await expect(page.locator("#aviso")).toContainText("Sem ligação à base de dados. A mostrar a última cópia guardada.");
-  await expect(page.locator(".palpite")).toHaveCount(1);
+  const dados = lerDatajs();
+  const edicao = dados.edicoes[0];
+  await expect(page.locator("h1.manchete")).toHaveText(edicao.manchete);
+  await expect(page.locator("#aviso")).toContainText("Sem ligação à base de dados. A mostrar a cópia de emergência.");
+  const faixa = page.locator("#faixa-copia");
+  await expect(faixa).toBeVisible();
+  await expect(faixa).toContainText("Cópia de emergência");
+  await expect(faixa).toContainText("pode estar desatualizada");
+  await expect(page.locator(".palpite")).toHaveCount(edicao.tips.length);
 });
 
 test("conteúdo com HTML aparece como texto (regressão XSS)", async ({ page }) => {

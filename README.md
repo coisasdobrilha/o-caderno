@@ -2,7 +2,7 @@
 
 Jornal coletivo de apostas: palpites em prosa, contas em linha. Vários tipsters, cada um com assinatura própria, interface só de texto, sem logótipos nem dependências.
 
-**Estado:** online em <https://coisasdobrilha.github.io/o-caderno/>. Edição n.º 13 (26/12/2026) publicada e liquidada (palpite 050, ganha), assinada por Redação. **Fase 1 concluída:** o site lê as edições do Supabase e os autores publicam, agendam, corrigem odds e liquidam em `/admin.html` sem commit nem deploy. O **agendamento de publicação** está ativo (migração `20261227000002_agendamento.sql` aplicada). O **modo de vários autores** está ativo (migração `20261227000003_autores.sql` aplicada). A **Plataforma** do proprietário está ativa (migração `20261227000004_plataforma.sql` aplicada). A **Fase 2b — contas de leitor e Livro sincronizado** está ativa e testada (migração `20261228000005_contas_leitor.sql` aplicada e Redirect URLs configuradas). O backup completo encriptado está configurado e a funcionar: `scripts/backup.ps1` corre todos os dias às 02:00 pelo Agendador de Tarefas para o OneDrive pessoal, com segredos em DPAPI, e o teste de leitura/checksums foi validado (ver [`supabase/BACKUPS.md`](supabase/BACKUPS.md)); falta apenas o restauro de ensaio num projeto Supabase novo. A exportação/importação do conteúdo editorial em JSON (Plataforma → Conteúdo) está implementada na migração `20261229000006_exportar_restaurar.sql` e validada no projeto online (exportar, reimportar idempotente e auditoria), como complemento ao backup completo. O SMTP próprio (Brevo) está configurado na Supabase com o remetente verificado `ocadernodeapostas@gmail.com` (30 emails/hora e intervalo de 60 segundos por utilizador); um tipster fora da equipa recebeu e usou uma ligação mágica. **Endurecimento (H0/H1):** os campos editoriais e de autor são escapados no site público, com testes de regressão em `tests/`; o tema passou para `tema.js` e as páginas têm CSP em `<meta>` (ver [`docs/alojamento-e-csp.md`](docs/alojamento-e-csp.md)); a migração `20261230000007_gravacao_atomica.sql` cria `admin_guardar_edicao` (gravação atómica com deteção de conflitos, já usada pelo `/admin`) e apertou `palpite_publico` para não aceitar talões em edições agendadas; os testes SQL/RLS `supabase/tests/01`–`05` correm num job PostgreSQL do CI; `scripts/verificar-backup.ps1` verifica a saúde do backup; a política de privacidade menciona Brevo e Microsoft/OneDrive (ver [`docs/rgpd-fornecedores.md`](docs/rgpd-fornecedores.md)). As migrações 1 a 7 estão aplicadas no projeto online; a gravação atómica da migração 7 e o isolamento de tipsters/leitor foram validados ao vivo a 29/12/2026. Os testes E2E com Playwright (`tests/e2e/`, 17 testes) correm contra o site estático com um Supabase simulado e cobrem os percursos críticos, incluindo XSS; o editor tem **Pré-visualizar como leitor**, avisos de alterações por guardar e o guia rápido [`docs/guia-tipsters.md`](docs/guia-tipsters.md). Se a base falhar, o site usa a cópia estática `data.js`.
+**Estado:** online em <https://coisasdobrilha.github.io/o-caderno/>. Edição n.º 13 (26/12/2026) publicada e liquidada (palpite 050, ganha), assinada por Redação. **Fase 1 concluída:** o site lê as edições do Supabase e os autores publicam, agendam, corrigem odds e liquidam em `/admin.html` sem commit nem deploy. O **agendamento de publicação** está ativo (migração `20261227000002_agendamento.sql` aplicada). O **modo de vários autores** está ativo (migração `20261227000003_autores.sql` aplicada). A **Plataforma** do proprietário está ativa (migração `20261227000004_plataforma.sql` aplicada). A **Fase 2b — contas de leitor e Livro sincronizado** está ativa e testada (migração `20261228000005_contas_leitor.sql` aplicada e Redirect URLs configuradas). O backup completo encriptado está configurado e a funcionar: `scripts/backup.ps1` corre todos os dias às 02:00 pelo Agendador de Tarefas para o OneDrive pessoal, com segredos em DPAPI, e o teste de leitura/checksums foi validado (ver [`supabase/BACKUPS.md`](supabase/BACKUPS.md)); falta apenas o restauro de ensaio num projeto Supabase novo. A exportação/importação do conteúdo editorial em JSON (Plataforma → Conteúdo) está implementada na migração `20261229000006_exportar_restaurar.sql` e validada no projeto online (exportar, reimportar idempotente e auditoria), como complemento ao backup completo. O SMTP próprio (Brevo) está configurado na Supabase com o remetente verificado `ocadernodeapostas@gmail.com` (30 emails/hora e intervalo de 60 segundos por utilizador); um tipster fora da equipa recebeu e usou uma ligação mágica. **Endurecimento (H0/H1):** os campos editoriais e de autor são escapados no site público, com testes de regressão em `tests/`; o tema passou para `tema.js` e as páginas têm CSP em `<meta>` (ver [`docs/alojamento-e-csp.md`](docs/alojamento-e-csp.md)); a migração `20261230000007_gravacao_atomica.sql` cria `admin_guardar_edicao` (gravação atómica com deteção de conflitos, já usada pelo `/admin`) e apertou `palpite_publico` para não aceitar talões em edições agendadas; os testes SQL/RLS `supabase/tests/01`–`05` correm num job PostgreSQL do CI; `scripts/verificar-backup.ps1` verifica a saúde do backup; a política de privacidade menciona Brevo e Microsoft/OneDrive (ver [`docs/rgpd-fornecedores.md`](docs/rgpd-fornecedores.md)). As migrações 1 a 7 estão aplicadas no projeto online; a gravação atómica da migração 7 e o isolamento de tipsters/leitor foram validados ao vivo a 29/12/2026. Os testes E2E com Playwright (`tests/e2e/`, 20 testes) correm contra o site estático com um Supabase simulado e cobrem os percursos críticos, incluindo XSS; o editor tem **Pré-visualizar como leitor**, avisos de alterações por guardar e o guia rápido [`docs/guia-tipsters.md`](docs/guia-tipsters.md). Se a base falhar, o site usa a cópia estática `data.js`, regenerada diariamente a partir do conteúdo público e assinalada com uma faixa discreta de “cópia de emergência”.
 
 ## Abrir localmente
 
@@ -25,14 +25,15 @@ tema.js                     tema escuro aplicado no <head> (script externo, sem 
 app.js                      site: conteúdo (Supabase → fallback data.js), assinaturas, autores, talão, Livro (local ou sincronizado), conta de leitor (ligação mágica, migração, exportação, apagar), aviso global e manutenção
 admin.js                    administração: login por ligação mágica, editor de edições e palpites, Autores, Plataforma (painel, pesquisa, lixeira, versões, auditoria, definições, conteúdo)
 config.js                   URL + chave anon do Supabase (público; nunca a service_role)
-data.js                     GERADO por scripts/gerar-data.js — cópia estática de emergência (inclui autores)
+data.js                     GERADO por scripts/atualizar-data.js (conteúdo público) ou scripts/gerar-data.js (offline) — cópia estática de emergência com autores e data de atualização
 fonts/                      Fraunces + JetBrains Mono (self-hosted, OFL)
 conteudo/
   config.json               banca inicial, interruptor de demos e autor por omissão (fallback)
   demo/edicoes.json         4 edições fictícias (marcadas como demo no site; usam o autor por omissão)
   edicoes/                  edições em JSON (arquivo/semente do modo estático), cada uma com o seu autor
   modelo-edicao.json        modelo para copiar ao criar uma edição em JSON
-scripts/gerar-data.js       valida conteudo/, regenera data.js e os ?v=hash dos assets (Node, sem dependências)
+scripts/atualizar-data.js   regenera data.js a partir do conteúdo público do Supabase (chave publicável), valida, recusa regressões e atualiza os ?v=hash
+scripts/gerar-data.js       valida conteudo/, regenera data.js e os ?v=hash dos assets no modo offline/semente (Node, sem dependências)
 scripts/nova-edicao.js      cria o rascunho da próxima edição em JSON (n.º, data, IDs e autor por omissão)
 scripts/backup.ps1          backup completo encriptado (GPG AES-256) da base Supabase (public + auth.users/identities)
 scripts/decifrar-backup.ps1 decifra e extrai um backup para restauro (pede a frase-senha)
@@ -55,7 +56,7 @@ supabase/
   seed.sql                  copia a edição n.º 13 para a base de dados (opcional, assinada pelo proprietário)
   README.md                 guia passo a passo do Supabase, das migrações, dos testes e da administração
   BACKUPS.md                backup diário, segredos DPAPI, Agendador de Tarefas, verificação de saúde e restauro num projeto novo
-.github/workflows/          validação automática: conteúdo, data.js/HTML em sincronia, sintaxe, testes Node, E2E Playwright com mock e testes SQL em PostgreSQL
+.github/workflows/          validação automática (data.js/versões, sintaxe, testes Node, E2E Playwright com mock e testes SQL) e atualização diária da cópia de emergência
 _headers                    cabeçalhos de segurança/cache prontos para Cloudflare Pages e Netlify (o GitHub Pages ignora-o)
 .nojekyll                   diz ao GitHub Pages para servir os ficheiros tal como estão
 robots.txt                  indexação
@@ -92,7 +93,7 @@ O separador **Plataforma** do `/admin` (visível apenas para quem tem papel `pro
 
 **Segundo proprietário:** em **Autores**, no formulário de um autor existente, muda o **Papel** para `Proprietário` e guarda. Os dois proprietários têm acesso total (incluindo à Plataforma). A base de dados impede despromover o último proprietário ativo e desativar qualquer proprietário; para trocar o email do proprietário, usa o SQL Editor (`update public.admin_emails set email='...' where papel='proprietario';`).
 
-O site público lê `GET /rest/v1/editions?...&publicado=eq.true&select=...,autor:autores(...)` com a chave anon. Por RLS, só recebe edições publicadas e já devidas (`publicado_em <= now()` do servidor, ou nulo em publicações antigas) e fora da lixeira; as agendadas ficam escondidas até à hora. Lê também `definicoes?select=chave,valor&publico=eq.true` (aviso global e manutenção), em separado e com tolerância a falhas: se essa leitura falhar, o site aparece normal. Se a base não responder em 6 segundos, mostra a cópia estática `data.js` e avisa o leitor. O agendamento não precisa de cron: é a própria base que decide quando a edição passa a ser visível. Antes da migração de autores, o site público deteta a ausência da relação com `autores` e usa a consulta antiga (sem assinatura da base; mostra Redação como recurso).
+O site público lê `GET /rest/v1/editions?...&publicado=eq.true&select=...,autor:autores(...)` com a chave anon. Por RLS, só recebe edições publicadas e já devidas (`publicado_em <= now()` do servidor, ou nulo em publicações antigas) e fora da lixeira; as agendadas ficam escondidas até à hora. Lê também `definicoes?select=chave,valor&publico=eq.true` (aviso global e manutenção), em separado e com tolerância a falhas: se essa leitura falhar, o site aparece normal. Se a base não responder em 6 segundos, mostra a cópia estática `data.js`, avisa o leitor e apresenta a faixa discreta de “cópia de emergência” com a data da última atualização. O agendamento não precisa de cron: é a própria base que decide quando a edição passa a ser visível. Antes da migração de autores, o site público deteta a ausência da relação com `autores` e usa a consulta antiga (sem assinatura da base; mostra Redação como recurso).
 
 ## Conta de leitor e Livro sincronizado
 
@@ -108,9 +109,13 @@ Com sessão iniciada:
 
 Sem a migração `000005` aplicada, `contas_ativas()` não existe e o site deteta a ausência: a Conta explica que falta aplicar o ficheiro e o Livro continua local. Se a base/Supabase falhar com sessão guardada, o site mostra o Livro local e avisa que a conta está offline. O botão **Liquidar à mão (demo)** é sempre local. Os textos de Expediente, Termos e Privacidade descrevem estes tratamentos (RGPD: acesso, exportação, eliminação e contacto).
 
-## Fluxo estático / cópia de emergência (`conteudo/` e `data.js`)
+## Fluxo estático / cópia de emergência (`data.js` e `conteudo/`)
 
-Continua a servir para testes locais sem Supabase, para o arquivo em JSON e como rede de segurança se a base falhar. O fluxo antigo mantém-se:
+**Cópia de emergência a partir do conteúdo público (rotina):** `node scripts/atualizar-data.js` lê as edições publicadas e os autores através da API pública do Supabase, usando apenas a chave publicável de `config.js` (nunca `service_role`). O script valida todos os campos, ordena as edições, acrescenta `atualizadoEm`, recusa respostas vazias/inválidas e recusa substituir `data.js` por um arquivo com menos edições ou com a edição mais recente mais antiga, salvo com `--forcar`; só depois escreve `data.js` e atualiza os `?v=hash` dos assets. Opções: `--seco` (valida sem escrever), `--forcar` (aceita remoção/recuo intencional), `--validar-local` (valida `data.js` e versões sem rede) e `--ajuda`.
+
+O workflow `.github/workflows/atualizar-data.yml` corre todos os dias às 03:17 UTC (e por `workflow_dispatch`, com opção `forcar`) para manter `data.js` atualizado sem intervenção; se o conteúdo mudar, valida, corre os testes de regressão do fallback e faz commit em `main`. Se a consulta falhar ou o arquivo empobrecer, o job falha sem alterar `data.js`. Quando a base está em baixo, o site usa esta cópia e mostra a faixa de “cópia de emergência” com a data de atualização.
+
+O fluxo antigo com `conteudo/` continua para testes locais sem Supabase, para o arquivo em JSON e como semente offline:
 
 1. Cria o rascunho: `node scripts/nova-edicao.js` (data de hoje) ou `node scripts/nova-edicao.js 2026-12-28 --palpites 3`.
    - O script lê as edições existentes, escolhe o próximo `numero` e os próximos `id` de palpite, copia o autor por omissão de `conteudo/config.json` e cria `conteudo/edicoes/AAAA-MM-DD.json` com `"rascunho": true`.
@@ -125,7 +130,7 @@ Continua a servir para testes locais sem Supabase, para o arquivo em JSON e como
 4. Abre o site e confirma a edição de hoje, a assinatura, o arquivo, `#/autores` e o talão.
 5. Commit e push — o deploy publica em ~1 minuto. O GitHub Actions (`Validar conteúdo`) confirma o conteúdo e a sincronia.
 
-Nota: uma edição publicada pelo `/admin` **não** atualiza sozinha o `data.js` de emergência; este fica com o último retrato estático. Para o atualizar, replica a edição em `conteudo/edicoes/` e corre o gerador.
+Nota: uma edição publicada pelo `/admin` já não deixa `data.js` permanentemente desatualizado — o workflow diário reconstrói a cópia a partir do conteúdo público. Para atualizar já, corre `node scripts/atualizar-data.js`; o fluxo com `conteudo/` fica como arquivo/semente offline e não é necessário para publicar online.
 
 As edições são ordenadas por `data` (mais recente primeiro); a mais recente é a "edição de hoje". Para esconder as edições de demonstração no modo estático, põe `"incluirDemos": false` em `conteudo/config.json` e volta a correr o script.
 
@@ -157,9 +162,9 @@ Guia completo em [`supabase/README.md`](supabase/README.md). Resumo: PostgreSQL 
 
 O CI (`.github/workflows/validar.yml`) corre quatro verificações a cada push/PR:
 
-1. **Conteúdo e estáticos:** `node scripts/gerar-data.js`, confirma que `data.js`, `index.html` e `admin.html` estão em sincronia, `node --check` a todos os JS e o parser PowerShell aos scripts em `scripts/`.
-2. **Regressão Node** (`node --test tests/*.test.js`): escape/XSS no site público e no Livro, normalização do `data.js`, CSP/`_headers` e ausência de segredos.
-3. **E2E Playwright** (`npm ci`, `npx playwright install --with-deps chromium`, `npx playwright test`): sobe um servidor estático local (`tests/e2e/servidor.js`) e intercepta a API Supabase com `tests/e2e/supabase-mock.js`, sem rede externa. Cobre edição publicada e fallback `data.js`, talão local e exportação do Livro, conta de leitor (ligação mágica, sincronização, migração, exportação, sair e apagar), admin (login, rascunho, publicação atómica, conflito, JSON inválido, isolamento do tipster), pré-visualização/avisos de alterações e XSS (HTML como texto). O site continua sem build; o Playwright só existe como ferramenta de desenvolvimento/CI.
+1. **Conteúdo e estáticos:** `node scripts/atualizar-data.js --validar-local` confirma `data.js` e os `?v=hash` de `index.html`/`admin.html`, `node --check` a todos os JS e o parser PowerShell aos scripts em `scripts/`. O workflow separado `.github/workflows/atualizar-data.yml` atualiza `data.js` diariamente (03:17 UTC) a partir do conteúdo público, valida e corre os testes do fallback.
+2. **Regressão Node** (`node --test tests/*.test.js`): escape/XSS no site público e no Livro, gerador/validação do fallback `data.js` (incluindo recusa de dados vazios ou regressões), CSP/`_headers` e ausência de segredos.
+3. **E2E Playwright** (`npm ci`, `npx playwright install --with-deps chromium`, `npx playwright test`): sobe um servidor estático local (`tests/e2e/servidor.js`) e intercepta a API Supabase com `tests/e2e/supabase-mock.js`, sem rede externa. Cobre edição publicada e modo offline com `data.js` e faixa de cópia de emergência, talão local e exportação do Livro, conta de leitor (ligação mágica, sincronização, migração, exportação, sair e apagar), admin (login, rascunho, publicação atómica, conflito, JSON inválido, isolamento do tipster), pré-visualização/avisos de alterações e XSS (HTML como texto). O site continua sem build; o Playwright só existe como ferramenta de desenvolvimento/CI.
 4. **Testes SQL/RLS** num serviço PostgreSQL: aplica `supabase/tests/00_bootstrap.sql` (simula `auth.users`, `auth.jwt()`/`auth.uid()`, papéis `anon`/`authenticated` e funções de asserção no schema `testes`), depois as migrações `000001`–`000007` por ordem e os ficheiros `supabase/tests/01`–`05` (cada um corre numa transação e termina com `rollback`).
 
 Para correr os testes E2E localmente (Node ≥ 18; o browser só é descarregado uma vez):
@@ -218,7 +223,8 @@ for f in supabase/tests/0[1-9]*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 Repositório já inicializado e ligado ao GitHub (`origin = https://github.com/coisasdobrilha/o-caderno.git`). Ciclo normal:
 
 ```bash
-node scripts/gerar-data.js      # se mexeste em conteudo/, config.js ou assets
+node scripts/atualizar-data.js   # atualiza data.js público e os ?v=hash dos assets (precisa de rede)
+node scripts/gerar-data.js      # só no fluxo offline/semente com conteudo/
 git add -A
 git commit -m "Edição n.º 14"
 git push
@@ -245,5 +251,5 @@ Depois de ligado o Supabase, publicar conteúdo **não** precisa de Git: é tudo
 
 - Sem dependências de runtime; Node ≥ 18 é necessário apenas para gerar `data.js` / versões de assets e para as ferramentas de desenvolvimento/CI (`@playwright/test`, instalado com `npm ci`; o site continua sem build).
 - `conteudo/demo/` são edições fictícias (só aparecem se `incluirDemos` estiver ligado no modo estático).
-- O plano gratuito da Supabase pausa após ~7 dias sem atividade; nesse caso o site cai para `data.js`.
+- O plano gratuito da Supabase pausa após ~7 dias sem atividade; nesse caso o site cai para `data.js`, que é atualizado diariamente a partir do último conteúdo público e sinalizado como cópia de emergência.
 - O Caderno não recebe apostas nem intermedeia pagamentos. +18. Jogo responsável.
