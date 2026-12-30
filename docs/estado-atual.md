@@ -1,0 +1,60 @@
+# Estado atual — handoff para nova sessão
+
+Atualizado: 30/12/2026. Último commit em `main`: `bf0bfb2` (CI `Validar conteúdo` verde, run `52811203019`).
+Manter este ficheiro curto e atualizado no fim de cada tarefa relevante.
+
+## Onde está o projeto
+
+- Site: <https://coisasdobrilha.github.io/o-caderno/> (GitHub Pages, branch `main`; cada push publica em ~1 min).
+- Supabase: projeto `skyfofmohhwmkhmkjhnt`, região `eu-west-1` (Irlanda, UE). Chave pública apenas em `config.js`; `service_role` nunca no browser nem no repositório.
+- Cópia de emergência: `data.js` (atualizada pelo workflow `.github/workflows/atualizar-data.yml`, diariamente às 03:17 UTC, ou por `workflow_dispatch`).
+- Backups: `C:\Users\Brilhante\OneDrive\Backups\o-caderno`, tarefa diária `O Caderno - backup diario` às 02:00; runbook em `supabase/BACKUPS.md`.
+- Ferramentas: Node 18, Playwright (só dev/CI), PostgreSQL 18 local em `C:\Program Files\PostgreSQL\18\bin`. O site continua estático, sem build.
+
+## Feito e validado (não repetir)
+
+- Fase 1, Fase 2b (contas de leitor + Livro sincronizado), Plataforma, exportar/restaurar JSON, agendamento, autores e RLS por autor.
+- Endurecimento H0/H1: escape XSS, CSP em `<meta>` + `tema.js`, testes Node, E2E Playwright, testes SQL/RLS no CI, `scripts/verificar-backup.ps1`, gravação atómica (`000007`), guia de tipsters e pré-visualização no `/admin`, `data.js` automático com faixa de cópia de emergência.
+- **Bug do palpite 053 (edição 16, CS Marítimo – SC Braga) corrigido no repositório e publicado:**
+  - “Registar no talão” só aparece em palpites `pendente` de edições com data `>= hoje` em `Europe/Lisbon`; caso contrário mostra “Registo encerrado · aguarda liquidação” (pendente) ou o carimbo (liquidado).
+  - Removida a liquidação local de demonstração e o override `caderno.v1.resultados` (limpo no arranque).
+  - Migração `supabase/migrations/20261230000008_taloes_so_abertos.sql`: `palpite_publico()` exige palpite `pendente`, edição pública/não eliminada/já visível e `e.data >= (now() at time zone 'Europe/Lisbon')::date`.
+  - Validação: Node 17/17, E2E 24/24, suite SQL com migrações 1–8 verde, CI verde. Site publicado já tem `app.js?v=bbc5050f5c`.
+- Decisões do proprietário (30/12/2026): H0.2 alojamento adiado (mantém GitHub Pages); H0.6 segunda cópia fora do OneDrive adiada; H0.7 testes em telemóvel físico adiados; H0.5 ensaio local de restauro concluído, falta projeto Supabase novo real.
+- Scripts úteis: `scripts/backup.ps1`, `scripts/decifrar-backup.ps1`, `scripts/verificar-backup.ps1`, `scripts/copiar-frase-backup.ps1`, `scripts/atualizar-data.js`.
+
+## Pendente — ações do proprietário / produção
+
+1. **Aplicar a migração 8** no SQL Editor do Supabase: colar `supabase/migrations/20261230000008_taloes_so_abertos.sql`. Sem ela o browser já bloqueia, mas a API ainda aceita inserções diretas em palpites fechados.
+2. **Liquidar o palpite 053** no `/admin.html` (edição 16 → Editar / liquidar → estado `Perde` → nota `Resultado final: CS Marítimo 0-2 SC Braga. Palpite perdido.` → Guardar alterações). Estava `pendente`, `liquidado_em` nulo, na última verificação. O resultado real foi CS Marítimo 0–2 SC Braga.
+3. **Atualizar `data.js`** depois de liquidar: correr o workflow `Atualizar cópia de emergência` ou `node scripts/atualizar-data.js`; o fallback ainda mostra o 053 pendente até lá (o site já o mostra como encerrado pela data).
+4. **H0.5:** repetir o restauro de ensaio num projeto Supabase novo real (exige `npx supabase login` interativo ou `SUPABASE_ACCESS_TOKEN`; CLI sem sessão na última tentativa), registar no livro de restauros em `supabase/BACKUPS.md` e apagar o projeto de ensaio.
+5. **H0.6:** passar a frase-senha GPG do DPAPI para telemóvel/gestor de palavras-passe externo com `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\copiar-frase-backup.ps1` e depois `-Limpar`. Segunda cópia encriptada fora do OneDrive continua adiada.
+6. **H1.4:** `disable_signup: true` na Supabase (API ainda devolvia `false`); DPA do GitHub indisponível (404/500) a rever; captura do dashboard da região; logs/limites Brevo; revisão jurídica (`docs/revisao-juridica.md`).
+7. **H0.7:** testes em iPhone/Android reais adiados; guia em `docs/testes-telemovel.md`.
+8. **H1.5:** validação com 10–20 leitores reais por iniciar.
+9. **H0.2 / H2:** decisão de alojamento adiada; H2.1/H2.3/H2.4/H2.5 dependem de volume, prioridade ou pessoa de confiança; Fase 4 (subscrições/pagamentos) adiada.
+
+## Cuidados com segredos
+
+- Nunca colar ou guardar no repositório/chat: `service_role`, tokens da Supabase/GitHub, frase-senha GPG ou conteúdo do DPAPI.
+- A chave em `config.js` é a pública (`sb_publishable_...`), própria para o browser.
+- Se a CLI da Supabase for autenticada, confirmar antes de aplicar migrações em produção e nunca usar `seed.sql` por cima de dados reais.
+
+## Verificação antes de push
+
+```powershell
+node scripts/atualizar-data.js --validar-local
+node --test tests/*.test.js
+npx playwright test --reporter=list
+```
+
+Testes SQL: aplicar `supabase/tests/00_bootstrap.sql`, as migrações `000001`–`000008` e `supabase/tests/01`–`05` numa base PostgreSQL vazia (como no job `testes-sql` do CI). O CI `.github/workflows/validar.yml` corre `validar`, `testes-e2e` e `testes-sql`.
+
+## Como começar a nova sessão
+
+Abrir sessão nova nesta pasta e dizer algo como:
+
+> Lê `docs/estado-atual.md` (e só o detalhe necessário do resto). Estado: commit `bf0bfb2`, CI verde. Quero agora: [tarefa concreta]. Critério de aceitação: [o que tem de ficar verdadeiro]. Podes atualizar testes/docs afetados, fazer commit e push sem pedir confirmação; só pergunta se houver decisão de produto/legal/produção.
+
+No fim da tarefa, atualizar este ficheiro com o novo commit, o que mudou e as pendências.
