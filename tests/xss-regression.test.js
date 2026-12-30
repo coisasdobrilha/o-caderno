@@ -16,6 +16,15 @@ const APP_JS = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 const PAYLOAD = '<img src=x onerror="window.__pwned=1"><svg onload=alert(2)>';
 const PAYLOAD_ID = '"><img src=x onerror=alert(1)>';
 
+function hojeLisboaISO() {
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(new Date());
+  const mapa = {};
+  partes.forEach((p) => { mapa[p.type] = p.value; });
+  return mapa.year + "-" + mapa.month + "-" + mapa.day;
+}
+
 function criarElemento(id) {
   const listeners = {};
   return {
@@ -53,7 +62,7 @@ function montarDadosMaliciosos() {
     edicoes: [{
       numero: 1,
       autor: autor,
-      data: "2026-12-29",
+      data: hojeLisboaISO(),
       hora: PAYLOAD,
       manchete: PAYLOAD,
       intro: PAYLOAD,
@@ -168,7 +177,7 @@ test("Livro escapa campos do palpite e do autor", async () => {
   assert.match(html, /&lt;img/);
 });
 
-test("diálogos do talão, recibo e liquidação escapam os campos do palpite", async () => {
+test("diálogos do talão e do recibo escapam os campos do palpite", async () => {
   const dados = montarDadosMaliciosos();
   const { api } = await carregarApp({ hash: "#/hoje", dados });
 
@@ -185,10 +194,39 @@ test("diálogos do talão, recibo e liquidação escapam os campos do palpite", 
   });
   semHtmlAtivo(api.estado().dialogo, "mostrarRecibo");
   assert.match(api.estado().dialogo, /&lt;img/);
+});
 
-  api.abrirLiquidacao(PAYLOAD_ID);
-  semHtmlAtivo(api.estado().dialogo, "abrirLiquidacao");
-  assert.match(api.estado().dialogo, /&lt;img/);
+test("não mostra nem abre talão em edição passada ou em palpite liquidado", async () => {
+  const passada = montarDadosMaliciosos();
+  passada.edicoes[0].data = "2020-01-01";
+  const r1 = await carregarApp({ hash: "#/hoje", dados: passada });
+  const html1 = r1.api.estado().conteudo;
+  assert.doesNotMatch(html1, /data-registar=/);
+  assert.match(html1, /Registo encerrado/);
+  r1.api.abrirTalao(PAYLOAD_ID);
+  assert.equal(r1.api.estado().dialogo, "");
+
+  const liquidada = montarDadosMaliciosos();
+  liquidada.edicoes[0].tips[0].estado = "perde";
+  const r2 = await carregarApp({ hash: "#/hoje", dados: liquidada });
+  const html2 = r2.api.estado().conteudo;
+  assert.doesNotMatch(html2, /data-registar=/);
+  assert.match(html2, /selo--perde/);
+  r2.api.abrirTalao(PAYLOAD_ID);
+  assert.equal(r2.api.estado().dialogo, "");
+});
+
+test("resultado local antigo não mascara o estado público e é limpo", async () => {
+  const dados = montarDadosMaliciosos();
+  const { api, sandbox } = await carregarApp({
+    hash: "#/hoje",
+    dados,
+    localStorageInicial: { "caderno.v1.resultados": JSON.stringify({ [PAYLOAD_ID]: "ganha" }) }
+  });
+  const html = api.estado().conteudo;
+  assert.match(html, /data-registar=/);
+  assert.doesNotMatch(html, /selo--ganha/);
+  assert.equal(sandbox.localStorage.getItem("caderno.v1.resultados"), null);
 });
 
 test("cópia estática data.js (camelCase) é normalizada corretamente", async () => {

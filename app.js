@@ -10,10 +10,10 @@
     apostas: "caderno.v1.apostas",
     tema: "caderno.v1.tema",
     banca: "caderno.v1.banca",
-    resultados: "caderno.v1.resultados",
     sessaoLeitor: "caderno.v1.leitor.sessao"
   };
   var CHAVE_MIGRACAO = "caderno.v1.leitor.migracao.";
+  var CHAVE_RESULTADOS_ANTIGA = "caderno.v1.resultados";
 
   var el = {
     conteudo: document.getElementById("conteudo"),
@@ -114,7 +114,6 @@
   var todasTips = new Map();
   var apostas = [];
   var bancaInicial = 200;
-  var resultados = {};
   var filtroLivro = "todas";
   var talao = null;
   var pronta = false;
@@ -142,24 +141,37 @@
     return DADOS && Number.isFinite(DADOS.bankrollInicial) && DADOS.bankrollInicial > 0 ? DADOS.bankrollInicial : 200;
   }
 
-  /* Resultados carimbados à mão no protótipo (mapa tipId -> estado). */
-  function carregarResultados() {
-    try {
-      var bruto = JSON.parse(ler(CHAVES.resultados) || "{}");
-      var limpo = {};
-      if (bruto && typeof bruto === "object") {
-        Object.keys(bruto).forEach(function (id) {
-          var estado = bruto[id];
-          if (todasTips.has(id) && estado && estado !== "pendente" && ESTADOS[estado]) limpo[id] = estado;
-        });
-      }
-      return limpo;
-    } catch (e) { return {}; }
+  function limparResultadosAntigos() {
+    try { window.localStorage.removeItem(CHAVE_RESULTADOS_ANTIGA); } catch (e) {}
   }
-  function guardarResultados() { gravar(CHAVES.resultados, JSON.stringify(resultados)); }
 
   function estadoTip(tip) {
-    return resultados[tip.id] || tip.estado;
+    return (tip && tip.estado) || "pendente";
+  }
+
+  /* O registo de talões fecha quando o palpite é liquidado e a partir do dia
+     seguinte à data da edição (jogo já realizado, hora de Lisboa). */
+  function hojeLisboaISO() {
+    try {
+      var partes = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit"
+      }).formatToParts(new Date());
+      var mapa = {};
+      partes.forEach(function (p) { mapa[p.type] = p.value; });
+      if (mapa.year && mapa.month && mapa.day) return mapa.year + "-" + mapa.month + "-" + mapa.day;
+    } catch (e) {}
+    var d = new Date();
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  }
+
+  function edicaoAceitaRegistos(ed) {
+    if (!ed || !ed.data) return false;
+    var data = String(ed.data).slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(data) && data >= hojeLisboaISO();
+  }
+
+  function registoAberto(tip, ed) {
+    return !!tip && estadoTip(tip) === "pendente" && edicaoAceitaRegistos(ed);
   }
 
   /* ---------- Conteúdo: Supabase em tempo real, com data.js como cópia de recurso ---------- */
@@ -338,7 +350,6 @@
       apostas = carregarApostas();
       bancaInicial = carregarBanca();
     }
-    resultados = carregarResultados();
   }
 
   /* ---------- Formatação e cálculo ---------- */
@@ -448,7 +459,7 @@
     var autor = autorDeEdicao(ed);
     document.title = "Edição n.º " + ed.numero + " — O Caderno";
 
-    var palpites = ed.tips.map(function (tip) { return palpiteHTML(tip); }).join("");
+    var palpites = ed.tips.map(function (tip) { return palpiteHTML(tip, ed); }).join("");
     return '' +
       (ehAtual ? "" :
         '<p class="aviso-arquivo">Arquivo · edição n.º ' + escaparHtml(ed.numero) + ' · <a href="#/hoje">ir para a edição de hoje →</a></p>') +
@@ -474,10 +485,11 @@
       '<span class="pontos" aria-hidden="true"></span><dd>' + valorHtml + '</dd></div>';
   }
 
-  function palpiteHTML(tip) {
+  function palpiteHTML(tip, ed) {
     var estado = estadoTip(tip);
     var est = ESTADOS[estado] || ESTADOS.pendente;
     var pendente = estado === "pendente";
+    var aberto = registoAberto(tip, ed);
     var id = escaparHtml(tip.id);
     return '' +
       '<article class="palpite' + (tip.destaque ? " palpite--destaque" : "") + '" aria-labelledby="palpite-' + id + '-titulo">' +
@@ -500,7 +512,9 @@
             '</dl>' +
             '<div class="palpite-acoes">' +
               (pendente
-                ? '<button class="botao botao--acento" type="button" data-registar="' + id + '">Registar no talão</button>'
+                ? (aberto
+                  ? '<button class="botao botao--acento" type="button" data-registar="' + id + '">Registar no talão</button>'
+                  : '<span class="palpite-encerrado">Registo encerrado · aguarda liquidação</span>')
                 : '<span class="selo selo--' + escaparHtml(est.classe) + '">' + escaparHtml(est.selo) + '</span>') +
             '</div>' +
           '</aside>' +
@@ -720,9 +734,6 @@
                     '<span class="lanc-evento">' + (tip ? escaparHtml(tip.evento) : "Palpite removido") + '</span>' +
                   '</div>' +
                   '<span class="lanc-detalhe">' + detalhe + '</span>' +
-                  (!d.calculo.liquidada && tip
-                    ? '<button class="lanc-liquidar" type="button" data-liquidar="' + tipIdHtml + '">Liquidar à mão (demo)</button>'
-                    : "") +
                 '</div>' +
                 '<span class="selo selo--pequeno selo--' + escaparHtml(d.selo.classe) + '">' + escaparHtml(d.selo.selo) + '</span>' +
                 lucroHTML +
@@ -798,7 +809,7 @@
           '<span class="kicker kicker--acento">Sobre este caderno</span>' +
           '<h2>O que é público e o que fica no teu navegador</h2>' +
           '<p>As edições e os palpites são publicados pelos autores numa base de dados (Supabase) e aparecem aqui assim que são publicados. O ficheiro <code>data.js</code> fica como cópia estática de emergência, usada apenas se a base de dados não responder. Sem conta, os teus talões e a tua banca ficam guardados apenas neste navegador (localStorage) e nunca saem daqui. Com uma conta de leitor, ficam associados ao teu email e sincronizam-se entre dispositivos. Usa <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>' +
-          '<p>O carimbo de cada palpite (em aberto, ganha, perde…) é definido pelo autor da edição e aplica-se a todos os leitores. O botão <strong>Liquidar à mão (demo)</strong> no Livro é apenas uma simulação local para testares o ciclo completo — não altera o estado público do palpite nem sai deste navegador.</p>' +
+          '<p>O carimbo de cada palpite (em aberto, ganha, perde…) é definido pelo autor da edição e aplica-se a todos os leitores. Não é possível registar talões num palpite já liquidado nem depois do dia do jogo.</p>' +
           '<p class="expediente-nota">A conta de leitor é opcional e gratuita, por ligação mágica enviada ao teu email, na página <a href="#/conta">A minha conta</a>. Podes exportar ou apagar os teus dados a qualquer momento.</p>' +
         '</section>' +
       '</div>';
@@ -831,9 +842,9 @@
       kicker: "Política de privacidade",
       secoes: [
         ["1 · Resumo", "O Livro pode ficar no teu navegador ou na tua conta",
-          "<p>O Caderno não exige conta para ser lido. Sem conta, os teus talões, a banca inicial, os resultados simulados e a preferência de tema ficam guardados apenas no teu dispositivo, em <code>localStorage</code>, e não são enviados aos autores. Se optares por criar uma conta de leitor, guardamos o teu email e os dados do teu Livro para o sincronizar entre dispositivos. O conteúdo editorial (edições, palpites, nomes e biografias dos autores) é servido por uma base de dados alojada na Supabase.</p>"],
+          "<p>O Caderno não exige conta para ser lido. Sem conta, os teus talões, a banca inicial e a preferência de tema ficam guardados apenas no teu dispositivo, em <code>localStorage</code>, e não são enviados aos autores. Se optares por criar uma conta de leitor, guardamos o teu email e os dados do teu Livro para o sincronizar entre dispositivos. O conteúdo editorial (edições, palpites, nomes e biografias dos autores) é servido por uma base de dados alojada na Supabase.</p>"],
         ["2 · Dados no teu dispositivo", "O que é guardado localmente",
-          "<ul><li>Talões: palpite associado, odd, valor e data de registo (sem conta ou como cópia de trabalho).</li><li>Banca inicial e resultados carimbados em modo de demonstração.</li><li>Preferência de tema claro ou escuro.</li><li>Se tiveres conta: a sessão de entrada no teu navegador.</li></ul>" +
+          "<ul><li>Talões: palpite associado, odd, valor e data de registo (sem conta ou como cópia de trabalho).</li><li>Banca inicial.</li><li>Preferência de tema claro ou escuro.</li><li>Se tiveres conta: a sessão de entrada no teu navegador.</li></ul>" +
           "<p>Se limpares os dados do navegador, perdes o acesso a esses dados locais. Usa o botão <strong>Exportar</strong>, no Livro, para guardares uma cópia em JSON.</p>"],
         ["3 · Conta de leitor", "O que guardamos se criares conta",
           "<p>A conta é opcional e usa autenticação por ligação mágica enviada por email, sem palavras-passe. Guardamos: o teu email; o nome de perfil (se o indicares); a banca inicial; os talões que registas (palpite, odd, valor e data); e as datas de criação e atualização da conta. Finalidade: prestar o serviço de sincronização do Livro entre dispositivos. Base legal: execução do contrato. Os dados não são vendidos nem usados para publicidade.</p>" +
@@ -1210,11 +1221,10 @@
       try {
         window.localStorage.removeItem(CHAVES.apostas);
         window.localStorage.removeItem(CHAVES.banca);
-        window.localStorage.removeItem(CHAVES.resultados);
+        window.localStorage.removeItem(CHAVE_RESULTADOS_ANTIGA);
       } catch (e) {}
       memoria[CHAVES.apostas] = "[]";
       memoria[CHAVES.banca] = "";
-      memoria[CHAVES.resultados] = "{}";
       sincronizarEstadoLivro();
       leitor.mensagem = { tipo: "ok", texto: "Conta apagada. Os teus dados foram eliminados." };
       if (location.hash !== "#/conta") location.hash = "#/conta";
@@ -1466,7 +1476,7 @@
           '<div class="dado"><dt>Banca inicial</dt><span class="pontos" aria-hidden="true"></span><dd>' + fmtEur(Number(leitor.perfil.banca_inicial) || 200) + '</dd></div>' +
           (criada ? '<div class="dado"><dt>Conta criada</dt><span class="pontos" aria-hidden="true"></span><dd>' + criada + '</dd></div>' : "") +
         '</dl>' +
-        '<p>O teu Livro é sincronizado com esta conta: os talões registados num dispositivo aparecem nos outros, e os resultados vêm dos palpites publicados. O botão <strong>Liquidar à mão (demo)</strong> continua a ser uma simulação local.</p>' +
+        '<p>O teu Livro é sincronizado com esta conta: os talões registados num dispositivo aparecem nos outros, e os resultados vêm dos palpites publicados.</p>' +
         '<div class="conta-acoes">' +
           '<button class="botao" type="button" data-exportar-conta' + (contaOperacao ? " disabled" : "") + '>Exportar os meus dados</button>' +
           '<button class="botao botao--texto" type="button" data-sair-conta' + (contaOperacao ? " disabled" : "") + '>Sair da conta</button>' +
@@ -1635,7 +1645,15 @@
 
   function abrirTalao(tipId) {
     var info = todasTips.get(tipId);
-    if (!info || estadoTip(info.tip) !== "pendente") return;
+    if (!info) return;
+    if (estadoTip(info.tip) !== "pendente") {
+      mostrarAviso("Este palpite já foi liquidado.");
+      return;
+    }
+    if (!edicaoAceitaRegistos(info.edicao)) {
+      mostrarAviso("O registo neste palpite já está encerrado.");
+      return;
+    }
     talao = { tipId: tipId };
     var tip = info.tip;
 
@@ -1713,6 +1731,14 @@
 
   function confirmarTalao() {
     if (!talao || envioTalao) return;
+    var infoTalao = todasTips.get(talao.tipId);
+    if (!infoTalao || !registoAberto(infoTalao.tip, infoTalao.edicao)) {
+      if (el.dialogo.open) el.dialogo.close();
+      talao = null;
+      render();
+      mostrarAviso("O registo neste palpite já está encerrado.");
+      return;
+    }
     var c = lerCamposTalao();
     var erro = el.dialogoCorpo.querySelector("#erro-talao");
     if (!(c.odd >= 1.01 && c.odd <= 1000)) {
@@ -1851,56 +1877,11 @@
     });
   }
 
-  function abrirLiquidacao(tipId) {
-    var info = todasTips.get(tipId);
-    if (!info) return;
-    var tip = info.tip;
-    var opcoes = [
-      ["ganha", "retorno = valor × odd"],
-      ["meia-ganha", "metade do lucro"],
-      ["anulada", "valor devolvido"],
-      ["meia-perde", "metade do valor perdido"],
-      ["perde", "retorno = 0"]
-    ];
-    el.dialogoCorpo.innerHTML = '' +
-      '<div class="dialogo-topo">' +
-        '<span class="kicker kicker--acento">Liquidação manual · demonstração</span>' +
-        '<button class="dialogo-fechar" type="button" data-fechar-dialogo>Fechar</button>' +
-      '</div>' +
-      '<h2 id="dlg-titulo" tabindex="-1">Como terminou o palpite?</h2>' +
-      '<p class="dialogo-sub">Palpite n.º ' + escaparHtml(tip.id) + ' · ' + escaparHtml(tip.evento) + ' · ' + escaparHtml(tip.selecao) + '</p>' +
-      '<div class="resultados-opcoes">' +
-        opcoes.map(function (o) {
-          var est = ESTADOS[o[0]];
-          return '<button class="resultado-opcao" type="button" data-resultado="' + o[0] + '" data-tip="' + escaparHtml(tip.id) + '">' +
-            '<span class="selo selo--' + est.classe + '">' + est.selo + '</span>' +
-            '<span class="resultado-desc">' + o[1] + '</span></button>';
-        }).join("") +
-      '</div>' +
-      '<p class="talao-nota" style="text-align:left;border-top:1px dotted var(--linha-forte)">Neste protótipo simulas o resultado à mão. No produto final, o resultado do jogo liquida o palpite uma vez e todos os talões desse palpite herdam o carimbo.</p>' +
-      '<div class="dialogo-acoes"><button class="botao botao--texto" type="button" data-fechar-dialogo>Cancelar</button></div>';
-    if (typeof el.dialogo.showModal === "function") { if (!el.dialogo.open) el.dialogo.showModal(); }
-    else el.dialogo.setAttribute("open", "");
-    var titulo = el.dialogoCorpo.querySelector("#dlg-titulo");
-    if (titulo) titulo.focus({ preventScroll: true });
-  }
-
-  function carimbarResultado(tipId, estado) {
-    var info = todasTips.get(tipId);
-    if (!info || !ESTADOS[estado] || estado === "pendente") return;
-    resultados[tipId] = estado;
-    guardarResultados();
-    el.dialogo.close();
-    render();
-    mostrarAviso("Palpite n.º " + info.tip.id + " carimbado: " + ESTADOS[estado].rotulo + ".");
-  }
-
   function exportarLivro() {
     var dados = {
       caderno: "O Caderno",
       exportadoEm: new Date().toISOString(),
       bancaInicial: bancaInicial,
-      resultados: resultados,
       apostas: apostas
     };
     if (leitorAtivo()) {
@@ -1950,7 +1931,6 @@
     var alvo;
     if ((alvo = e.target.closest("[data-registar]"))) { abrirTalao(alvo.getAttribute("data-registar")); return; }
     if ((alvo = e.target.closest("[data-remover]"))) { removerAposta(alvo.getAttribute("data-remover")); return; }
-    if ((alvo = e.target.closest("[data-liquidar]"))) { abrirLiquidacao(alvo.getAttribute("data-liquidar")); return; }
     if ((alvo = e.target.closest("[data-filtro]"))) {
       filtroLivro = alvo.getAttribute("data-filtro");
       render();
@@ -1996,10 +1976,6 @@
       return;
     }
     if (e.target.closest("[data-confirmar]")) { confirmarTalao(); return; }
-    if ((alvo = e.target.closest("[data-resultado]"))) {
-      carimbarResultado(alvo.getAttribute("data-tip"), alvo.getAttribute("data-resultado"));
-      return;
-    }
     if (e.target.closest("[data-ir-livro]")) {
       el.dialogo.close();
       location.hash = "#/livro";
@@ -2028,7 +2004,6 @@
     window.__CADERNO_TESTE__.render = render;
     window.__CADERNO_TESTE__.abrirTalao = abrirTalao;
     window.__CADERNO_TESTE__.mostrarRecibo = mostrarRecibo;
-    window.__CADERNO_TESTE__.abrirLiquidacao = abrirLiquidacao;
     window.__CADERNO_TESTE__.estado = function () {
       return { conteudo: el.conteudo.innerHTML, dialogo: el.dialogoCorpo.innerHTML };
     };
@@ -2036,6 +2011,7 @@
 
   /* ---------- Arranque ---------- */
 
+  limparResultadosAntigos();
   aplicarBotaoTema();
   leitor.sessao = lerSessaoLeitor();
   var entrouAgora = extrairSessaoLeitorDoHash() === "ok";

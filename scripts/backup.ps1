@@ -469,7 +469,7 @@ try {
   $agoraUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   $utf8 = New-Object System.Text.UTF8Encoding($false)
   $cabecalho = "-- O Caderno - dados completos (public + auth.users + auth.identities)`n" +
-               "-- Gerado em $agoraUtc. Restaurar apenas num projeto novo, depois das migracoes 1-7 e de limpar as tabelas publicas.`n" +
+               "-- Gerado em $agoraUtc. Restaurar apenas num projeto novo, depois das migracoes 1-8 e de limpar as tabelas publicas.`n" +
                "SET session_replication_role = replica;`n`n"
   [IO.File]::WriteAllText($dadosFile, $cabecalho, $utf8)
   foreach ($parte in @($publicDataFile, $authDataFile)) {
@@ -532,7 +532,7 @@ order by 1;
     }
     inclui = @('public (esquema e dados)', 'auth.users', 'auth.identities')
     exclui = @('auth.sessions', 'auth.refresh_tokens', 'configuração da Supabase (SMTP, Redirect URLs, chaves)')
-    nota = 'Restaurar apenas num projeto Supabase novo, depois das migrações 1-7 e de limpar as tabelas públicas (ver supabase/BACKUPS.md).'
+    nota = 'Restaurar apenas num projeto Supabase novo, depois das migrações 1-8 e de limpar as tabelas públicas (ver supabase/BACKUPS.md).'
   }
   Write-Utf8SemBom -Caminho $manifestFile -Texto ($manifesto | ConvertTo-Json -Depth 6)
 

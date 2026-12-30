@@ -47,7 +47,7 @@ as $$
   select jsonb_build_object(
     'numero', p_numero,
     'autor_id', p_autor,
-    'data', to_char(current_date, 'YYYY-MM-DD'),
+    'data', to_char((now() at time zone 'Europe/Lisbon')::date, 'YYYY-MM-DD'),
     'hora', '10:00',
     'manchete', p_manchete,
     'intro', 'Introdução de teste',

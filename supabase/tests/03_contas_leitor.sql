@@ -1,5 +1,6 @@
 -- Testes SQL: Fase 2b — contas de leitor, perfis, talões e apagar conta (RGPD).
--- Inclui a regra da migração 7: talões só em palpites de edições já visíveis
+-- Inclui as regras das migrações 7 e 8: talões só em palpites de edições já visíveis,
+-- pendentes e com data de hoje ou futura em Europe/Lisbon
 -- (uma edição publicada mas agendada para o futuro não aceita talões).
 
 \set ON_ERROR_STOP on
@@ -12,17 +13,20 @@ insert into public.autores (slug, nome, bio) values
   ('autor-a', 'Autor A', 'Bio A');
 
 insert into public.editions (numero, autor_id, data, hora, manchete, intro, nota, publicado, publicado_em) values
-  (1, (select id from public.autores where slug = 'autor-a'), current_date, '10:00', 'Pública', 'Intro', '', true, now() - interval '1 day'),
-  (2, (select id from public.autores where slug = 'autor-a'), current_date, '10:00', 'Rascunho', 'Intro', '', false, null),
-  (3, (select id from public.autores where slug = 'autor-a'), current_date, '10:00', 'Agendada', 'Intro', '', true, now() + interval '2 days'),
-  (4, (select id from public.autores where slug = 'autor-a'), current_date, '10:00', 'Na lixeira', 'Intro', '', true, now() - interval '1 day');
+  (1, (select id from public.autores where slug = 'autor-a'), (now() at time zone 'Europe/Lisbon')::date, '10:00', 'Pública', 'Intro', '', true, now() - interval '1 day'),
+  (2, (select id from public.autores where slug = 'autor-a'), (now() at time zone 'Europe/Lisbon')::date, '10:00', 'Rascunho', 'Intro', '', false, null),
+  (3, (select id from public.autores where slug = 'autor-a'), (now() at time zone 'Europe/Lisbon')::date, '10:00', 'Agendada', 'Intro', '', true, now() + interval '2 days'),
+  (4, (select id from public.autores where slug = 'autor-a'), (now() at time zone 'Europe/Lisbon')::date, '10:00', 'Na lixeira', 'Intro', '', true, now() - interval '1 day'),
+  (5, (select id from public.autores where slug = 'autor-a'), (now() at time zone 'Europe/Lisbon')::date - 1, '10:00', 'Edição de ontem', 'Intro', '', true, now() - interval '2 days');
 update public.editions set eliminado_em = now() where numero = 4;
 
 insert into public.tips (id, edicao, ordem, unidades, competicao, evento, mercado, selecao, odd_ref, hora_ref, risco, tese) values
   ('L1', 1, 0, 1, 'Liga', 'A vs B', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese pública'),
+  ('L5', 1, 1, 1, 'Liga', 'I vs J', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese pública 2'),
   ('L2', 2, 0, 1, 'Liga', 'C vs D', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese rascunho'),
   ('L3', 3, 0, 1, 'Liga', 'E vs F', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese agendada'),
-  ('L4', 4, 0, 1, 'Liga', 'G vs H', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese lixeira');
+  ('L4', 4, 0, 1, 'Liga', 'G vs H', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese lixeira'),
+  ('L6', 5, 0, 1, 'Liga', 'K vs L', '1X2', 'Casa', 2.0, '12:00', 'médio', 'Tese de ontem');
 
 -- Duas leitoras e um leitor; nome de 90 caracteres é truncado a 80 pelo gatilho.
 insert into auth.users (id, email, raw_user_meta_data) values
@@ -107,6 +111,10 @@ $$, '42501', 'talão em edição agendada é recusado');
 select testes.erro($$
   insert into public.bets (user_id, tip_id, odd, valor) values (auth.uid(), 'L4', 2.0, 10)
 $$, '42501', 'talão em edição na lixeira é recusado');
+select testes.ok(not public.palpite_publico('L6'), 'palpite de edição de ontem não aceita talão');
+select testes.erro($$
+  insert into public.bets (user_id, tip_id, odd, valor) values (auth.uid(), 'L6', 2.0, 10)
+$$, '42501', 'talão em edição de ontem é recusado');
 select testes.erro($$
   insert into public.bets (user_id, tip_id, odd, valor) values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'L1', 2.0, 10)
 $$, '42501', 'Ana não cria talão em nome de Bruno');
@@ -132,6 +140,10 @@ select testes.ok(
   (select lucro = 10 and retorno = 20 and liquidada from public.v_apostas_resumo where user_id = auth.uid() and tip_id = 'L1'),
   'resumo ganha: lucro 10 e retorno 20'
 );
+select testes.ok(not public.palpite_publico('L1'), 'palpite liquidado não aceita novos talões');
+select testes.erro($$
+  insert into public.bets (user_id, tip_id, odd, valor) values (auth.uid(), 'L1', 2.0, 10)
+$$, '42501', 'talão em palpite liquidado é recusado');
 do $$
 declare n integer;
 begin
@@ -168,7 +180,7 @@ begin
   perform testes.ok(n = 0, 'Bruno não altera o perfil de Ana');
 end $$;
 
-insert into public.bets (tip_id, odd, valor) values ('L1', 2.0, 5);
+insert into public.bets (tip_id, odd, valor) values ('L5', 2.0, 5);
 select testes.ok((select count(*) from public.bets) = 1, 'Bruno só vê o seu talão');
 do $$
 declare n integer;
@@ -192,7 +204,7 @@ reset role;
 select set_config('request.jwt.claims', '{"sub":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","email":"carla@exemplo.pt"}', true);
 set local role authenticated;
 
-insert into public.bets (tip_id, odd, valor) values ('L1', 2.0, 7);
+insert into public.bets (tip_id, odd, valor) values ('L5', 2.0, 7);
 select testes.ok((select count(*) from public.bets) = 1, 'Carla criou um talão');
 select testes.ok(public.apagar_conta(), 'Carla apaga a própria conta');
 select testes.ok((select count(*) from public.profiles) = 0, 'perfil de Carla apagado');

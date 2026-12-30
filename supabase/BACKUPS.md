@@ -159,7 +159,7 @@ O restauro faz-se **sempre num projeto novo** (ou numa base local de ensaio), nu
 
 2. **Cria um projeto Supabase novo** (plano Free; o Free permite 2 projetos ativos). Guarda a password da base de dados. **Não corras o `seed.sql`** e não cries utilizadores nem peças ligações mágicas nesse projeto antes do restauro (a tabela `auth.users` tem de estar vazia; se criaste algum utilizador de teste, apaga-o em **Authentication → Users**).
 
-3. **Aplica as migrações 1 a 7 por ordem** no SQL Editor do projeto novo (ou com `psql`):
+3. **Aplica as migrações 1 a 8 por ordem** no SQL Editor do projeto novo (ou com `psql`):
    - `supabase/migrations/20261226000001_esquema_inicial.sql`
    - `supabase/migrations/20261227000002_agendamento.sql`
    - `supabase/migrations/20261227000003_autores.sql`
@@ -167,6 +167,7 @@ O restauro faz-se **sempre num projeto novo** (ou numa base local de ensaio), nu
    - `supabase/migrations/20261228000005_contas_leitor.sql`
    - `supabase/migrations/20261229000006_exportar_restaurar.sql`
    - `supabase/migrations/20261230000007_gravacao_atomica.sql`
+   - `supabase/migrations/20261230000008_taloes_so_abertos.sql`
 
 4. **Limpa as linhas de exemplo criadas pelas migrações** (autores, `admin_emails`, `papeis_capacidades` e `definicoes`), senão o `dados.sql` falha por chaves duplicadas. No SQL Editor:
 
@@ -224,7 +225,7 @@ O restauro faz-se **sempre num projeto novo** (ou numa base local de ensaio), nu
 
 Se precisares apenas de recuperar autores públicos, definições, edições e palpites (por exemplo, para outro projeto), podes usar um ficheiro JSON exportado em **Plataforma → Conteúdo** em vez do backup completo. O ficheiro não leva contas de leitor, talões, `admin_emails`, versões nem auditoria.
 
-1. Num projeto novo, aplica as migrações 1-7 por ordem e **não corras o `seed.sql`**.
+1. Num projeto novo, aplica as migrações 1-8 por ordem e **não corras o `seed.sql`**.
 2. Confirma que existe um proprietário ativo em `public.admin_emails` ligado a um autor (a migração 3 cria o proprietário inicial) e entra no `/admin`.
 3. Abre **Plataforma → Conteúdo**, escolhe o JSON e importa em **Atualizar** (cria/atualiza o que está no ficheiro) ou **Substituir** (remove também o que não está no ficheiro; exige `SUBSTITUIR`).
 4. Confere o resumo, as edições no site e a auditoria. Para recuperar contas de leitor, talões, `admin_emails` adicionais, versões e auditoria, usa o **restauro completo** acima.
@@ -242,7 +243,7 @@ Um backup que nunca foi restaurado não é garantia. A cada trimestre (ou antes 
 | --- | --- | --- | --- | --- |
 | _pendente_ | — | — | Primeiro ensaio num projeto Supabase novo ainda por fazer | — |
 
-> **Ensaio local já feito (30/12/2026):** o backup `o-caderno-20261230-020023.zip.gpg` foi decifrado e restaurado num cluster PostgreSQL 18 temporário (bootstrap + colunas `auth` equivalentes às da Supabase + migrações 1–7 + `truncate` + `dados.sql --single-transaction`). Contagens iguais às do manifesto, funções de capacidade `true`, `anon` sem acesso a `admin_emails` e leitor autenticado só com perfil/talões próprios. Não substitui o ensaio num projeto Supabase novo (passos 2–7 acima), que continua pendente por falta de sessão na Supabase.
+> **Ensaio local já feito (30/12/2026):** o backup `o-caderno-20261230-020023.zip.gpg` foi decifrado e restaurado num cluster PostgreSQL 18 temporário (bootstrap + colunas `auth` equivalentes às da Supabase + migrações 1-7 na altura; hoje o restauro aplica 1-8 + `truncate` + `dados.sql --single-transaction`). Contagens iguais às do manifesto, funções de capacidade `true`, `anon` sem acesso a `admin_emails` e leitor autenticado só com perfil/talões próprios. Não substitui o ensaio num projeto Supabase novo (passos 2–7 acima), que continua pendente por falta de sessão na Supabase.
 
 ## Resolução de problemas
 

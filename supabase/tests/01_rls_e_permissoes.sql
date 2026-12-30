@@ -1,5 +1,5 @@
 -- Testes SQL/RLS: papéis, capacidades, RLS por autor, numeração.
--- Executar com psql -v ON_ERROR_STOP=1 depois de 00_bootstrap.sql e das migrações 1–7.
+-- Executar com psql -v ON_ERROR_STOP=1 depois de 00_bootstrap.sql e das migrações 1-8.
 -- Cada ficheiro corre numa transação e termina em ROLLBACK (não deixa dados).
 
 \set ON_ERROR_STOP on

@@ -8,9 +8,10 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 ## Estado (30/12/2026)
 
-- **Feito no repositório e no CI:** H0.1 (escape de todos os campos editoriais no site público + testes de regressão), H1.1 (testes SQL/RLS `01`–`05` + job PostgreSQL no CI, verde em `main` a 29/12/2026), H1.2 (21 testes E2E Playwright em `tests/e2e/`, incluindo viewports de telemóvel 390×844 e 412×915 com toque, Supabase simulado e job `testes-e2e` no CI, verdes em `main` a 30/12/2026), H1.3 (migração `20261230000007_gravacao_atomica.sql` com `admin_guardar_edicao`, integração no `/admin` e testes `05`), parte de H0.2 (CSP em `<meta>`, `tema.js` externo, `_headers` pronto e [`alojamento-e-csp.md`](alojamento-e-csp.md)), parte de H0.6 (`scripts/verificar-backup.ps1`, opções da tarefa e runbook em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md)), parte de H1.4 (política de privacidade com Brevo e Microsoft/OneDrive, [`rgpd-fornecedores.md`](rgpd-fornecedores.md), DPAs/termos arquivados fora do repositório em `OneDrive\Documentos\O Caderno\DPAs` e checklist [`revisao-juridica.md`](revisao-juridica.md)) e H1.6 (guia [`guia-tipsters.md`](guia-tipsters.md), pré-visualização “Pré-visualizar como leitor” no editor, avisos reforçados de alterações por guardar e erros de publicação; validado por um tipster novo a publicar uma edição de teste em menos de 15 minutos) e H2.2 (cópia de emergência `data.js` regenerada diariamente pelo workflow `.github/workflows/atualizar-data.yml` a partir do conteúdo público, com validação, recusa de regressões, faixa discreta no site e testes Node/E2E offline).
+- **Feito no repositório e no CI:** H0.1 (escape de todos os campos editoriais no site público + testes de regressão), H1.1 (testes SQL/RLS `01`–`05` + job PostgreSQL no CI, verde em `main` a 29/12/2026), H1.2 (24 testes E2E Playwright em `tests/e2e/`, incluindo viewports de telemóvel 390×844 e 412×915 com toque, Supabase simulado e job `testes-e2e` no CI, verdes em `main` a 30/12/2026), H1.3 (migração `20261230000007_gravacao_atomica.sql` com `admin_guardar_edicao`, integração no `/admin` e testes `05`), parte de H0.2 (CSP em `<meta>`, `tema.js` externo, `_headers` pronto e [`alojamento-e-csp.md`](alojamento-e-csp.md)), parte de H0.6 (`scripts/verificar-backup.ps1`, opções da tarefa e runbook em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md)), parte de H1.4 (política de privacidade com Brevo e Microsoft/OneDrive, [`rgpd-fornecedores.md`](rgpd-fornecedores.md), DPAs/termos arquivados fora do repositório em `OneDrive\Documentos\O Caderno\DPAs` e checklist [`revisao-juridica.md`](revisao-juridica.md)) e H1.6 (guia [`guia-tipsters.md`](guia-tipsters.md), pré-visualização “Pré-visualizar como leitor” no editor, avisos reforçados de alterações por guardar e erros de publicação; validado por um tipster novo a publicar uma edição de teste em menos de 15 minutos) e H2.2 (cópia de emergência `data.js` regenerada diariamente pelo workflow `.github/workflows/atualizar-data.yml` a partir do conteúdo público, com validação, recusa de regressões, faixa discreta no site e testes Node/E2E offline).
 - **Validado no projeto online (29/12/2026):** migrações 6 e 7 aplicadas; H0.3 (exportar/reimportar idempotente, auditoria e JSON inválido recusado), H0.4 (isolamento dos tipsters reais `rubalex`/`spoty`, leitor só com perfil/talões próprios e sem RPCs de administração) e H1.3 (gravação atómica, conflito `40001`, versões `guardar`, `23503`/`23505`/`22023` atómicos e talões recusados em edição agendada até ficar pública).
-- **Validado localmente (30/12/2026):** ensaio de restauro (H0.5) num cluster PostgreSQL 18 temporário — bootstrap + migrações 1–7 + `truncate` + `dados.sql` do backup `o-caderno-20261230-020023.zip.gpg` em `--single-transaction`; contagens iguais às do manifesto, funções de capacidade `true`, `anon` sem acesso a `admin_emails` e leitor só com dados próprios. Verificação de saúde do backup passou (`verificar-backup.ps1`, tarefa com último resultado `0` e `StartWhenAvailable`).
+- **Corrigido no repositório (30/12/2026, bug do palpite 053):** o registo de talões fecha quando o palpite está liquidado ou a edição tem data anterior a hoje em `Europe/Lisbon`; o Livro deixou de ter liquidação local de demonstração e o estado público é a única fonte de verdade; o site mostra "Registo encerrado · aguarda liquidação" em palpites antigos ainda pendentes; a migração `20261230000008_taloes_so_abertos.sql` (idempotente) aplica a mesma regra em `palpite_publico()` e os testes Node/E2E/SQL cobrem o caso. **Falta aplicar a migração 8 no projeto online e liquidar o palpite 053 como `perde` no `/admin`.**
+- **Validado localmente (30/12/2026):** ensaio de restauro (H0.5) num cluster PostgreSQL 18 temporário - bootstrap + migrações 1-7 (a 8 foi adicionada depois e é coberta pelos testes SQL) + `truncate` + `dados.sql` do backup `o-caderno-20261230-020023.zip.gpg` em `--single-transaction`; contagens iguais às do manifesto, funções de capacidade `true`, `anon` sem acesso a `admin_emails` e leitor só com dados próprios. Verificação de saúde do backup passou (`verificar-backup.ps1`, tarefa com último resultado `0` e `StartWhenAvailable`).
 - **Pendente em produção / pelo proprietário:** criar um projeto Supabase novo (UE) e repetir lá o restauro de ensaio (H0.5; CLI ainda sem token visível — falta `npx supabase login` num terminal interativo ou `SUPABASE_ACCESS_TOKEN`); guardar a frase-senha GPG num gestor de palavras-passe fora do PC (helper `scripts/copiar-frase-backup.ps1` pronto) — segunda cópia encriptada fora do OneDrive adiada pelo proprietário a 30/12/2026 (H0.6); testes em iPhone e Android reais adiados para mais tarde (H0.7 — viewports de telemóvel e guião [`testes-telemovel.md`](testes-telemovel.md) prontos); decisão de alojamento adiada — mantém-se GitHub Pages com CSP em `<meta>` (H0.2); fechar registo por password na Supabase, confirmar DPA do GitHub, rever logs Brevo e revisão jurídica (H1.4); H1.5 por iniciar.
 
 ---
@@ -91,7 +92,7 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 ### H0.5 — Restauro de ensaio num projeto Supabase novo `P0`
 
 **Passos:**
-1. Criar um projeto Supabase novo (região UE) e aplicar as migrações 1–7 por ordem.
+1. Criar um projeto Supabase novo (região UE) e aplicar as migrações 1-8 por ordem.
 2. Não correr `seed.sql`; limpar as linhas de exemplo de `public`.
 3. Restaurar o backup mais recente com `psql --single-transaction -v ON_ERROR_STOP=1 -f dados.sql` conforme `supabase/BACKUPS.md`.
 4. Confirmar contagens do manifesto e testar: site público, login de leitor com Livro sincronizado, login de proprietário, Plataforma e Conteúdo.
@@ -101,7 +102,7 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 **Dependência:** backups diários a funcionar.
 
-**Estado (30/12/2026):** ensaio local feito com o backup `o-caderno-20261230-020023.zip.gpg` num cluster PostgreSQL 18 temporário (bootstrap + extensão de colunas `auth`, migrações 1–7, `truncate public`, `dados.sql --single-transaction`): contagens iguais às do manifesto (`auth.users=4`, `auth.identities=4`, `editions=3`, `tips=3`, `bets=8`, etc.), `contas_ativas()`, `plataforma_conteudo_ativa()` e `plataforma_ativa()` a `true`, `anon` sem acesso a `admin_emails` e leitor autenticado só com perfil/talões próprios. Falta repetir num projeto Supabase novo real (requer `npx supabase login`/dashboard), registar no livro de restauros e apagar o projeto de ensaio.
+**Estado (30/12/2026):** ensaio local feito com o backup `o-caderno-20261230-020023.zip.gpg` num cluster PostgreSQL 18 temporário (bootstrap + extensão de colunas `auth`, migrações 1-7 na altura; hoje o restauro aplica 1-8, `truncate public`, `dados.sql --single-transaction`): contagens iguais às do manifesto (`auth.users=4`, `auth.identities=4`, `editions=3`, `tips=3`, `bets=8`, etc.), `contas_ativas()`, `plataforma_conteudo_ativa()` e `plataforma_ativa()` a `true`, `anon` sem acesso a `admin_emails` e leitor autenticado só com perfil/talões próprios. Falta repetir num projeto Supabase novo real (requer `npx supabase login`/dashboard), registar no livro de restauros e apagar o projeto de ensaio.
 
 **Esforço indicativo:** 2–4 horas.
 
@@ -147,7 +148,7 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 **Passos:**
 1. Criar `supabase/tests/` com testes SQL executáveis numa base nova.
 2. Cobrir: RLS por papel (anónimo, leitor, tipster, proprietário), funções de capacidade, numeração, lixeira/versões, contas de leitor, `apagar_conta()` e importação/exportação de conteúdo (casos válidos e inválidos).
-3. Adicionar job de CI com serviço PostgreSQL que aplica as migrações 1–7 e corre os testes.
+3. Adicionar job de CI com serviço PostgreSQL que aplica as migrações 1-8 e corre os testes.
 4. Manter os testes determinísticos, sem depender de dados de produção.
 
 **Critério de aceitação:** CI falha se uma regra de RLS/RPC regredir; suite verde em `main`.
@@ -164,7 +165,7 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 **Critério de aceitação:** percursos críticos protegidos por testes automáticos; execução estável e rápida.
 
-**Estado (30/12/2026):** feito no repositório e no CI — `playwright.config.js`, `tests/e2e/` (servidor estático local + `supabase-mock.js` sem rede externa) e job `testes-e2e`; 21 testes cobrem os percursos pedidos, conta de leitor, pré-visualização/avisos, XSS e viewports de telemóvel (390×844 e 412×915 com toque). Suite local: 21/21 em ~18 s; CI `testes-e2e` verde em `main` a 30/12/2026. O site continua sem build nem dependências de runtime.
+**Estado (30/12/2026):** feito no repositório e no CI — `playwright.config.js`, `tests/e2e/` (servidor estático local + `supabase-mock.js` sem rede externa) e job `testes-e2e`; 24 testes cobrem os percursos pedidos, conta de leitor, pré-visualização/avisos, XSS, bloqueio de talões em palpites liquidados/edições passadas e viewports de telemóvel (390×844 e 412×915 com toque). Suite local: 24/24; CI `testes-e2e` verde em `main` a 30/12/2026. O site continua sem build nem dependências de runtime.
 
 **Esforço indicativo:** 2–4 dias.
 
@@ -347,7 +348,7 @@ Só avançar com os gates definidos abaixo.
 
 ### H1
 - [x] H1.1 Testes SQL/RLS no repositório e CI (testes `01`–`05`, bootstrap e job PostgreSQL; verde em `main` a 29/12/2026)
-- [x] H1.2 Testes E2E mínimos — 21 testes Playwright em `tests/e2e/` com Supabase simulado (percursos críticos, conta de leitor, pré-visualização/avisos, XSS e viewports de telemóvel), job `testes-e2e` no CI; 21/21 verdes localmente (~18 s) a 30/12/2026
+- [x] H1.2 Testes E2E mínimos - 24 testes Playwright em `tests/e2e/` com Supabase simulado (percursos críticos, conta de leitor, pré-visualização/avisos, XSS, bloqueio de talões em palpites fechados e viewports de telemóvel), job `testes-e2e` no CI; 24/24 verdes localmente a 30/12/2026
 - [x] H1.3 Gravação atómica de edições e palpites — migração 7, integração no `/admin`, testes SQL e validação ao vivo a 29/12/2026 (RPC, conflito 40001, versões, 23503/23505/22023, edição agendada)
 - [ ] H1.4 RGPD, privacidade e fornecedores — política e [`rgpd-fornecedores.md`](rgpd-fornecedores.md) atualizados; DPAs/termos arquivados fora do repositório e região `eu-west-1` evidenciada; faltam `disable_signup: true`, DPA do GitHub, captura do dashboard, logs Brevo e revisão jurídica ([`revisao-juridica.md`](revisao-juridica.md))
 - [ ] H1.5 Validação com leitores e métricas base

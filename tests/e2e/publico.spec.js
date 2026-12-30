@@ -67,10 +67,55 @@ test("regista talão local, persiste no Livro e exporta JSON", async ({ page }) 
   expect(dados.bancaInicial).toBe(200);
   expect(dados.apostas).toHaveLength(1);
   expect(dados.apostas[0]).toMatchObject({ tipId: "050", odd: 1.88, stake: 20 });
+  expect(dados.resultados).toBeUndefined();
+
+  await page.goto("/index.html#/livro");
+  await expect(page.locator(".lancamento")).toHaveCount(1);
+  await expect(page.locator("[data-liquidar]")).toHaveCount(0);
+  await expect(page.locator(".lancamento")).not.toContainText("Liquidar à mão");
 
   await page.reload();
   await expect(page.locator(".lancamento")).toHaveCount(1);
   await expect(page.locator(".lancamento")).toContainText("Newcastle – Manchester City");
+});
+
+test("palpite de edição passada não permite registar no talão", async ({ page }) => {
+  const mock = criarMock();
+  mock.estado.edicoes[0].data = "2021-01-01";
+  mock.estado.edicoes[1].data = "2020-01-01";
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+
+  await expect(page.locator(".palpite-evento")).toHaveText("Newcastle - Manchester City");
+  await expect(page.locator("[data-registar]")).toHaveCount(0);
+  await expect(page.locator(".palpite-encerrado")).toContainText("Registo encerrado");
+});
+
+test("palpite liquidado mostra o carimbo e não permite registar no talão", async ({ page }) => {
+  const mock = criarMock();
+  mock.estado.edicoes[0].tips[0].estado = "perde";
+  mock.estado.edicoes[0].tips[0].nota_estado = "Resultado final: 0-1. Palpite perdido.";
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+
+  await expect(page.locator(".palpite .selo--perde")).toHaveText("Perde");
+  await expect(page.locator("[data-registar]")).toHaveCount(0);
+  await expect(page.locator(".nota-estado")).toContainText("Palpite perdido");
+});
+
+test("resultado local antigo não mascara o estado público do palpite", async ({ page }) => {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+  await page.addInitScript(function () {
+    localStorage.setItem("caderno.v1.resultados", JSON.stringify({ "050": "ganha" }));
+  });
+  await page.goto("/index.html");
+
+  await expect(page.locator("[data-registar]")).toBeVisible();
+  await expect(page.locator(".palpite .selo--ganha")).toHaveCount(0);
+  expect(await page.evaluate(function () {
+    return localStorage.getItem("caderno.v1.resultados");
+  })).toBeNull();
 });
 
 test("usa data.js como cópia de emergência quando a base falha", async ({ page }) => {

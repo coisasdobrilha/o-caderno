@@ -22,6 +22,15 @@ function copia(v) {
   return JSON.parse(JSON.stringify(v));
 }
 
+function hojeLisboaISO() {
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(new Date());
+  const mapa = {};
+  partes.forEach(function (p) { mapa[p.type] = p.value; });
+  return mapa.year + "-" + mapa.month + "-" + mapa.day;
+}
+
 function criarMock(opcoes) {
   opcoes = opcoes || {};
   const agora = Date.now();
@@ -59,7 +68,7 @@ function criarMock(opcoes) {
       {
         numero: 13,
         autor_id: owner.id,
-        data: "2026-12-26",
+        data: hojeLisboaISO(),
         hora: "19:20",
         manchete: "Boxing Day: o City em Newcastle",
         intro: "Uma entrada para fechar o dia.",
@@ -492,6 +501,18 @@ function criarMock(opcoes) {
     }
     if (caminho === "/rest/v1/bets" && metodo === "POST") {
       if (!user) return erro(route, 401, "JWT inválido", "bad_jwt");
+      const tipId = String(body && body.tip_id);
+      let tipRegistavel = false;
+      for (const ed of estado.edicoes) {
+        const tip = (ed.tips || []).find(function (t) { return String(t.id) === tipId; });
+        if (!tip) continue;
+        tipRegistavel = edicaoPublica(ed) && String(ed.data) >= hojeLisboaISO() &&
+          tip.estado === "pendente";
+        break;
+      }
+      if (!tipRegistavel) {
+        return erro(route, 403, 'new row violates row-level security policy for table "bets"', "42501");
+      }
       estado._seq += 1;
       const row = {
         id: "bet-" + estado._seq,
