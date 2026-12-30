@@ -37,6 +37,7 @@ scripts/nova-edicao.js      cria o rascunho da próxima edição em JSON (n.º, 
 scripts/backup.ps1          backup completo encriptado (GPG AES-256) da base Supabase (public + auth.users/identities)
 scripts/decifrar-backup.ps1 decifra e extrai um backup para restauro (pede a frase-senha)
 scripts/verificar-backup.ps1 verifica a saúde do backup (idade, tarefa agendada, segunda cópia opcional)
+scripts/copiar-frase-backup.ps1 copia a frase-senha guardada (DPAPI) para a área de transferência, sem a mostrar (-Limpar esvazia)
 tests/                      testes de regressão Node (XSS/escape, fallback estático, CSP/_headers, segredos)
 tests/e2e/                  testes E2E Playwright (site estático + mock controlado do Supabase, sem rede externa)
 playwright.config.js        configuração dos testes E2E (servidor estático local, Chromium)
@@ -191,7 +192,7 @@ for f in supabase/tests/0[1-9]*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 - [x] (Testes) testes E2E Playwright em `tests/e2e/` (20 testes com Supabase simulado, sem rede externa, incluindo viewports de telemóvel 390×844 e 412×915 com toque) e job `testes-e2e` no CI; verdes em `main` a 30/12/2026.
 - [x] (H1.6) onboarding de tipster: guia [`docs/guia-tipsters.md`](docs/guia-tipsters.md), **Pré-visualizar como leitor**, avisos de alterações por guardar e erros de publicação; validado com um tipster novo, que publicou uma edição de teste em menos de 15 minutos sem ajuda (30/12/2026).
 - [x] (Gravação atómica) aplicar `supabase/migrations/20261230000007_gravacao_atomica.sql` no Supabase e testar no `/admin` guardar uma edição e o aviso de edição alterada noutra sessão — aplicada e validada ao vivo a 29/12/2026 (RPC, conflito 40001, versões, 23503/23505/22023 atómicos).
-- [ ] Testar em telemóvel físico (iPhone e Android): edição, talão, Livro, arquivo, autores, conta com ligação mágica; e no `/admin` (ou assumir que a edição é só em desktop). Viewports de telemóvel já cobertos em E2E (3 testes em `tests/e2e/mobile.spec.js`).
+- [ ] Testar em telemóvel físico (iPhone e Android): edição, talão, Livro, arquivo, autores, conta com ligação mágica; e no `/admin` (ou assumir que a edição é só em desktop). Viewports de telemóvel já cobertos em E2E (3 testes em `tests/e2e/mobile.spec.js`); guião e registo em [`docs/testes-telemovel.md`](docs/testes-telemovel.md).
 - [x] (Fase 1) criar projeto Supabase, correr migração + seed, preencher `config.js`, testar `/admin` (login, publicar rascunho, editar odd, liquidar, despublicar).
 - [x] (Agendamento) aplicar `supabase/migrations/20261227000002_agendamento.sql` no Supabase.
 - [x] (Vários autores) aplicar `supabase/migrations/20261227000003_autores.sql` no Supabase e confirmar no `/admin` o separador **Autores**, a numeração automática e as páginas `#/autores` e `#/autor/redacao`.

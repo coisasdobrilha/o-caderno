@@ -132,7 +132,7 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 **Critério de aceitação:** pelo menos os percursos de leitor funcionam sem bloqueios num iPhone e num Android; resultados registados.
 
-**Estado (30/12/2026):** adicionados 3 testes E2E em viewport de telemóvel (390×844 e 412×915, toque, sem overflow horizontal): leitor (edição, talão, Livro, exportação, conta, páginas legais), leitor com ligação mágica e Livro sincronizado, e `/admin` (editor + pré-visualização). Falta a execução em iPhone e Android físicos e o registo de resultados.
+**Estado (30/12/2026):** adicionados 3 testes E2E em viewport de telemóvel (390×844 e 412×915, toque, sem overflow horizontal): leitor (edição, talão, Livro, exportação, conta, páginas legais), leitor com ligação mágica e Livro sincronizado, e `/admin` (editor + pré-visualização). Falta a execução em iPhone e Android físicos e o registo de resultados; guião e tabela de registo em [`testes-telemovel.md`](testes-telemovel.md).
 
 **Esforço indicativo:** 2–3 horas.
 

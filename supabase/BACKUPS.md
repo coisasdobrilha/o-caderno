@@ -36,7 +36,7 @@ O arquivo ZIP é encriptado com **GPG simétrico AES-256** (com integridade Open
 - São mantidos os **30 backups mais recentes** (`-Manter 30`); os anteriores são apagados pelo próprio script.
 - Por omissão o destino é `<OneDrive pessoal>\Backups\o-caderno` (o script prefere a pasta `OneDriveConsumer`; sem OneDrive pessoal usa o OneDrive disponível ou `<Perfil>\Backups\o-caderno`). Neste computador a tarefa agendada aponta para `C:\Users\Brilhante\OneDrive\Backups\o-caderno`. O script recusa gravar dentro do repositório.
 - O ficheiro `backup.log` na pasta de destino registra cada execução (sem segredos).
-- **Frase-senha:** guarda-a num **gestor de palavras-passe independente do PC** (por exemplo Bitwarden, KeePass com cópia offline, 1Password) e confirma que consegues recuperá-la noutro dispositivo. Sem ela nenhum backup abre.
+- **Frase-senha:** guarda-a num **gestor de palavras-passe independente do PC** (por exemplo Bitwarden, KeePass com cópia offline, 1Password) e confirma que consegues recuperá-la noutro dispositivo. Sem ela nenhum backup abre. Se já a tens guardada em DPAPI neste PC e precisas de a passar para o telemóvel/gestor, corre `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\copiar-frase-backup.ps1` (copia-a para a área de transferência sem a mostrar; depois de colar, limpa com `-Limpar`).
 - **Segunda cópia encriptada (fora do OneDrive):** copia periodicamente o `.zip.gpg` mais recente para um disco externo ou outro serviço (mantendo a mesma política: só o ficheiro encriptado, nunca a frase-senha ao lado). Exemplo (PowerShell, ajusta `E:\Backups\o-caderno`):
 
   ```powershell
