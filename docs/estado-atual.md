@@ -26,19 +26,18 @@ Manter este ficheiro curto e atualizado no fim de cada tarefa relevante.
   - A modalidade é guardada em `tips.modalidade`, aparece no site/preview/recibo e é preservada na gravação atómica, versões e exportação/importação de conteúdo. Migração `supabase/migrations/20261230000009_modalidade_palpites.sql` (idempotente) adiciona a coluna e atualiza as RPCs.
   - Validação local: Node 19/19, E2E 25/25, suite SQL com migrações 1–9 verde.
   - **Migrações 8 e 9 aplicadas no projeto online a 30/12/2026** (autorização do proprietário): verificada a coluna `tips.modalidade` preenchida nos 3 palpites existentes (todos `Futebol`), `admin_guardar_edicao`/`admin_exportar_conteudo`/`admin_importar_conteudo` com modalidade e `palpite_publico` atualizado.
+  - **Palpite 053 liquidado como `perde` no projeto online a 30/12/2026** (edição 16, CS Marítimo 0-2 SC Braga): nota de estado `Resultado final: CS Marítimo 0-2 SC Braga. Palpite perdido.` guardada pela RPC do `/admin`, com auditoria e versão anterior preservada; `data.js` atualizado a partir do conteúdo público.
 - Decisões do proprietário (30/12/2026): H0.2 alojamento adiado (mantém GitHub Pages); H0.6 segunda cópia fora do OneDrive adiada; H0.7 testes em telemóvel físico adiados; H0.5 ensaio local de restauro concluído, falta projeto Supabase novo real.
 - Scripts úteis: `scripts/backup.ps1`, `scripts/decifrar-backup.ps1`, `scripts/verificar-backup.ps1`, `scripts/copiar-frase-backup.ps1`, `scripts/atualizar-data.js`.
 
 ## Pendente — ações do proprietário / produção
 
-1. **Liquidar o palpite 053** no `/admin.html` (edição 16 → Editar / liquidar → estado `Perde` → nota `Resultado final: CS Marítimo 0-2 SC Braga. Palpite perdido.` → Guardar alterações). Estava `pendente`, `liquidado_em` nulo, na última verificação. O resultado real foi CS Marítimo 0–2 SC Braga.
-2. **Atualizar `data.js`** depois de liquidar: correr o workflow `Atualizar cópia de emergência` ou `node scripts/atualizar-data.js`; o fallback ainda mostra o 053 pendente até lá (o site já o mostra como encerrado pela data).
-3. **H0.5:** repetir o restauro de ensaio num projeto Supabase novo real (exige `npx supabase login` interativo ou `SUPABASE_ACCESS_TOKEN`; CLI sem sessão na última tentativa), registar no livro de restauros em `supabase/BACKUPS.md` e apagar o projeto de ensaio.
-4. **H0.6:** passar a frase-senha GPG do DPAPI para telemóvel/gestor de palavras-passe externo com `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\copiar-frase-backup.ps1` e depois `-Limpar`. Segunda cópia encriptada fora do OneDrive continua adiada.
-5. **H1.4:** `disable_signup: true` na Supabase (API ainda devolvia `false`); DPA do GitHub indisponível (404/500) a rever; captura do dashboard da região; logs/limites Brevo; revisão jurídica (`docs/revisao-juridica.md`).
-6. **H0.7:** testes em iPhone/Android reais adiados; guia em `docs/testes-telemovel.md`.
-7. **H1.5:** validação com 10–20 leitores reais por iniciar.
-8. **H0.2 / H2:** decisão de alojamento adiada; H2.1/H2.3/H2.4/H2.5 dependem de volume, prioridade ou pessoa de confiança; Fase 4 (subscrições/pagamentos) adiada.
+1. **H0.5:** repetir o restauro de ensaio num projeto Supabase novo real (exige `npx supabase login` interativo ou `SUPABASE_ACCESS_TOKEN`; CLI sem sessão na última tentativa), registar no livro de restauros em `supabase/BACKUPS.md` e apagar o projeto de ensaio.
+2. **H0.6:** passar a frase-senha GPG do DPAPI para telemóvel/gestor de palavras-passe externo com `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\copiar-frase-backup.ps1` e depois `-Limpar`. Segunda cópia encriptada fora do OneDrive continua adiada.
+3. **H1.4:** `disable_signup: true` na Supabase (API ainda devolvia `false`); DPA do GitHub indisponível (404/500) a rever; captura do dashboard da região; logs/limites Brevo; revisão jurídica (`docs/revisao-juridica.md`).
+4. **H0.7:** testes em iPhone/Android reais adiados; guia em `docs/testes-telemovel.md`.
+5. **H1.5:** validação com 10–20 leitores reais por iniciar.
+6. **H0.2 / H2:** decisão de alojamento adiada; H2.1/H2.3/H2.4/H2.5 dependem de volume, prioridade ou pessoa de confiança; Fase 4 (subscrições/pagamentos) adiada.
 
 ## Cuidados com segredos
 

@@ -4,7 +4,7 @@
    Para atualizar: node scripts/atualizar-data.js */
 window.CADERNO_DATA = {
   "bankrollInicial": 200,
-  "atualizadoEm": "2026-12-30T17:28:41.877Z",
+  "atualizadoEm": "2026-12-30T22:26:23.710Z",
   "autores": [
     {
       "slug": "redacao",
@@ -44,6 +44,7 @@ window.CADERNO_DATA = {
           "id": "054",
           "destaque": false,
           "unidades": 1,
+          "modalidade": "Futebol",
           "competicao": "Championshup",
           "evento": "Wrexham - Blackburn Rovers",
           "mercado": "Resultado final",
@@ -74,6 +75,7 @@ window.CADERNO_DATA = {
           "id": "053",
           "destaque": false,
           "unidades": 1,
+          "modalidade": "Futebol",
           "competicao": "Primeira Liga",
           "evento": "CS Marítimo - SC Braga",
           "mercado": "Ambas marcam e mais 2.5",
@@ -82,7 +84,8 @@ window.CADERNO_DATA = {
           "horaRef": "14:16",
           "risco": "alto",
           "tese": "Bom jogo.",
-          "estado": "pendente"
+          "estado": "perde",
+          "notaEstado": "Resultado final: CS Marítimo 0-2 SC Braga. Palpite perdido."
         }
       ]
     },
@@ -104,6 +107,7 @@ window.CADERNO_DATA = {
           "id": "050",
           "destaque": true,
           "unidades": 1,
+          "modalidade": "Futebol",
           "competicao": "Premier League",
           "evento": "Newcastle – Manchester City",
           "mercado": "Resultado Final",
