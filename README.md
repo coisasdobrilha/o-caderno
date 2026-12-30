@@ -188,7 +188,7 @@ for f in supabase/tests/0[1-9]*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 - [x] (Privacidade) política de privacidade atualizada com Brevo e Microsoft/OneDrive; fornecedores e pendências em [`docs/rgpd-fornecedores.md`](docs/rgpd-fornecedores.md).
 - [ ] (Privacidade) confirmar a região UE do projeto Supabase, arquivar os DPAs aplicáveis e confirmar que o registo por email/password está fechado na API da Supabase.
 - [x] (Testes) testes SQL/RLS em `supabase/tests/01`–`05` e job PostgreSQL no CI, verdes em `main` a 29/12/2026 (e localmente).
-- [x] (Testes) testes E2E Playwright em `tests/e2e/` (17 testes com Supabase simulado, sem rede externa) e job `testes-e2e` no CI; verdes localmente a 30/12/2026 (~15 s).
+- [x] (Testes) testes E2E Playwright em `tests/e2e/` (17 testes com Supabase simulado, sem rede externa) e job `testes-e2e` no CI; 17/17 verdes em `main` a 30/12/2026 (~14 s local, ~34 s no CI).
 - [ ] (H1.6) onboarding de tipster: guia [`docs/guia-tipsters.md`](docs/guia-tipsters.md), **Pré-visualizar como leitor**, avisos de alterações por guardar e erros de publicação feitos no repositório; falta confirmar com um tipster novo que publica uma edição de teste em menos de 15 minutos sem ajuda.
 - [x] (Gravação atómica) aplicar `supabase/migrations/20261230000007_gravacao_atomica.sql` no Supabase e testar no `/admin` guardar uma edição e o aviso de edição alterada noutra sessão — aplicada e validada ao vivo a 29/12/2026 (RPC, conflito 40001, versões, 23503/23505/22023 atómicos).
 - [ ] Testar no telemóvel: edição, talão, Livro, arquivo, autores; e no `/admin` (ou assumir que a edição é só em desktop).
