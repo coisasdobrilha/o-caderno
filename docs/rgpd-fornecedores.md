@@ -11,10 +11,10 @@ Nota operacional de apoio; não substitui revisão jurídica. A política public
 
 | Fornecedor | Finalidade | Dados tratados | Estado / nota |
 | --- | --- | --- | --- |
-| **Supabase** | Base de dados PostgreSQL, autenticação (ligação mágica) e API | Conteúdo editorial, contas de leitor (email, perfil, banca, talões), autores/`admin_emails`, auditoria | Plano Free. **Confirmar a região do projeto** (Dashboard → Project Settings → General) e guardar prova (captura/registo) de que é UE. Aceitar/arquivar o DPA da Supabase. |
-| **Brevo** | Envio dos emails de ligação mágica (SMTP próprio configurado na Supabase) | Endereço de email do destinatário e metadados do envio | Conta configurada; remetente `ocadernodeapostas@gmail.com` verificado. Arquivar DPA/termos e rever logs periodicamente. |
-| **GitHub Pages** | Alojamento estático do site público e do `/admin.html` | Dados técnicos dos pedidos (IP, user-agent, hora) nos logs do fornecedor | Plano gratuito. Arquivar termos/DPA aplicável. |
-| **Microsoft (OneDrive)** | Guarda as cópias de segurança completas encriptadas (AES-256) | Apenas ficheiro `.zip.gpg` cifrado; a frase-senha fica separada num gestor de palavras-passe | O backup completo é local (`scripts/backup.ps1`) e a cópia para OneDrive é sincronizada pela conta pessoal do proprietário. Convém manter também uma cópia encriptada fora do OneDrive (regra 3-2-1). |
+| **Supabase** | Base de dados PostgreSQL, autenticação (ligação mágica) e API | Conteúdo editorial, contas de leitor (email, perfil, banca, talões), autores/`admin_emails`, auditoria | Plano Free. **Região UE confirmada por evidência técnica (30/12/2026):** host do Session pooler `aws-1-eu-west-1.pooler.supabase.com` (eu-west-1, Irlanda); falta guardar captura do dashboard como prova visual. DPA arquivado em `OneDrive\Documentos\O Caderno\DPAs` (ver abaixo). |
+| **Brevo** | Envio dos emails de ligação mágica (SMTP próprio configurado na Supabase) | Endereço de email do destinatário e metadados do envio | Conta configurada; remetente `ocadernodeapostas@gmail.com` verificado. DPA (Anexo 2, versão 15/02/2026) arquivado em `OneDrive\Documentos\O Caderno\DPAs`; falta confirmar logs/limites no painel Brevo. |
+| **GitHub Pages** | Alojamento estático do site público e do `/admin.html` | Dados técnicos dos pedidos (IP, user-agent, hora) nos logs do fornecedor | Plano gratuito. Política de privacidade e lista de subcontratantes arquivadas em 30/12/2026; a página do DPA do GitHub devolveu 404/500 nessa data — falta obter/confirmar o DPA aplicável na conta GitHub. |
+| **Microsoft (OneDrive)** | Guarda as cópias de segurança completas encriptadas (AES-256) | Apenas ficheiro `.zip.gpg` cifrado; a frase-senha fica separada num gestor de palavras-passe | O backup completo é local (`scripts/backup.ps1`) e a cópia para OneDrive é sincronizada pela conta pessoal do proprietário. Arquivados o DPA Microsoft (nov/2026, EN/PT), a Declaração de Privacidade e o Contrato de Serviços Microsoft (o OneDrive pessoal rege-se por estes dois últimos). Falta a segunda cópia encriptada fora do OneDrive (regra 3-2-1). |
 
 ## Medidas técnicas e organizativas
 
@@ -24,11 +24,21 @@ Nota operacional de apoio; não substitui revisão jurídica. A política public
 - Limites de abuso: a Supabase aplica 30 emails/hora e 60 s por utilizador no SMTP próprio; rever logs da Brevo se o site abrir ao público.
 - Minimização: o Livro funciona localmente sem conta; a conta é opcional e permite exportar/apagar em **A minha conta**.
 
+## Evidências arquivadas (30/12/2026)
+
+Pasta local fora do repositório: `C:\Users\Brilhante\OneDrive\Documentos\O Caderno\DPAs` (índice, origens, datas e SHA-256 em `README.md` dessa pasta).
+
+- Supabase: DPA atual (PDF impresso da página oficial em 30/12/2026).
+- Brevo: Anexo 2 — DPA (versão 15/02/2026).
+- Microsoft: DPA novembro/2026 (EN e PT-PT), Declaração de Privacidade e Contrato de Serviços Microsoft.
+- GitHub: Política de Privacidade e lista de Subcontratantes; DPA não acessível em 30/12/2026 (404/500) — pendente.
+- Região do projeto: `eu-west-1` (Irlanda, UE), evidenciada pelo host do pooler no manifesto do backup de 30/12/2026.
+
 ## Pendências antes de lançamento comercial
 
-- [ ] Confirmar a região UE do projeto Supabase e arquivar essa prova.
-- [ ] Arquivar/verificar os DPAs aplicáveis (Supabase, Brevo, GitHub, Microsoft).
-- [ ] Confirmar que o registo por email/password está fechado na API da Supabase (ou documentar o risco e monitorizar).
-- [ ] Rever limites de pedidos de ligação mágica e logs da Brevo.
-- [ ] Revisão jurídica dos textos legais (Termos, Privacidade, Jogo responsável) por profissional antes de lançamento comercial.
+- [ ] Guardar captura do dashboard da Supabase com a região do projeto (prova visual complementar à evidência técnica).
+- [ ] Confirmar/arquivar o DPA do GitHub aplicável ao plano gratuito (página oficial indisponível em 30/12/2026) e registar a aceitação dos DPAs nos painéis dos fornecedores.
+- [ ] Fechar o registo por email/password na Supabase: `GET /auth/v1/settings` devolveu `disable_signup: false` em 30/12/2026. Desligar "Allow new users to sign up" em Authentication → Providers → Email (ou Management API) e confirmar que passa a `true`.
+- [ ] Rever limites de pedidos de ligação mágica e logs da Brevo no painel.
+- [ ] Revisão jurídica dos textos legais (Termos, Privacidade, Jogo responsável) por profissional antes de lançamento comercial (checklist de apoio em [`revisao-juridica.md`](revisao-juridica.md)).
 - [ ] Definir rotina de resposta a incidentes e titular alternativo (ver H2.4 do plano).

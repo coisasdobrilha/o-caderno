@@ -8,9 +8,10 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 ## Estado (30/12/2026)
 
-- **Feito no repositório e no CI:** H0.1 (escape de todos os campos editoriais no site público + testes de regressão), H1.1 (testes SQL/RLS `01`–`05` + job PostgreSQL no CI, verde em `main` a 29/12/2026), H1.2 (17 testes E2E Playwright em `tests/e2e/` com Supabase simulado e job `testes-e2e` no CI, verdes em `main` a 30/12/2026), H1.3 (migração `20261230000007_gravacao_atomica.sql` com `admin_guardar_edicao`, integração no `/admin` e testes `05`), parte de H0.2 (CSP em `<meta>`, `tema.js` externo, `_headers` pronto e [`alojamento-e-csp.md`](alojamento-e-csp.md)), parte de H0.6 (`scripts/verificar-backup.ps1`, opções da tarefa e runbook em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md)), parte de H1.4 (política de privacidade com Brevo e Microsoft/OneDrive, [`rgpd-fornecedores.md`](rgpd-fornecedores.md)) e H1.6 no repositório (guia [`guia-tipsters.md`](guia-tipsters.md), pré-visualização “Pré-visualizar como leitor” no editor, avisos reforçados de alterações por guardar e erros de publicação; falta confirmar o tempo com um tipster novo).
+- **Feito no repositório e no CI:** H0.1 (escape de todos os campos editoriais no site público + testes de regressão), H1.1 (testes SQL/RLS `01`–`05` + job PostgreSQL no CI, verde em `main` a 29/12/2026), H1.2 (20 testes E2E Playwright em `tests/e2e/`, incluindo viewports de telemóvel 390×844 e 412×915 com toque, Supabase simulado e job `testes-e2e` no CI, verdes em `main` a 30/12/2026), H1.3 (migração `20261230000007_gravacao_atomica.sql` com `admin_guardar_edicao`, integração no `/admin` e testes `05`), parte de H0.2 (CSP em `<meta>`, `tema.js` externo, `_headers` pronto e [`alojamento-e-csp.md`](alojamento-e-csp.md)), parte de H0.6 (`scripts/verificar-backup.ps1`, opções da tarefa e runbook em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md)), parte de H1.4 (política de privacidade com Brevo e Microsoft/OneDrive, [`rgpd-fornecedores.md`](rgpd-fornecedores.md), DPAs/termos arquivados fora do repositório em `OneDrive\Documentos\O Caderno\DPAs` e checklist [`revisao-juridica.md`](revisao-juridica.md)) e H1.6 (guia [`guia-tipsters.md`](guia-tipsters.md), pré-visualização “Pré-visualizar como leitor” no editor, avisos reforçados de alterações por guardar e erros de publicação; validado por um tipster novo a publicar uma edição de teste em menos de 15 minutos).
 - **Validado no projeto online (29/12/2026):** migrações 6 e 7 aplicadas; H0.3 (exportar/reimportar idempotente, auditoria e JSON inválido recusado), H0.4 (isolamento dos tipsters reais `rubalex`/`spoty`, leitor só com perfil/talões próprios e sem RPCs de administração) e H1.3 (gravação atómica, conflito `40001`, versões `guardar`, `23503`/`23505`/`22023` atómicos e talões recusados em edição agendada até ficar pública).
-- **Pendente em produção / pelo proprietário:** restauro de ensaio num projeto novo (H0.5); frase-senha fora do PC, segunda cópia encriptada e agendar opções da tarefa/verificação (H0.6 — `verificar-backup.ps1` já testado e passou; falta guardar frase-senha fora do PC e criar segunda cópia fora do OneDrive); testes em telemóvel (H0.7); decidir se mantém GitHub Pages ou migra de alojamento para aplicar `_headers` (H0.2 — CSP em `<meta>` já ativa e verificada em produção); região UE, DPAs, registo por password fechado e revisão jurídica (H1.4); H1.5 por iniciar e H1.6 falta validar o tempo com um tipster novo (guia, pré-visualização e avisos já no repositório).
+- **Validado localmente (30/12/2026):** ensaio de restauro (H0.5) num cluster PostgreSQL 18 temporário — bootstrap + migrações 1–7 + `truncate` + `dados.sql` do backup `o-caderno-20261230-020023.zip.gpg` em `--single-transaction`; contagens iguais às do manifesto, funções de capacidade `true`, `anon` sem acesso a `admin_emails` e leitor só com dados próprios. Verificação de saúde do backup passou (`verificar-backup.ps1`, tarefa com último resultado `0` e `StartWhenAvailable`).
+- **Pendente em produção / pelo proprietário:** criar um projeto Supabase novo (UE) e repetir lá o restauro de ensaio (H0.5); guardar a frase-senha GPG num gestor de palavras-passe fora do PC e criar segunda cópia encriptada fora do OneDrive (H0.6); testes em iPhone e Android reais (H0.7 — viewports de telemóvel já cobertos em E2E); decidir se mantém GitHub Pages ou migra de alojamento para aplicar `_headers` (H0.2 — CSP em `<meta>` já ativa e verificada em produção); fechar registo por password na Supabase, confirmar DPA do GitHub, rever logs Brevo e revisão jurídica (H1.4); H1.5 por iniciar.
 
 ---
 
@@ -100,6 +101,8 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 **Dependência:** backups diários a funcionar.
 
+**Estado (30/12/2026):** ensaio local feito com o backup `o-caderno-20261230-020023.zip.gpg` num cluster PostgreSQL 18 temporário (bootstrap + extensão de colunas `auth`, migrações 1–7, `truncate public`, `dados.sql --single-transaction`): contagens iguais às do manifesto (`auth.users=4`, `auth.identities=4`, `editions=3`, `tips=3`, `bets=8`, etc.), `contas_ativas()`, `plataforma_conteudo_ativa()` e `plataforma_ativa()` a `true`, `anon` sem acesso a `admin_emails` e leitor autenticado só com perfil/talões próprios. Falta repetir num projeto Supabase novo real (requer `npx supabase login`/dashboard), registar no livro de restauros e apagar o projeto de ensaio.
+
 **Esforço indicativo:** 2–4 horas.
 
 ### H0.6 — Tornar o backup recuperável e monitorizado `P0/P1`
@@ -115,6 +118,8 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 **Critério de aceitação:** frase-senha recuperável fora do PC; duas cópias encriptadas verificadas; verificação de atraso/erro documentada e testada; próximo ensaio de restauro calendarizado.
 
+**Estado (30/12/2026):** tarefa diária ativa com `StartWhenAvailable`, repetição (3× a cada 10 min) e limite de 1 h; último backup `o-caderno-20261230-020023.zip.gpg` com resultado `0`; `verificar-backup.ps1` testado; procedimento da segunda cópia e do próximo ensaio trimestral documentado em [`supabase/BACKUPS.md`](../supabase/BACKUPS.md). Falta guardar a frase-senha num gestor fora do PC e criar a segunda cópia encriptada fora do OneDrive.
+
 **Esforço indicativo:** 1–2 horas de configuração + teste.
 
 ### H0.7 — Testes reais no telemóvel `P0`
@@ -126,6 +131,8 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 4. Corrigir bloqueadores e repetir.
 
 **Critério de aceitação:** pelo menos os percursos de leitor funcionam sem bloqueios num iPhone e num Android; resultados registados.
+
+**Estado (30/12/2026):** adicionados 3 testes E2E em viewport de telemóvel (390×844 e 412×915, toque, sem overflow horizontal): leitor (edição, talão, Livro, exportação, conta, páginas legais), leitor com ligação mágica e Livro sincronizado, e `/admin` (editor + pré-visualização). Falta a execução em iPhone e Android físicos e o registo de resultados.
 
 **Esforço indicativo:** 2–3 horas.
 
@@ -157,7 +164,7 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 **Critério de aceitação:** percursos críticos protegidos por testes automáticos; execução estável e rápida.
 
-**Estado (30/12/2026):** feito no repositório e no CI — `playwright.config.js`, `tests/e2e/` (servidor estático local + `supabase-mock.js` sem rede externa) e job `testes-e2e`; 17 testes cobrem os percursos pedidos, conta de leitor, pré-visualização/avisos e XSS. Suite local: 17/17 em ~14 s; CI `testes-e2e` verde em `main` a 30/12/2026. O site continua sem build nem dependências de runtime.
+**Estado (30/12/2026):** feito no repositório e no CI — `playwright.config.js`, `tests/e2e/` (servidor estático local + `supabase-mock.js` sem rede externa) e job `testes-e2e`; 20 testes cobrem os percursos pedidos, conta de leitor, pré-visualização/avisos, XSS e viewports de telemóvel (390×844 e 412×915 com toque). Suite local: 20/20 em ~18 s; CI `testes-e2e` verde em `main` a 30/12/2026. O site continua sem build nem dependências de runtime.
 
 **Esforço indicativo:** 2–4 dias.
 
@@ -186,6 +193,8 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 **Critério de aceitação:** política atualizada e publicada; fornecedores e região documentados; pendências legais registadas no checklist.
 
+**Estado (30/12/2026):** política publicada com Brevo e Microsoft/OneDrive; [`rgpd-fornecedores.md`](rgpd-fornecedores.md) com fornecedores, evidências e pendências; DPAs/termos da Supabase, Brevo e Microsoft e política/subcontratantes do GitHub arquivados em `C:\Users\Brilhante\OneDrive\Documentos\O Caderno\DPAs`; região `eu-west-1` evidenciada pelo host do pooler; checklist de apoio à revisão jurídica em [`revisao-juridica.md`](revisao-juridica.md). Falta: `disable_signup: true` (API ainda devolve `false`), DPA do GitHub (página oficial 404/500 em 30/12/2026), captura do dashboard da região, revisão dos logs/limites Brevo e revisão jurídica profissional.
+
 **Esforço indicativo:** 2–4 horas + revisão externa.
 
 ### H1.5 — Validação com leitores e métricas base `P1`
@@ -210,7 +219,7 @@ Plano prioritário para corrigir os pontos levantados na avaliação da platafor
 
 **Critério de aceitação:** um tipster novo publica uma edição de teste sem ajuda em menos de 15 minutos; guia disponível no repositório.
 
-**Estado (30/12/2026):** guia disponível em [`guia-tipsters.md`](guia-tipsters.md); editor com **Pré-visualizar como leitor** (lê o formulário, escapa tudo, não guarda nem publica), indicador/aviso de alterações por guardar (inclui `beforeunload`), erros de publicação com acção explícita e ligação de ajuda; isolamento do tipster coberto em E2E. Falta validar com um tipster novo o tempo real até publicar (<15 min).
+**Estado (30/12/2026):** **concluído.** Guia disponível em [`guia-tipsters.md`](guia-tipsters.md); editor com **Pré-visualizar como leitor** (lê o formulário, escapa tudo, não guarda nem publica), indicador/aviso de alterações por guardar (inclui `beforeunload`), erros de publicação com acção explícita e ligação de ajuda; isolamento do tipster coberto em E2E. Validado com um tipster novo, que publicou uma edição de teste em menos de 15 minutos sem ajuda (confirmado pelo proprietário a 30/12/2026).
 
 **Esforço indicativo:** 1–2 dias.
 
@@ -330,17 +339,17 @@ Só avançar com os gates definidos abaixo.
 - [ ] H0.2 Ativar CSP e isolar o admin — CSP em `<meta>` e `tema.js` feitos e verificados em produção (29/12/2026); falta decidir se mantém GitHub Pages (sem `frame-ancestors`/HSTS) ou migra para Cloudflare Pages/Netlify para aplicar `_headers` (ver [`alojamento-e-csp.md`](alojamento-e-csp.md))
 - [x] H0.3 Aplicar migração 6 e testar exportar/reimportar — já aplicada no projeto online e validada (idempotência + auditoria).
 - [x] H0.4 Confirmar isolamento de tipster e permissões — validado no projeto online (RLS/RPC, 40001/23503/23505/22023, talões agendados).
-- [ ] H0.5 Restauro de ensaio num projeto novo — backup testado e válido; falta criar projeto Supabase novo, aplicar migrações 1–7 e restaurar dados.sql (agenda trimestral).
-- [ ] H0.6 Frase-senha recuperável, segunda cópia e alerta de backup — `scripts/verificar-backup.ps1` feito e testado; guardar frase-senha num gestor de palavras-passe independente do PC e criar segunda cópia encriptada fora do OneDrive; agendar opções da tarefa.
-- [ ] H0.7 Testes reais no telemóvel
+- [ ] H0.5 Restauro de ensaio num projeto novo — ensaio local com PostgreSQL 18 concluído (contagens, funções de capacidade e RLS conferidas); falta repetir num projeto Supabase novo real (requer login/dashboard), registar e apagar o projeto.
+- [ ] H0.6 Frase-senha recuperável, segunda cópia e alerta de backup — `scripts/verificar-backup.ps1` feito e testado, tarefa com `StartWhenAvailable`/repetição e último resultado `0`; falta guardar frase-senha num gestor de palavras-passe independente do PC e criar segunda cópia encriptada fora do OneDrive.
+- [ ] H0.7 Testes reais no telemóvel — 3 testes E2E em viewport de telemóvel adicionados (leitor, Livro sincronizado, `/admin`); falta executar em iPhone e Android físicos e registar.
 
 ### H1
 - [x] H1.1 Testes SQL/RLS no repositório e CI (testes `01`–`05`, bootstrap e job PostgreSQL; verde em `main` a 29/12/2026)
-- [x] H1.2 Testes E2E mínimos — 17 testes Playwright em `tests/e2e/` com Supabase simulado (percursos críticos, conta de leitor, pré-visualização/avisos e XSS), job `testes-e2e` no CI; 17/17 verdes em `main` a 30/12/2026 (~14 s local)
+- [x] H1.2 Testes E2E mínimos — 20 testes Playwright em `tests/e2e/` com Supabase simulado (percursos críticos, conta de leitor, pré-visualização/avisos, XSS e viewports de telemóvel), job `testes-e2e` no CI; 20/20 verdes localmente (~18 s) a 30/12/2026
 - [x] H1.3 Gravação atómica de edições e palpites — migração 7, integração no `/admin`, testes SQL e validação ao vivo a 29/12/2026 (RPC, conflito 40001, versões, 23503/23505/22023, edição agendada)
-- [ ] H1.4 RGPD, privacidade e fornecedores — política e [`rgpd-fornecedores.md`](rgpd-fornecedores.md) atualizados; faltam região UE, DPAs, registo por password fechado e revisão jurídica
+- [ ] H1.4 RGPD, privacidade e fornecedores — política e [`rgpd-fornecedores.md`](rgpd-fornecedores.md) atualizados; DPAs/termos arquivados fora do repositório e região `eu-west-1` evidenciada; faltam `disable_signup: true`, DPA do GitHub, captura do dashboard, logs Brevo e revisão jurídica ([`revisao-juridica.md`](revisao-juridica.md))
 - [ ] H1.5 Validação com leitores e métricas base
-- [ ] H1.6 Onboarding de tipster e pré-visualização — guia `docs/guia-tipsters.md`, **Pré-visualizar como leitor**, avisos de alterações por guardar e erros de publicação feitos no repositório; falta confirmar com um tipster novo em menos de 15 minutos sem ajuda
+- [x] H1.6 Onboarding de tipster e pré-visualização — guia `docs/guia-tipsters.md`, **Pré-visualizar como leitor**, avisos de alterações por guardar e erros de publicação no repositório; validado com um tipster novo a publicar uma edição de teste em menos de 15 minutos (30/12/2026)
 
 ### H2
 - [ ] H2.1 Desempenho do arquivo e payload público

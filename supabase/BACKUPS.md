@@ -166,7 +166,7 @@ O restauro faz-se **sempre num projeto novo** (ou numa base local de ensaio), nu
    - `supabase/migrations/20261227000004_plataforma.sql`
    - `supabase/migrations/20261228000005_contas_leitor.sql`
    - `supabase/migrations/20261229000006_exportar_restaurar.sql`
-- `supabase/migrations/20261230000007_gravacao_atomica.sql`
+   - `supabase/migrations/20261230000007_gravacao_atomica.sql`
 
 4. **Limpa as linhas de exemplo criadas pelas migrações** (autores, `admin_emails`, `papeis_capacidades` e `definicoes`), senão o `dados.sql` falha por chaves duplicadas. No SQL Editor:
 
@@ -241,6 +241,8 @@ Um backup que nunca foi restaurado não é garantia. A cada trimestre (ou antes 
 | Data do ensaio | Backup usado (ficheiro) | Resultado | Notas | Próximo ensaio |
 | --- | --- | --- | --- | --- |
 | _pendente_ | — | — | Primeiro ensaio num projeto Supabase novo ainda por fazer | — |
+
+> **Ensaio local já feito (30/12/2026):** o backup `o-caderno-20261230-020023.zip.gpg` foi decifrado e restaurado num cluster PostgreSQL 18 temporário (bootstrap + colunas `auth` equivalentes às da Supabase + migrações 1–7 + `truncate` + `dados.sql --single-transaction`). Contagens iguais às do manifesto, funções de capacidade `true`, `anon` sem acesso a `admin_emails` e leitor autenticado só com perfil/talões próprios. Não substitui o ensaio num projeto Supabase novo (passos 2–7 acima), que continua pendente por falta de sessão na Supabase.
 
 ## Resolução de problemas
 
