@@ -1238,6 +1238,111 @@
     lista.innerHTML = opcoesDatalistHTML(sugestoes);
   }
 
+  function normalizarTexto(s) {
+    return String(s == null ? "" : s)
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  }
+
+  function dividirEvento(evento) {
+    var partes = String(evento || "").split(/\s+(?:–|—|-|vs\.?|v\.?)\s+/i)
+      .map(function (p) { return p.trim(); }).filter(Boolean);
+    return partes.length === 2 ? partes : null;
+  }
+
+  function juntarLista(itens) {
+    if (!itens.length) return "";
+    if (itens.length === 1) return itens[0];
+    if (itens.length === 2) return itens[0] + " e " + itens[1];
+    return itens.slice(0, -1).join(", ") + " e " + itens[itens.length - 1];
+  }
+
+  function fraseEvento(t) {
+    if (!t.evento) return "";
+    var partes = dividirEvento(t.evento);
+    var frase = partes ? partes[0] + " recebe " + partes[1] : t.evento;
+    if (t.competicao) frase += " (" + t.competicao + ")";
+    return frase + ".";
+  }
+
+  function mancheteDe(t) {
+    var sel = (t.selecao || "").trim();
+    var partes = dividirEvento(t.evento);
+    if (partes && sel) {
+      var alvo = normalizarTexto(sel);
+      if (alvo === normalizarTexto(partes[0])) return sel + " em casa";
+      if (alvo === normalizarTexto(partes[1])) return sel + " em " + partes[0];
+    }
+    if (t.evento && sel) return t.evento + ": " + sel;
+    if (sel) return sel + " em destaque";
+    return t.evento || "";
+  }
+
+  function frasePalpite(t) {
+    if (!t.selecao) return "";
+    var frase = "O palpite é " + t.selecao;
+    if (t.mercado) frase += " no mercado " + t.mercado;
+    if (t.odd) frase += ", à cotação de " + String(t.odd).replace(".", ",");
+    return frase + ".";
+  }
+
+  function gerarSugestaoTexto(dados) {
+    var tips = (dados.tips || []).filter(function (t) {
+      return t && (t.selecao || t.evento);
+    });
+    if (!tips.length) return null;
+    var destaque = tips.filter(function (t) { return t.destaque; })[0] || tips[0];
+    var frases = [];
+    var evento = fraseEvento(destaque);
+    if (evento) frases.push(evento);
+    var palpite = frasePalpite(destaque);
+    if (palpite) frases.push(palpite);
+    if (destaque.tese) {
+      var tese = destaque.tese.trim();
+      frases.push(/[.!?…]$/.test(tese) ? tese : tese + ".");
+    }
+    if (tips.length > 1) {
+      var extras = tips.filter(function (t) { return t !== destaque; }).map(function (t) {
+        if (!t.selecao) return t.evento || "";
+        return t.selecao + (t.mercado ? " (" + t.mercado + ")" : "");
+      }).filter(Boolean);
+      if (extras.length) frases.push("A edição inclui ainda " + juntarLista(extras) + ".");
+    }
+    return {
+      manchete: mancheteDe(destaque).slice(0, 180),
+      intro: frases.join(" ")
+    };
+  }
+
+  async function sugerirMancheteIntro() {
+    var dados = lerFormulario();
+    if (!dados) return;
+    var sugestao = gerarSugestaoTexto(dados);
+    if (!sugestao || (!sugestao.manchete && !sugestao.intro)) {
+      mostrarErroEditor("Preenche o evento ou a seleção de pelo menos um palpite para gerar a sugestão.");
+      return;
+    }
+    var campoManchete = document.getElementById("ed-manchete");
+    var campoIntro = document.getElementById("ed-intro");
+    if (!campoManchete || !campoIntro) return;
+    var mancheteVazia = !campoManchete.value.trim();
+    var introVazia = !campoIntro.value.trim();
+    var substituirAmbos = !mancheteVazia && !introVazia;
+    if (substituirAmbos) {
+      var ok = await confirmar("Substituir a manchete e a intro atuais pela sugestão gerada a partir dos palpites?", {
+        titulo: "Sugerir manchete e intro",
+        confirmar: "Substituir",
+        perigo: true
+      });
+      if (!ok) return;
+    }
+    if (sugestao.manchete && (mancheteVazia || substituirAmbos)) campoManchete.value = sugestao.manchete;
+    if (sugestao.intro && (introVazia || substituirAmbos)) campoIntro.value = sugestao.intro;
+    mostrarErroEditor("");
+    campoManchete.focus();
+    if (vista === "editor") atualizarEstadoFormulario();
+  }
+
   function atualizarCatalogoModalidade(bloco) {
     var selModalidade = bloco.querySelector('[data-campo="modalidade"]');
     if (!selModalidade) return;
@@ -1419,7 +1524,7 @@
             '<p class="kicker kicker--acento">' + rotuloEstado + '</p>' +
             '<h1>Edição n.º ' + esc(r.numero) + '</h1>' +
           '</div>' +
-          '<div class="admin-acoes"><button class="botao" type="button" data-previsualizar>Pré-visualizar como leitor</button><button class="botao botao--texto" type="button" data-voltar>← Voltar</button></div>' +
+          '<div class="admin-acoes"><button class="botao botao--texto" type="button" data-sugerir-texto>Sugerir manchete e intro</button><button class="botao" type="button" data-previsualizar>Pré-visualizar como leitor</button><button class="botao botao--texto" type="button" data-voltar>← Voltar</button></div>' +
         '</div>' +
         msgHTML() +
         '<div class="admin-cartao">' +
@@ -3299,6 +3404,7 @@
       return;
     }
     if (e.target.closest("[data-apagar-edicao]")) { enviarParaLixeira(); return; }
+    if (e.target.closest("[data-sugerir-texto]")) { sugerirMancheteIntro(); return; }
     if (e.target.closest("[data-previsualizar]")) { abrirPrevisualizacao(); return; }
     if (e.target.closest("[data-voltar]")) {
       if (temAlteracoesNaoGuardadas() && !(await confirmar("Tens alterações por guardar. Voltar sem guardar?", { titulo: "Voltar sem guardar", confirmar: "Voltar sem guardar", perigo: true }))) return;

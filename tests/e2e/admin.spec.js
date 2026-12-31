@@ -341,6 +341,30 @@ test("catálogo deixa escolher modalidade, competição e mercado e aceita outro
   await expect(page.locator("#admin-estado-form")).toHaveText("Tens alterações por guardar.");
 });
 
+test("sugere manchete e intro a partir do palpite e pede confirmação para substituir", async ({ page }) => {
+  await abrirAdmin(page, "token-tipster");
+  await page.getByRole("button", { name: "Nova edição" }).click();
+
+  await page.locator('[data-campo="competicao"]').selectOption("Premier League");
+  await page.locator('[data-campo="evento"]').fill("Newcastle - Manchester City");
+  await page.locator('[data-campo="evento"]').blur();
+  await page.locator('[data-campo="mercado"]').selectOption("Resultado Final");
+  await page.locator('[data-campo="selecao"]').fill("Manchester City");
+  await page.locator('[data-campo="odd"]').fill("1.88");
+  await page.locator('[data-campo="tese"]').fill("O City está em melhor forma.");
+
+  await page.getByRole("button", { name: "Sugerir manchete e intro" }).click();
+  await expect(page.locator('#form-editor [name="manchete"]')).toHaveValue("Manchester City em Newcastle");
+  await expect(page.locator('#form-editor [name="intro"]')).toHaveValue(
+    "Newcastle recebe Manchester City (Premier League). O palpite é Manchester City no mercado Resultado Final, à cotação de 1,88. O City está em melhor forma."
+  );
+
+  await page.getByRole("button", { name: "Sugerir manchete e intro" }).click();
+  await expect(page.locator("#dialogo-acao")).toContainText("Substituir a manchete e a intro atuais");
+  await page.locator("#dialogo-acao").getByRole("button", { name: "Cancelar" }).click();
+  await expect(page.locator('#form-editor [name="manchete"]')).toHaveValue("Manchester City em Newcastle");
+});
+
 test("erro de publicação explica o que falta e mantém o formulário", async ({ page }) => {
   const mock = await abrirAdmin(page, "token-tipster");
 
