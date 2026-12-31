@@ -499,10 +499,8 @@ main {
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
-.palpite--destaque .palpite-evento { font-size: clamp(1.9rem, 4.4vw, 2.9rem); }
 
 .tese { margin: 0; max-width: 58ch; font-size: 1.04rem; }
-.palpite--destaque .tese { font-size: 1.12rem; }
 
 .palpite-ficha {
   align-self: start;
@@ -1212,9 +1210,6 @@ html[data-tema="escuro"] .dialogo {
     column-gap: 3rem;
   }
   .palpite-ficha { margin-top: 0.2rem; }
-  .palpite--destaque .palpite-corpo {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
-  }
 }
 
 @media (max-width: 720px) {

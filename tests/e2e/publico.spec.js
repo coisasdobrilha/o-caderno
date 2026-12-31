@@ -32,6 +32,40 @@ test("carrega a edição publicada e mostra os palpites", async ({ page }) => {
   expect(pedidoEdicoes.busca).toContain("publicado=eq.true");
 });
 
+test("palpite em destaque e palpite normal têm a mesma tipografia e grelha", async ({ page }) => {
+  const mock = criarMock();
+  const edicao = mock.estado.edicoes[0];
+  const segundo = JSON.parse(JSON.stringify(edicao.tips[0]));
+  segundo.id = "051";
+  segundo.destaque = false;
+  segundo.evento = "Casa – Fora";
+  edicao.tips.push(segundo);
+
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+  await expect(page.locator(".palpite")).toHaveCount(2);
+
+  const estilos = await page.locator(".palpite").evaluateAll(function (els) {
+    return els.map(function (p) {
+      return {
+        destaque: p.classList.contains("palpite--destaque"),
+        eventoTamanho: getComputedStyle(p.querySelector(".palpite-evento")).fontSize,
+        teseTamanho: getComputedStyle(p.querySelector(".tese")).fontSize,
+        colunas: getComputedStyle(p.querySelector(".palpite-corpo")).gridTemplateColumns,
+        fichaDireita: Math.round(p.querySelector(".palpite-ficha").getBoundingClientRect().right)
+      };
+    });
+  });
+
+  expect(estilos[0].destaque).toBe(true);
+  expect(estilos[1].destaque).toBe(false);
+  expect(estilos[0].eventoTamanho).toBe(estilos[1].eventoTamanho);
+  expect(estilos[0].teseTamanho).toBe(estilos[1].teseTamanho);
+  expect(estilos[0].colunas).toBe(estilos[1].colunas);
+  expect(estilos[0].fichaDireita).toBe(estilos[1].fichaDireita);
+});
+
 test("regista talão local, persiste no Livro e exporta JSON", async ({ page }) => {
   const mock = criarMock();
   await mock.instalar(page.context());
