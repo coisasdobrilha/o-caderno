@@ -47,6 +47,7 @@
   var guardandoAutor = false;
   var formularioBase = "";
   var dialogoPreview = null;
+  var previewModalidade = "";
 
   // Plataforma (só proprietário / capacidade plataforma.ver)
   var migracaoEmFalta = "";
@@ -1933,6 +1934,83 @@
     return grupos;
   }
 
+  function normalizarTextoModalidadePreview(valor) {
+    var texto = String(valor == null ? "" : valor).trim().toLowerCase();
+    if (texto.normalize) texto = texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return texto;
+  }
+
+  function agruparModalidadesPreview(eventos) {
+    var modulos = [];
+    var porChave = {};
+    (eventos || []).forEach(function (grupo) {
+      var nome = String(grupo.modalidade || "").trim() || "Outra modalidade";
+      var chave = normalizarTextoModalidadePreview(nome);
+      if (!porChave[chave]) {
+        porChave[chave] = { modalidade: nome, eventos: [] };
+        modulos.push(porChave[chave]);
+      }
+      porChave[chave].eventos.push(grupo);
+    });
+    return modulos;
+  }
+
+  function modalidadeAtivaPreview(modulos, pedida) {
+    if (!pedida) return "";
+    var chave = normalizarTextoModalidadePreview(pedida);
+    for (var i = 0; i < modulos.length; i++) {
+      if (normalizarTextoModalidadePreview(modulos[i].modalidade) === chave) return modulos[i].modalidade;
+    }
+    return "";
+  }
+
+  function contagemPalpitesPreview(modulo) {
+    var total = 0;
+    modulo.eventos.forEach(function (grupo) { total += grupo.tips.length; });
+    return total;
+  }
+
+  function previewFiltroModalidadesHTML(modulos, total, ativa) {
+    function botao(valor, rotulo, contagem) {
+      return '<button class="filtro" type="button" data-preview-modalidade="' + esc(valor) + '" aria-pressed="' +
+        (ativa === valor ? "true" : "false") + '">' + esc(rotulo) + '<sup>' + contagem + '</sup></button>';
+    }
+    var botoes = botao("", "Todas", total);
+    modulos.forEach(function (modulo) {
+      botoes += botao(modulo.modalidade, modulo.modalidade, contagemPalpitesPreview(modulo));
+    });
+    return '<div class="palpites-filtros">' +
+      '<p class="palpites-filtros-rotulo">Modalidade</p>' +
+      '<div class="filtros" role="group" aria-label="Filtrar palpites por modalidade">' + botoes + '</div>' +
+      '</div>';
+  }
+
+  function previewSecaoModalidadeHTML(modulo, ativa, indice) {
+    var oculto = !!ativa && ativa !== modulo.modalidade;
+    var contagem = contagemPalpitesPreview(modulo);
+    var id = "preview-modalidade-" + indice;
+    return '<section class="modalidade"' + (oculto ? " hidden" : "") + ' aria-labelledby="' + id + '">' +
+      '<header class="modalidade-cabeca">' +
+        '<h2 class="modalidade-titulo" id="' + id + '">' + esc(modulo.modalidade) + '</h2>' +
+        '<p class="modalidade-contagem">' + contagem + (contagem === 1 ? " palpite" : " palpites") + '</p>' +
+      '</header>' +
+      modulo.eventos.map(previewEventoHTML).join("") +
+      '</section>';
+  }
+
+  function previewPalpitesHTML(dados, modalidade) {
+    var eventos = agruparTipsPreview(dados.tips || []);
+    var modulos = agruparModalidadesPreview(eventos);
+    if (modulos.length > 1) {
+      var ativa = modalidadeAtivaPreview(modulos, modalidade);
+      return previewFiltroModalidadesHTML(modulos, (dados.tips || []).length, ativa) +
+        modulos.map(function (modulo, indice) {
+          return previewSecaoModalidadeHTML(modulo, ativa, indice);
+        }).join("");
+    }
+    return eventos.map(previewEventoHTML).join("");
+  }
+
   function previewPalpiteHTML(t) {
     var estadoClasse = ESTADOS.indexOf(t.estado) !== -1 ? t.estado : "pendente";
     var selo = NOMES_ESTADO[estadoClasse] || "Em aberto";
@@ -1988,7 +2066,7 @@
     }
     var nomeAutor = autor ? autor.nome : (autorAtual ? autorAtual.nome : "—");
     var dataTxt = dados.data ? fmtDataISO(dados.data) : "(sem data)";
-    var tipsHTML = agruparTipsPreview(dados.tips).map(previewEventoHTML).join("");
+    var tipsHTML = previewPalpitesHTML(dados, previewModalidade);
     if (!tipsHTML) tipsHTML = '<p class="admin-preview-vazio">Ainda não há palpites no formulário.</p>';
     return '<article class="edicao admin-preview-edicao">' +
       '<header class="edicao-cabeca">' +
@@ -2017,6 +2095,7 @@
     var dados = lerFormulario();
     if (!dados) return;
     fecharPrevisualizacao();
+    previewModalidade = "";
     var erros = validarRascunho(dados);
     marcarErrosEvento(dados);
     var avisoFalta = erros.length
@@ -2037,12 +2116,31 @@
       '<div class="admin-acoes admin-acoes--fim"><button class="botao botao--acento" type="button" data-fechar-preview>Voltar ao editor</button></div>' +
     '</div>';
     document.body.appendChild(dialog);
+    dialog._dadosPreview = dados;
     dialog.addEventListener("click", function (ev) {
       if (ev.target === dialog || (ev.target && ev.target.closest && ev.target.closest("[data-fechar-preview]"))) {
         dialog.close();
+        return;
+      }
+      var botao = ev.target && ev.target.closest ? ev.target.closest("[data-preview-modalidade]") : null;
+      if (botao && dialog._dadosPreview) {
+        previewModalidade = botao.getAttribute("data-preview-modalidade") || "";
+        var secao = dialog.querySelector("section.palpites");
+        if (secao) {
+          secao.outerHTML = '<section class="palpites" aria-label="Palpites desta edição">' +
+            previewPalpitesHTML(dialog._dadosPreview, previewModalidade) + '</section>';
+          var botoes = dialog.querySelectorAll("[data-preview-modalidade]");
+          for (var i = 0; i < botoes.length; i++) {
+            if ((botoes[i].getAttribute("data-preview-modalidade") || "") === previewModalidade) {
+              botoes[i].focus({ preventScroll: true });
+              break;
+            }
+          }
+        }
       }
     });
     dialog.addEventListener("close", function () {
+      previewModalidade = "";
       if (dialog.parentNode) dialog.parentNode.removeChild(dialog);
       if (dialogoPreview === dialog) dialogoPreview = null;
     });

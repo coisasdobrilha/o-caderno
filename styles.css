@@ -452,6 +452,55 @@ main {
 
 .palpites { border-top: 2px solid var(--tinta); margin-top: 2rem; }
 
+.palpites-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem 0.85rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--linha);
+}
+.palpites-filtros-rotulo {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+  white-space: nowrap;
+}
+
+.modalidade { padding-top: 1.45rem; }
+.modalidade[hidden] { display: none; }
+.modalidade-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.2rem 1rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 2px solid var(--tinta);
+}
+.modalidade-titulo {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--acento);
+}
+.modalidade-contagem {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+  white-space: nowrap;
+}
+
 .evento {
   padding: 1.6rem 0 1.75rem;
   border-bottom: 1px solid var(--linha);
@@ -1283,7 +1332,8 @@ html[data-tema="escuro"] .dialogo {
 }
 
 @media print {
-  .masthead, .rodape, .palpite-acoes, .tema, .conta-acesso, .livro-barra, .livro-conta, .lanc-remover { display: none !important; }
+  .masthead, .rodape, .palpite-acoes, .tema, .conta-acesso, .livro-barra, .livro-conta, .lanc-remover, .palpites-filtros { display: none !important; }
+  .modalidade[hidden] { display: block !important; }
   body { background: #fff; color: #000; }
 }
 

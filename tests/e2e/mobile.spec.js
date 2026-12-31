@@ -53,6 +53,30 @@ test.describe("telemóvel (viewport 390x844, toque)", function () {
     }
   });
 
+  test("filtro de modalidades cabe no ecrã e responde ao toque", async function ({ page }) {
+    const mock = criarMock();
+    const edicao = mock.estado.edicoes[0];
+    const nba = JSON.parse(JSON.stringify(edicao.tips[0]));
+    nba.id = "051";
+    nba.destaque = false;
+    nba.modalidade = "NBA";
+    nba.competicao = "NBA";
+    nba.evento = "Lakers - Celtics";
+    nba.mercado = "Vencedor (Moneyline)";
+    nba.selecao = "Casa";
+    nba.tese = "Tese de NBA.";
+    edicao.tips.push(nba);
+
+    await mock.instalar(page.context());
+    await page.goto("/index.html");
+
+    await expect(page.locator(".palpites-filtros")).toBeVisible();
+    expect(await semOverflowHorizontal(page)).toBe(true);
+    await page.locator('[data-filtro-modalidade="NBA"]').tap();
+    await expect(page.locator(".modalidade:visible .modalidade-titulo")).toHaveText("NBA");
+    expect(await semOverflowHorizontal(page)).toBe(true);
+  });
+
   test("leitor entra por ligação mágica e usa o Livro sincronizado no telemóvel", async function ({ page }) {
     const mock = criarMock();
     mock.estado.bets.push({

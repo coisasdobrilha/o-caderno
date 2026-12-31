@@ -539,7 +539,18 @@
     var autor = autorDeEdicao(ed);
     document.title = "Edição n.º " + ed.numero + " — O Caderno";
 
-    var palpites = agruparTipsPorEvento(ed.tips).map(function (grupo) { return eventoHTML(grupo, ed); }).join("");
+    var palpites;
+    var eventos = agruparTipsPorEvento(ed.tips);
+    var modulos = agruparEventosPorModalidade(eventos);
+    if (modulos.length > 1) {
+      var ativa = modalidadeAtiva(modulos, modalidadeDaURL());
+      palpites = filtroModalidadesHTML(modulos, ed.tips.length, ativa) +
+        modulos.map(function (modulo, indice) {
+          return secaoModalidadeHTML(modulo, ed, ativa, indice);
+        }).join("");
+    } else {
+      palpites = eventos.map(function (grupo) { return eventoHTML(grupo, ed); }).join("");
+    }
     return '' +
       (ehAtual ? "" :
         '<p class="aviso-arquivo">Arquivo · edição n.º ' + escaparHtml(ed.numero) + ' · <a href="#/hoje">ir para a edição de hoje →</a></p>') +
@@ -594,6 +605,96 @@
       grupo.tips.push(tip);
     });
     return grupos;
+  }
+
+  function normalizarTextoModalidade(valor) {
+    var texto = String(valor == null ? "" : valor).trim().toLowerCase();
+    if (texto.normalize) texto = texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return texto;
+  }
+
+  function agruparEventosPorModalidade(eventos) {
+    var modulos = [];
+    var porChave = {};
+    (eventos || []).forEach(function (grupo) {
+      var nome = String(grupo.modalidade || "").trim() || "Outra modalidade";
+      var chave = normalizarTextoModalidade(nome);
+      if (!porChave[chave]) {
+        porChave[chave] = { modalidade: nome, eventos: [] };
+        modulos.push(porChave[chave]);
+      }
+      porChave[chave].eventos.push(grupo);
+    });
+    return modulos;
+  }
+
+  function modalidadeDaURL() {
+    try {
+      return new URLSearchParams(location.search).get("modalidade") || "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function definirModalidadeURL(modalidade) {
+    var params;
+    try {
+      params = new URLSearchParams(location.search);
+    } catch (e) {
+      return;
+    }
+    if (modalidade) params.set("modalidade", modalidade);
+    else params.delete("modalidade");
+    var query = params.toString();
+    var endereco = location.pathname + (query ? "?" + query : "") + location.hash;
+    try {
+      history.replaceState(null, "", endereco);
+    } catch (e) {}
+  }
+
+  function modalidadeAtiva(modulos, pedida) {
+    if (!pedida) return "";
+    var chave = normalizarTextoModalidade(pedida);
+    for (var i = 0; i < modulos.length; i++) {
+      if (normalizarTextoModalidade(modulos[i].modalidade) === chave) {
+        return modulos[i].modalidade;
+      }
+    }
+    return "";
+  }
+
+  function contagemPalpites(modulo) {
+    var total = 0;
+    modulo.eventos.forEach(function (grupo) { total += grupo.tips.length; });
+    return total;
+  }
+
+  function filtroModalidadesHTML(modulos, total, ativa) {
+    function botao(valor, rotulo, contagem) {
+      return '<button class="filtro" type="button" data-filtro-modalidade="' + escaparHtml(valor) + '" aria-pressed="' +
+        (ativa === valor ? "true" : "false") + '">' + escaparHtml(rotulo) + '<sup>' + contagem + '</sup></button>';
+    }
+    var botoes = botao("", "Todas", total);
+    modulos.forEach(function (modulo) {
+      botoes += botao(modulo.modalidade, modulo.modalidade, contagemPalpites(modulo));
+    });
+    return '<div class="palpites-filtros">' +
+      '<p class="palpites-filtros-rotulo">Modalidade</p>' +
+      '<div class="filtros" role="group" aria-label="Filtrar palpites por modalidade">' + botoes + '</div>' +
+      '</div>';
+  }
+
+  function secaoModalidadeHTML(modulo, ed, ativa, indice) {
+    var oculto = !!ativa && ativa !== modulo.modalidade;
+    var contagem = contagemPalpites(modulo);
+    var id = "modalidade-" + indice;
+    return '<section class="modalidade"' + (oculto ? " hidden" : "") + ' aria-labelledby="' + id + '">' +
+      '<header class="modalidade-cabeca">' +
+        '<h2 class="modalidade-titulo" id="' + id + '">' + escaparHtml(modulo.modalidade) + '</h2>' +
+        '<p class="modalidade-contagem">' + contagem + (contagem === 1 ? " palpite" : " palpites") + '</p>' +
+      '</header>' +
+      modulo.eventos.map(function (grupo) { return eventoHTML(grupo, ed); }).join("") +
+      '</section>';
   }
 
   function eventoHTML(grupo, ed) {
@@ -2073,6 +2174,19 @@
     var alvo;
     if ((alvo = e.target.closest("[data-registar]"))) { abrirTalao(alvo.getAttribute("data-registar")); return; }
     if ((alvo = e.target.closest("[data-remover]"))) { removerAposta(alvo.getAttribute("data-remover")); return; }
+    if ((alvo = e.target.closest("[data-filtro-modalidade]"))) {
+      var modalidade = alvo.getAttribute("data-filtro-modalidade") || "";
+      definirModalidadeURL(modalidade);
+      render();
+      var botoesModalidade = el.conteudo.querySelectorAll("[data-filtro-modalidade]");
+      for (var i = 0; i < botoesModalidade.length; i++) {
+        if ((botoesModalidade[i].getAttribute("data-filtro-modalidade") || "") === modalidade) {
+          botoesModalidade[i].focus({ preventScroll: true });
+          break;
+        }
+      }
+      return;
+    }
     if ((alvo = e.target.closest("[data-filtro]"))) {
       filtroLivro = alvo.getAttribute("data-filtro");
       render();

@@ -27,6 +27,8 @@ test("carrega a edição publicada e mostra os palpites", async ({ page }) => {
   await expect(page.locator(".palpite-mercado")).toHaveText("Resultado Final");
   await expect(page.getByRole("button", { name: "Registar no talão" })).toBeVisible();
   await expect(page.locator("#faixa-copia")).toBeHidden();
+  await expect(page.locator(".palpites-filtros")).toHaveCount(0);
+  await expect(page.locator(".modalidade")).toHaveCount(0);
 
   const pedidoEdicoes = mock.estado.pedidos.find(function (p) {
     return p.metodo === "GET" && p.caminho === "/rest/v1/editions";
@@ -59,6 +61,82 @@ test("agrupa vários palpites do mesmo evento sem repetir o evento", async ({ pa
   await expect(page.locator(".evento .palpite-mercado")).toHaveText(["Resultado Final", "Total de Golos"]);
   await expect(page.locator(".evento-contagem")).toHaveText("2 palpites");
   await expect(page.getByRole("button", { name: "Registar no talão" })).toHaveCount(2);
+});
+
+test("agrupa por modalidade, filtra e guarda a modalidade no URL partilhável", async ({ page }) => {
+  const mock = criarMock();
+  const edicao = mock.estado.edicoes[0];
+  const base = edicao.tips[0];
+  function acrescentar(id, modalidade, competicao, evento, mercado, selecao) {
+    const tip = JSON.parse(JSON.stringify(base));
+    tip.id = id;
+    tip.destaque = false;
+    tip.modalidade = modalidade;
+    tip.competicao = competicao;
+    tip.evento = evento;
+    tip.mercado = mercado;
+    tip.selecao = selecao;
+    tip.tese = "Tese de " + modalidade + ".";
+    edicao.tips.push(tip);
+  }
+  acrescentar("051", "Futebol", "Premier League", "Arsenal - Liverpool", "Ambas Marcam", "Sim");
+  acrescentar("052", "NBA", "NBA", "Lakers - Celtics", "Total de Pontos", "Mais de 220,5");
+  acrescentar("053", "Ténis", "ATP", "Alcaraz - Sinner", "Vencedor do Encontro", "Jogador 1");
+
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+
+  await expect(page.locator(".palpites-filtros")).toBeVisible();
+  await expect(page.locator(".modalidade")).toHaveCount(3);
+  await expect(page.locator(".modalidade-titulo")).toHaveText(["Futebol", "NBA", "Ténis"]);
+  await expect(page.locator(".modalidade-contagem")).toHaveText(["2 palpites", "1 palpite", "1 palpite"]);
+  await expect(page.locator(".evento:visible")).toHaveCount(4);
+  await expect(page.locator(".palpite:visible")).toHaveCount(4);
+  await expect(page.locator('[data-filtro-modalidade=""]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-filtro-modalidade="Ténis"] sup')).toHaveText("1");
+  expect(new URL(page.url()).searchParams.get("modalidade")).toBeNull();
+
+  await page.locator('[data-filtro-modalidade="Ténis"]').click();
+  await expect(page.locator(".modalidade:visible")).toHaveCount(1);
+  await expect(page.locator(".modalidade:visible .modalidade-titulo")).toHaveText("Ténis");
+  await expect(page.locator(".evento:visible")).toHaveCount(1);
+  await expect(page.locator(".evento:visible .palpite-evento")).toHaveText("Alcaraz - Sinner");
+  await expect(page.locator(".palpite:visible")).toHaveCount(1);
+  await expect(page.locator('[data-filtro-modalidade="Ténis"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-filtro-modalidade=""]')).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator('[data-filtro-modalidade="Ténis"]')).toBeFocused();
+  expect(new URL(page.url()).searchParams.get("modalidade")).toBe("Ténis");
+
+  await page.reload();
+  await expect(page.locator(".modalidade:visible")).toHaveCount(1);
+  await expect(page.locator(".modalidade:visible .modalidade-titulo")).toHaveText("Ténis");
+  await expect(page.locator('[data-filtro-modalidade="Ténis"]')).toHaveAttribute("aria-pressed", "true");
+
+  await page.locator('[data-filtro-modalidade=""]').click();
+  await expect(page.locator(".modalidade:visible")).toHaveCount(3);
+  await expect(page.locator(".evento:visible")).toHaveCount(4);
+  await expect(page.locator('[data-filtro-modalidade=""]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-filtro-modalidade=""]')).toBeFocused();
+  expect(new URL(page.url()).searchParams.get("modalidade")).toBeNull();
+
+  await page.goto("/index.html?modalidade=NBA#/hoje");
+  await expect(page.locator(".modalidade:visible")).toHaveCount(1);
+  await expect(page.locator(".modalidade:visible .modalidade-titulo")).toHaveText("NBA");
+  await expect(page.locator(".evento:visible .palpite-evento")).toHaveText("Lakers - Celtics");
+  await expect(page.locator('[data-filtro-modalidade="NBA"]')).toHaveAttribute("aria-pressed", "true");
+
+  await page.goto("/index.html?modalidade=Inexistente#/hoje");
+  await expect(page.locator(".modalidade:visible")).toHaveCount(3);
+  await expect(page.locator('[data-filtro-modalidade=""]')).toHaveAttribute("aria-pressed", "true");
+
+  await page.goto("/index.html?modalidade=" + encodeURIComponent("Ténis") + "#/hoje");
+  await expect(page.locator(".modalidade:visible")).toHaveCount(1);
+  await page.emulateMedia({ media: "print" });
+  const displayImpressao = await page.locator(".modalidade").evaluateAll(function (els) {
+    return els.map(function (el) { return getComputedStyle(el).display; });
+  });
+  expect(displayImpressao.every(function (valor) { return valor !== "none"; })).toBe(true);
+  await page.emulateMedia({ media: "screen" });
 });
 
 test("palpite em destaque e palpite normal têm a mesma tipografia e grelha", async ({ page }) => {

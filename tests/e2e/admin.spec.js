@@ -572,3 +572,41 @@ test("adiciona novo evento separado e remover o último palpite remove o evento"
   await expect(blocos).toHaveCount(1);
   expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(0);
 });
+
+test("pré-visualização agrupa por modalidade e filtra sem alterar o URL", async ({ page }) => {
+  await abrirAdmin(page, "token-owner");
+  await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })
+    .getByRole("button", { name: "Editar / liquidar" }).click();
+
+  await page.getByRole("button", { name: "Adicionar novo evento" }).click();
+  const eventos = page.locator("#admin-palpites [data-evento-grupo]");
+  await expect(eventos).toHaveCount(2);
+  const novo = eventos.nth(1);
+  await novo.locator('[data-campo="modalidade"]').selectOption("Ténis");
+  await novo.locator('[data-campo="competicao"]').selectOption("ATP");
+  await novo.locator('[data-campo="evento"]').fill("Alcaraz - Sinner");
+  await novo.locator('[data-campo="evento"]').blur();
+  await novo.locator('[data-campo="mercado"]').selectOption("Vencedor do Encontro");
+  await novo.locator('[data-campo="selecao"]').fill("Jogador 1");
+  await novo.locator('[data-campo="odd"]').fill("1.80");
+  await novo.locator('[data-campo="tese"]').fill("Tese de ténis.");
+
+  await page.getByRole("button", { name: "Pré-visualizar como leitor" }).click();
+  const preview = page.locator("#dialogo-preview");
+  await expect(preview.locator(".palpites-filtros")).toBeVisible();
+  await expect(preview.locator(".modalidade")).toHaveCount(2);
+  await expect(preview.locator(".modalidade-titulo")).toHaveText(["Futebol", "Ténis"]);
+  await expect(preview.locator(".evento:visible")).toHaveCount(2);
+
+  await preview.locator('[data-preview-modalidade="Ténis"]').click();
+  await expect(preview.locator(".modalidade:visible")).toHaveCount(1);
+  await expect(preview.locator(".modalidade:visible .modalidade-titulo")).toHaveText("Ténis");
+  await expect(preview.locator(".evento:visible .palpite-evento")).toHaveText("Alcaraz – Sinner");
+  await expect(preview.locator('[data-preview-modalidade="Ténis"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(preview.locator('[data-preview-modalidade="Ténis"]')).toBeFocused();
+  expect(new URL(page.url()).searchParams.get("modalidade")).toBeNull();
+
+  await preview.locator('[data-preview-modalidade=""]').click();
+  await expect(preview.locator(".modalidade:visible")).toHaveCount(2);
+  await expect(preview.locator(".evento:visible")).toHaveCount(2);
+});
