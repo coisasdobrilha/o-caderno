@@ -1467,7 +1467,7 @@
   }
 
   function marcarErrosEvento(dados) {
-    var blocos = document.querySelectorAll("[data-palpite]");
+    var blocos = document.querySelectorAll("#admin-palpites [data-palpite]");
     dados.tips.forEach(function (t, i) {
       var bloco = blocos[i];
       if (!bloco) return;
@@ -1476,19 +1476,96 @@
     });
   }
 
+  function resumoPalpiteTexto(t) {
+    var partes = [];
+    if (t.destaque) partes.push("Destaque");
+    if (t.evento) partes.push(t.evento);
+    if (t.selecao) partes.push(t.selecao);
+    if (t.odd) partes.push("odd " + t.odd);
+    if (t.estado) partes.push(NOMES_ESTADO[t.estado] || t.estado);
+    return partes.length ? partes.join(" · ") : "Sem dados ainda";
+  }
+
+  function atualizarResumoPalpite(bloco) {
+    var alvo = bloco.querySelector("[data-palpite-resumo]");
+    if (!alvo) return;
+    function valor(nome) {
+      var c = bloco.querySelector('[data-campo="' + nome + '"]');
+      return c ? c.value.trim() : "";
+    }
+    var destaque = bloco.querySelector('[data-campo="destaque"]');
+    alvo.textContent = resumoPalpiteTexto({
+      destaque: !!(destaque && destaque.checked),
+      evento: valor("evento"),
+      selecao: valor("selecao"),
+      odd: valor("odd"),
+      estado: valor("estado")
+    });
+  }
+
+  function definirPalpiteAberto(bloco, rolar) {
+    var blocos = document.querySelectorAll("#admin-palpites [data-palpite]");
+    Array.prototype.forEach.call(blocos, function (b) {
+      var aberto = b === bloco;
+      b.classList.toggle("admin-palpite--aberto", aberto);
+      var botao = b.querySelector("[data-alternar-palpite]");
+      if (botao) botao.setAttribute("aria-expanded", aberto ? "true" : "false");
+      var corpo = b.querySelector("[data-palpite-corpo]");
+      if (corpo) corpo.hidden = !aberto;
+      var alternar = b.querySelector("[data-palpite-alternar]");
+      if (alternar) alternar.textContent = aberto ? "Fechar" : "Editar";
+    });
+    if (bloco && rolar && bloco.scrollIntoView) bloco.scrollIntoView({ block: "nearest" });
+  }
+
+  function palpiteInvalido(t) {
+    if (!t || !t.id || !/^[A-Za-z0-9._-]+$/.test(t.id)) return true;
+    if (!t.modalidade || !t.competicao) return true;
+    if (!VALIDACAO.validarEvento(t.modalidade, t.evento).ok) return true;
+    if (!t.mercado || !t.selecao || !t.tese) return true;
+    if (!(Number(t.unidades) > 0)) return true;
+    if (!(Number(t.odd) >= 1.01)) return true;
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t.horaRef)) return true;
+    if (RISCOS.indexOf(t.risco) === -1) return true;
+    if (ESTADOS.indexOf(t.estado) === -1) return true;
+    return false;
+  }
+
+  function abrirPrimeiroPalpiteComErro(dados) {
+    var blocos = document.querySelectorAll("#admin-palpites [data-palpite]");
+    if (!blocos.length) return;
+    var alvo = blocos[0];
+    for (var i = 0; i < blocos.length; i++) {
+      var temErroEvento = blocos[i].querySelector("[data-erro-evento]:not([hidden])");
+      if ((dados.tips[i] && palpiteInvalido(dados.tips[i])) || temErroEvento) {
+        alvo = blocos[i];
+        break;
+      }
+    }
+    definirPalpiteAberto(alvo, true);
+    if (alvo.scrollIntoView) alvo.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
   function tipFormHTML(tip) {
     var modalidade = modalidadeDe(tip);
     var mercados = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidade) : [];
     var dicaEvento = VALIDACAO.dicaEvento(modalidade);
     var placeholderEvento = VALIDACAO.placeholderEvento(modalidade);
     var selecoes = CATALOGO.selecoesDe ? CATALOGO.selecoesDe(tip.mercado) : [];
-    var idDatalistSelecoes = "selecoes-mercado-" + (++sequenciaDatalist);
+    var seqPalpite = ++sequenciaDatalist;
+    var idDatalistSelecoes = "selecoes-mercado-" + seqPalpite;
+    var idCorpoPalpite = "palpite-corpo-" + seqPalpite;
     return '' +
       '<article class="admin-palpite" data-palpite>' +
         '<header class="admin-palpite-topo">' +
-          '<span class="kicker kicker--acento">Palpite <span data-palpite-numero>' + esc(tip.id || "—") + '</span></span>' +
+          '<button class="admin-palpite-resumo" type="button" data-alternar-palpite aria-expanded="false" aria-controls="' + idCorpoPalpite + '">' +
+            '<span class="kicker kicker--acento">Palpite <span data-palpite-numero>' + esc(tip.id || "—") + '</span></span>' +
+            '<span class="admin-palpite-resumo-texto" data-palpite-resumo>' + esc(resumoPalpiteTexto(tip)) + '</span>' +
+            '<span class="admin-palpite-alternar" data-palpite-alternar>Editar</span>' +
+          '</button>' +
           '<button class="botao botao--texto" type="button" data-remover-palpite>Remover</button>' +
         '</header>' +
+        '<div class="admin-palpite-corpo" id="' + idCorpoPalpite + '" data-palpite-corpo>' +
         '<div class="admin-grelha admin-grelha--3">' +
           '<div class="campo"><label>ID (automático)</label><input data-campo="id" type="text" required maxlength="20" value="' + esc(tip.id) + '" readonly></div>' +
           '<div class="campo"><label>Unidades (u)</label><input data-campo="unidades" type="number" step="0.01" min="0.01" required value="' + esc(tip.unidades) + '"></div>' +
@@ -1511,6 +1588,7 @@
         '<div class="campo"><div class="campo-topo"><label>Tese</label><button class="botao botao--texto campo-sugerir" type="button" data-sugerir-tese>Sugerir estrutura</button></div><textarea data-campo="tese" rows="4" required placeholder="Porque é que este palpite faz sentido?">' + esc(tip.tese) + '</textarea>' +
           '<span class="campo-ajuda">Checklist rápido: forma recente · confronto direto · ausências/lesões · motivação · valor da odd face ao risco.</span></div>' +
         '<div class="campo"><label>Nota de estado (opcional — aparece por baixo do palpite)</label><textarea data-campo="notaEstado" rows="2" placeholder="Resultado final: … Palpite ganho.">' + esc(tip.notaEstado) + '</textarea></div>' +
+        '</div>' +
       '</article>';
   }
 
@@ -1615,6 +1693,8 @@
     if (vista === "editor") {
       atualizarBotaoPublicar();
       atualizarEstadoFormulario();
+      var primeiroPalpite = document.querySelector("#admin-palpites [data-palpite]");
+      if (primeiroPalpite) definirPalpiteAberto(primeiroPalpite, false);
     }
   }
 
@@ -1896,9 +1976,10 @@
       adicionandoPalpite = false;
       if (!document.getElementById("form-editor")) return;
       render();
-      var blocos = document.querySelectorAll("[data-palpite]");
+      var blocos = document.querySelectorAll("#admin-palpites [data-palpite]");
       if (blocos.length) {
         var ultimo = blocos[blocos.length - 1];
+        definirPalpiteAberto(ultimo, false);
         var foco = ultimo.querySelector('[data-campo="modalidade"]');
         if (foco) foco.focus({ preventScroll: false });
       }
@@ -2005,6 +2086,7 @@
     if (erros.length) {
       marcarErrosEvento(dados);
       mostrarErroEditor("Não foi possível " + acao + ": " + erros.join(" "));
+      abrirPrimeiroPalpiteComErro(dados);
       return;
     }
     var numero = dados.numero;
@@ -3444,6 +3526,14 @@
     if ((alvo = e.target.closest("[data-publicar-agora]"))) { publicarAgora(alvo.getAttribute("data-publicar-agora")); return; }
     if ((alvo = e.target.closest("[data-cancelar-agendamento]"))) { cancelarAgendamento(alvo.getAttribute("data-cancelar-agendamento")); return; }
     if (e.target.closest("[data-adicionar-palpite]")) { adicionarPalpite(); return; }
+    if ((alvo = e.target.closest("[data-alternar-palpite]"))) {
+      var blocoPalpiteAlvo = alvo.closest("[data-palpite]");
+      if (blocoPalpiteAlvo) {
+        if (blocoPalpiteAlvo.classList.contains("admin-palpite--aberto")) definirPalpiteAberto(null, false);
+        else definirPalpiteAberto(blocoPalpiteAlvo, true);
+      }
+      return;
+    }
     if ((alvo = e.target.closest("[data-remover-palpite]"))) { removerPalpite(alvo.closest("[data-palpite]")); return; }
     if ((alvo = e.target.closest("[data-guardar]"))) {
       var modo = alvo.getAttribute("data-guardar");
@@ -3473,7 +3563,10 @@
   el.admin.addEventListener("focusout", function (e) {
     if (!e.target || !e.target.getAttribute || e.target.getAttribute("data-campo") !== "evento") return;
     var bloco = e.target.closest ? e.target.closest("[data-palpite]") : null;
-    if (bloco) validarEventoBloco(bloco, true, true);
+    if (bloco) {
+      validarEventoBloco(bloco, true, true);
+      atualizarResumoPalpite(bloco);
+    }
     if (vista === "editor") atualizarEstadoFormulario();
   });
 
@@ -3481,6 +3574,7 @@
     if (e.target && e.target.getAttribute) {
       var campoCatalogo = e.target.getAttribute("data-campo");
       var blocoPalpite = e.target.closest ? e.target.closest("[data-palpite]") : null;
+      if (blocoPalpite) atualizarResumoPalpite(blocoPalpite);
       if (blocoPalpite && campoCatalogo === "modalidade") {
         atualizarCatalogoModalidade(blocoPalpite);
       } else if (blocoPalpite && (campoCatalogo === "competicao" || campoCatalogo === "mercado")) {
@@ -3507,6 +3601,8 @@
 
   el.admin.addEventListener("input", function (e) {
     if (!e.target || !e.target.getAttribute) return;
+    var blocoResumo = e.target.closest ? e.target.closest("[data-palpite]") : null;
+    if (blocoResumo) atualizarResumoPalpite(blocoResumo);
     if (e.target.id === "conteudo-confirmacao") {
       pConteudo.confirmacao = e.target.value;
       var btnConteudo = document.getElementById("conteudo-importar");

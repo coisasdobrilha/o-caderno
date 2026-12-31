@@ -376,6 +376,47 @@ test("sugere manchete, intro e estrutura da tese junto aos respetivos campos", a
   );
 });
 
+test("palpites abrem em acordeão, com resumo e foco no novo ou no que tem erro", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-owner");
+  await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })
+    .getByRole("button", { name: "Editar / liquidar" }).click();
+
+  const blocos = page.locator("#admin-palpites [data-palpite]");
+  await expect(blocos).toHaveCount(1);
+  const primeiro = blocos.nth(0);
+  await expect(primeiro).toHaveClass(/admin-palpite--aberto/);
+  await expect(primeiro.locator("[data-palpite-resumo]")).toHaveText(
+    "Destaque · Newcastle – Manchester City · Manchester City · odd 1.88 · Em aberto"
+  );
+  await expect(primeiro.locator("[data-palpite-corpo]")).toBeVisible();
+  await expect(primeiro.locator("[data-alternar-palpite]")).toHaveAttribute("aria-expanded", "true");
+
+  await page.getByRole("button", { name: "Adicionar palpite" }).click();
+  await expect(blocos).toHaveCount(2);
+  const segundo = blocos.nth(1);
+  await expect(primeiro).not.toHaveClass(/admin-palpite--aberto/);
+  await expect(primeiro.locator("[data-palpite-corpo]")).toBeHidden();
+  await expect(primeiro.locator("[data-alternar-palpite]")).toHaveAttribute("aria-expanded", "false");
+  await expect(segundo).toHaveClass(/admin-palpite--aberto/);
+  await expect(segundo.locator("[data-palpite-corpo]")).toBeVisible();
+  await expect(segundo.locator('[data-campo="modalidade"]')).toBeFocused();
+
+  await segundo.locator('[data-campo="evento"]').fill("Casa - Fora");
+  await segundo.locator('[data-campo="evento"]').blur();
+  await expect(segundo.locator("[data-palpite-resumo]")).toContainText("Casa – Fora");
+
+  await primeiro.locator("[data-alternar-palpite]").click();
+  await expect(primeiro).toHaveClass(/admin-palpite--aberto/);
+  await expect(segundo.locator("[data-palpite-corpo]")).toBeHidden();
+
+  await page.getByRole("button", { name: "Guardar alterações (site atualiza já)" }).click();
+  await expect(page.locator("#admin-erro-editor")).toContainText("Não foi possível guardar as alterações");
+  await expect(segundo).toHaveClass(/admin-palpite--aberto/);
+  await expect(segundo.locator("[data-palpite-corpo]")).toBeVisible();
+  await expect(primeiro.locator("[data-palpite-corpo]")).toBeHidden();
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(0);
+});
+
 test("erro de publicação explica o que falta e mantém o formulário", async ({ page }) => {
   const mock = await abrirAdmin(page, "token-tipster");
 
