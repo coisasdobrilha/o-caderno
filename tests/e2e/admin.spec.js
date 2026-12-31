@@ -382,16 +382,19 @@ test("palpites abrem em acordeão, com resumo e foco no novo ou no que tem erro"
     .getByRole("button", { name: "Editar / liquidar" }).click();
 
   const blocos = page.locator("#admin-palpites [data-palpite]");
+  const eventos = page.locator("#admin-palpites [data-evento-grupo]");
+  await expect(eventos).toHaveCount(1);
   await expect(blocos).toHaveCount(1);
   const primeiro = blocos.nth(0);
   await expect(primeiro).toHaveClass(/admin-palpite--aberto/);
   await expect(primeiro.locator("[data-palpite-resumo]")).toHaveText(
-    "Destaque · Newcastle – Manchester City · Manchester City · odd 1.88 · Em aberto"
+    "Destaque · Manchester City · Resultado Final · odd 1.88 · Em aberto"
   );
   await expect(primeiro.locator("[data-palpite-corpo]")).toBeVisible();
   await expect(primeiro.locator("[data-alternar-palpite]")).toHaveAttribute("aria-expanded", "true");
 
-  await page.getByRole("button", { name: "Adicionar palpite" }).click();
+  await page.getByRole("button", { name: "Adicionar palpite neste evento" }).click();
+  await expect(eventos).toHaveCount(1);
   await expect(blocos).toHaveCount(2);
   const segundo = blocos.nth(1);
   await expect(primeiro).not.toHaveClass(/admin-palpite--aberto/);
@@ -399,11 +402,11 @@ test("palpites abrem em acordeão, com resumo e foco no novo ou no que tem erro"
   await expect(primeiro.locator("[data-alternar-palpite]")).toHaveAttribute("aria-expanded", "false");
   await expect(segundo).toHaveClass(/admin-palpite--aberto/);
   await expect(segundo.locator("[data-palpite-corpo]")).toBeVisible();
-  await expect(segundo.locator('[data-campo="modalidade"]')).toBeFocused();
+  await expect(segundo.locator('[data-campo="mercado"]')).toBeFocused();
+  await expect(page.locator('#admin-palpites [data-campo="evento"]')).toHaveCount(1);
 
-  await segundo.locator('[data-campo="evento"]').fill("Casa - Fora");
-  await segundo.locator('[data-campo="evento"]').blur();
-  await expect(segundo.locator("[data-palpite-resumo]")).toContainText("Casa – Fora");
+  await segundo.locator('[data-campo="selecao"]').fill("Casa");
+  await expect(segundo.locator("[data-palpite-resumo]")).toContainText("Casa");
 
   await primeiro.locator("[data-alternar-palpite]").click();
   await expect(primeiro).toHaveClass(/admin-palpite--aberto/);
@@ -475,5 +478,88 @@ test("erro de evento aparece junto ao campo e impede guardar", async ({ page }) 
   await page.getByRole("button", { name: "Guardar rascunho" }).click();
   await expect(page.locator("[data-erro-evento]")).toContainText('formato "Equipa A – Equipa B"');
   await expect(page.locator("#admin-erro-editor")).toContainText("formato");
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(0);
+});
+
+test("agrupa palpites no mesmo evento, avisa repetidos e grava o evento comum", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-owner");
+  await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })
+    .getByRole("button", { name: "Editar / liquidar" }).click();
+
+  const eventos = page.locator("#admin-palpites [data-evento-grupo]");
+  const blocos = page.locator("#admin-palpites [data-palpite]");
+  await expect(eventos).toHaveCount(1);
+  await expect(eventos.first().locator('[data-campo="modalidade"]')).toHaveValue("Futebol");
+  await expect(eventos.first().locator('[data-campo="competicao"]')).toHaveValue("Premier League");
+  await expect(eventos.first().locator('[data-campo="evento"]')).toHaveValue("Newcastle – Manchester City");
+
+  await eventos.first().getByRole("button", { name: "Adicionar palpite neste evento" }).click();
+  await expect(eventos).toHaveCount(1);
+  await expect(blocos).toHaveCount(2);
+  const segundo = blocos.nth(1);
+  await segundo.locator('[data-campo="mercado"]').selectOption("Resultado Final");
+  await segundo.locator('[data-campo="selecao"]').fill("Manchester City");
+  await segundo.locator('[data-campo="odd"]').fill("1.95");
+  await segundo.locator('[data-campo="tese"]').fill("Segunda entrada no mesmo jogo.");
+
+  await expect(segundo.locator("[data-aviso-duplicado-topo]")).toBeVisible();
+  await expect(segundo.locator("[data-aviso-duplicado]")).toContainText("mesmo mercado e seleção");
+  await expect(segundo.locator("[data-aviso-duplicado]")).toBeVisible();
+
+  const evento = eventos.first().locator('[data-campo="evento"]');
+  await evento.fill("Casa - Fora");
+  await evento.blur();
+  await expect(evento).toHaveValue("Casa – Fora");
+  await expect(eventos.first().locator("[data-evento-resumo]")).toContainText("Casa – Fora");
+  await expect(eventos.first().locator("[data-evento-resumo]")).toContainText("2 palpites");
+
+  await page.getByRole("button", { name: "Guardar alterações (site atualiza já)" }).click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(1);
+  const tips = mock.estado.rpcAdminGuardarEdicao[0].dados.tips;
+  expect(tips).toHaveLength(2);
+  expect(tips[0]).toMatchObject({ modalidade: "Futebol", competicao: "Premier League", evento: "Casa – Fora" });
+  expect(tips[1]).toMatchObject({
+    modalidade: "Futebol", competicao: "Premier League", evento: "Casa – Fora",
+    mercado: "Resultado Final", selecao: "Manchester City", odd_ref: 1.95
+  });
+
+  await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })
+    .getByRole("button", { name: "Editar / liquidar" }).click();
+  await expect(eventos).toHaveCount(1);
+  await expect(blocos).toHaveCount(2);
+  await expect(eventos.first().locator('[data-campo="evento"]')).toHaveValue("Casa – Fora");
+});
+
+test("adiciona novo evento separado e remover o último palpite remove o evento", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-owner");
+  await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })
+    .getByRole("button", { name: "Editar / liquidar" }).click();
+
+  const eventos = page.locator("#admin-palpites [data-evento-grupo]");
+  const blocos = page.locator("#admin-palpites [data-palpite]");
+  await expect(eventos).toHaveCount(1);
+
+  await eventos.first().getByRole("button", { name: "Adicionar palpite neste evento" }).click();
+  await expect(eventos).toHaveCount(1);
+  await expect(blocos).toHaveCount(2);
+  await blocos.nth(1).getByRole("button", { name: "Remover" }).click();
+  await expect(page.locator("#dialogo-acao")).toContainText("Remover este palpite do formulário?");
+  await page.locator("#dialogo-acao").getByRole("button", { name: "Remover" }).click();
+  await expect(eventos).toHaveCount(1);
+  await expect(blocos).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Adicionar novo evento" }).click();
+  await expect(eventos).toHaveCount(2);
+  await expect(blocos).toHaveCount(2);
+  const novoEvento = eventos.nth(1);
+  await expect(novoEvento.locator('[data-campo="modalidade"]')).toBeFocused();
+  await expect(novoEvento.locator("[data-evento-resumo]")).toContainText("1 palpite");
+
+  await novoEvento.getByRole("button", { name: "Remover" }).click();
+  await expect(page.locator("#dialogo-acao")).toContainText("o evento também sai do formulário");
+  await page.locator("#dialogo-acao").getByRole("button", { name: "Remover" }).click();
+  await expect(eventos).toHaveCount(1);
+  await expect(blocos).toHaveCount(1);
   expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(0);
 });

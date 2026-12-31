@@ -705,10 +705,61 @@
     });
   }
 
-  function novaTip(id, horaRef) {
+  var sequenciaGrupo = 0;
+
+  function novoGrupoId() {
+    sequenciaGrupo += 1;
+    return "grupo-" + sequenciaGrupo;
+  }
+
+  function chaveEvento(tip) {
+    return [
+      modalidadeDe(tip),
+      String(tip && tip.competicaoId || "").trim(),
+      String(tip && tip.competicao || "").trim(),
+      String(tip && tip.evento || "").trim()
+    ].join("|");
+  }
+
+  function atribuirGruposPorEvento(tips) {
+    var porChave = {};
+    return (tips || []).map(function (tip) {
+      var chave = chaveEvento(tip);
+      if (!porChave[chave]) porChave[chave] = novoGrupoId();
+      tip._grupo = porChave[chave];
+      return tip;
+    });
+  }
+
+  function agruparTips(tips) {
+    var grupos = [];
+    var porId = {};
+    (tips || []).forEach(function (tip) {
+      var id = tip._grupo || ("evento:" + chaveEvento(tip));
+      tip._grupo = id;
+      var grupo = porId[id];
+      if (!grupo) {
+        grupo = {
+          id: id,
+          modalidade: modalidadeDe(tip),
+          competicaoId: tip.competicaoId || "",
+          competicao: tip.competicao || "",
+          evento: tip.evento || "",
+          tips: []
+        };
+        porId[id] = grupo;
+        grupos.push(grupo);
+      }
+      grupo.tips.push(tip);
+    });
+    return grupos;
+  }
+
+  function novaTip(id, horaRef, grupoId) {
     return {
       id: id, destaque: false, unidades: "1", modalidade: "Futebol", competicaoId: "", competicao: "", evento: "", mercado: "", selecao: "",
-      odd: "", horaRef: horaRef || horaLisboa(), risco: "médio", tese: "", estado: "pendente", notaEstado: ""
+      odd: "", horaRef: horaRef || horaLisboa(), risco: "médio", tese: "", estado: "pendente", notaEstado: "",
+      _grupo: grupoId || novoGrupoId()
     };
   }
 
@@ -771,7 +822,7 @@
       publicado: !!ed.publicado,
       publicado_em: ed.publicado_em || null,
       agendarPara: estadoPublicacao(ed) === "agendada" ? isoParaInputLisboa(ed.publicado_em) : "",
-      tips: (ed.tips || []).map(function (t) {
+      tips: atribuirGruposPorEvento((ed.tips || []).map(function (t) {
         return {
           id: String(t.id), destaque: !!t.destaque, unidades: numTexto(t.unidades),
           modalidade: modalidadeDe(t),
@@ -780,7 +831,7 @@
           odd: numTexto(t.odd_ref), horaRef: t.hora_ref, risco: t.risco, tese: t.tese,
           estado: t.estado, notaEstado: t.nota_estado || ""
         };
-      }),
+      })),
       _novo: false,
       _versao: ed.atualizado_em || null
     };
@@ -1381,9 +1432,9 @@
     if (!bloco) return;
     var dados = lerFormulario();
     if (!dados) return;
-    var blocos = Array.prototype.slice.call(document.querySelectorAll("[data-palpite]"));
-    var indice = blocos.indexOf(bloco);
-    var tip = dados.tips[indice] || {};
+    var campoId = bloco.querySelector('[data-campo="id"]');
+    var id = campoId ? campoId.value.trim() : "";
+    var tip = dados.tips.find(function (t) { return t.id === id; }) || {};
     var campo = bloco.querySelector('[data-campo="tese"]');
     await aplicarSugestaoCampo(
       campo,
@@ -1393,13 +1444,13 @@
     );
   }
 
-  function atualizarCatalogoModalidade(bloco) {
-    var selModalidade = bloco.querySelector('[data-campo="modalidade"]');
+  function atualizarCatalogoModalidade(grupo) {
+    var selModalidade = grupo.querySelector('[data-campo="modalidade"]');
     if (!selModalidade) return;
     var modalidade = selModalidade.value;
 
-    var compSelect = bloco.querySelector('[data-campo="competicao"]');
-    var compOutro = bloco.querySelector('[data-campo="competicaoOutro"]');
+    var compSelect = grupo.querySelector('[data-campo="competicao"]');
+    var compOutro = grupo.querySelector('[data-campo="competicaoOutro"]');
     if (compSelect) {
       var tmpComp = document.createElement("div");
       tmpComp.innerHTML = campoCompeticaoHTML(modalidade, {});
@@ -1413,24 +1464,29 @@
     }
 
     var mercadoLista = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidade) : [];
-    var selectMercado = bloco.querySelector('[data-campo="mercado"]');
-    var outroMercado = bloco.querySelector('[data-campo="mercadoOutro"]');
-    if (selectMercado) {
-      var tmpMercado = document.createElement("div");
-      tmpMercado.innerHTML = campoCatalogoHTML("mercado", "Mercado", mercadoLista, "", "Resultado Final");
-      var novoMercado = tmpMercado.querySelector('[data-campo="mercado"]');
-      var novoOutroMercado = tmpMercado.querySelector('[data-campo="mercadoOutro"]');
-      if (novoMercado) selectMercado.innerHTML = novoMercado.innerHTML;
-      if (outroMercado && novoOutroMercado) {
-        outroMercado.value = "";
-        outroMercado.hidden = novoOutroMercado.hidden;
-        outroMercado.required = novoOutroMercado.required;
+    Array.prototype.forEach.call(grupo.querySelectorAll("[data-palpite]"), function (bloco) {
+      var selectMercado = bloco.querySelector('[data-campo="mercado"]');
+      var outroMercado = bloco.querySelector('[data-campo="mercadoOutro"]');
+      if (selectMercado) {
+        var tmpMercado = document.createElement("div");
+        tmpMercado.innerHTML = campoCatalogoHTML("mercado", "Mercado", mercadoLista, "", "Resultado Final");
+        var novoMercado = tmpMercado.querySelector('[data-campo="mercado"]');
+        var novoOutroMercado = tmpMercado.querySelector('[data-campo="mercadoOutro"]');
+        if (novoMercado) selectMercado.innerHTML = novoMercado.innerHTML;
+        if (outroMercado && novoOutroMercado) {
+          outroMercado.value = "";
+          outroMercado.hidden = novoOutroMercado.hidden;
+          outroMercado.required = novoOutroMercado.required;
+        }
       }
-    }
+      atualizarSelecoes(bloco);
+      atualizarResumoPalpite(bloco);
+    });
 
-    atualizarSelecoes(bloco);
-    atualizarAjudaEvento(bloco);
-    validarEventoBloco(bloco, false, false);
+    atualizarAjudaEvento(grupo);
+    validarEventoBloco(grupo, false, false);
+    atualizarResumoEvento(grupo);
+    atualizarAvisosDuplicados(grupo);
   }
 
   function atualizarAjudaEvento(bloco) {
@@ -1467,20 +1523,20 @@
   }
 
   function marcarErrosEvento(dados) {
-    var blocos = document.querySelectorAll("#admin-palpites [data-palpite]");
-    dados.tips.forEach(function (t, i) {
-      var bloco = blocos[i];
-      if (!bloco) return;
-      var res = VALIDACAO.validarEvento(t.modalidade, t.evento);
-      mostrarErroEvento(bloco, res.ok ? "" : res.erro);
+    var grupos = document.querySelectorAll("#admin-palpites [data-evento-grupo]");
+    Array.prototype.forEach.call(grupos, function (grupo) {
+      var sel = grupo.querySelector('[data-campo="modalidade"]');
+      var input = grupo.querySelector('[data-campo="evento"]');
+      var res = VALIDACAO.validarEvento(sel ? sel.value : "", input ? input.value : "");
+      mostrarErroEvento(grupo, res.ok ? "" : res.erro);
     });
   }
 
   function resumoPalpiteTexto(t) {
     var partes = [];
     if (t.destaque) partes.push("Destaque");
-    if (t.evento) partes.push(t.evento);
     if (t.selecao) partes.push(t.selecao);
+    if (t.mercado) partes.push(t.mercado);
     if (t.odd) partes.push("odd " + t.odd);
     if (t.estado) partes.push(NOMES_ESTADO[t.estado] || t.estado);
     return partes.length ? partes.join(" · ") : "Sem dados ainda";
@@ -1496,11 +1552,95 @@
     var destaque = bloco.querySelector('[data-campo="destaque"]');
     alvo.textContent = resumoPalpiteTexto({
       destaque: !!(destaque && destaque.checked),
-      evento: valor("evento"),
       selecao: valor("selecao"),
+      mercado: mercadoEscolhido(bloco),
       odd: valor("odd"),
       estado: valor("estado")
     });
+  }
+
+  function atualizarResumosDoGrupo(grupo) {
+    Array.prototype.forEach.call(grupo.querySelectorAll("[data-palpite]"), atualizarResumoPalpite);
+  }
+
+  function resumoEventoTexto(t) {
+    var partes = [];
+    if (t.modalidade) partes.push(t.modalidade);
+    if (t.competicao) partes.push(t.competicao);
+    partes.push(t.evento || "Sem evento");
+    partes.push(t.total + " " + (t.total === 1 ? "palpite" : "palpites"));
+    return partes.join(" · ");
+  }
+
+  function atualizarResumoEvento(grupo) {
+    var alvo = grupo.querySelector("[data-evento-resumo]");
+    if (!alvo) return;
+    var selModalidade = grupo.querySelector('[data-campo="modalidade"]');
+    var selComp = grupo.querySelector('[data-campo="competicao"]');
+    var compOutro = grupo.querySelector('[data-campo="competicaoOutro"]');
+    var evento = grupo.querySelector('[data-campo="evento"]');
+    var competicao = "";
+    if (selComp) {
+      if (selComp.value === VALOR_OUTRO) competicao = compOutro ? compOutro.value.trim() : "";
+      else competicao = selComp.value.trim();
+    }
+    alvo.textContent = resumoEventoTexto({
+      modalidade: selModalidade ? selModalidade.value.trim() : "",
+      competicao: competicao,
+      evento: evento ? evento.value.trim() : "",
+      total: grupo.querySelectorAll("[data-palpite]").length
+    });
+  }
+
+  function atualizarAvisosDuplicados(grupo) {
+    if (!grupo) return;
+    var blocos = Array.prototype.slice.call(grupo.querySelectorAll("[data-palpite]"));
+    var contagem = {};
+    var chaves = [];
+    blocos.forEach(function (bloco) {
+      var sel = bloco.querySelector('[data-campo="selecao"]');
+      var mercado = mercadoEscolhido(bloco);
+      var selecao = sel ? sel.value.trim() : "";
+      var chave = mercado && selecao ? normalizarTexto(mercado) + "|" + normalizarTexto(selecao) : "";
+      chaves.push(chave);
+      if (chave) contagem[chave] = (contagem[chave] || 0) + 1;
+    });
+    blocos.forEach(function (bloco, i) {
+      var repetido = !!chaves[i] && contagem[chaves[i]] > 1;
+      var aviso = bloco.querySelector("[data-aviso-duplicado]");
+      var avisoTopo = bloco.querySelector("[data-aviso-duplicado-topo]");
+      if (aviso) aviso.hidden = !repetido;
+      if (avisoTopo) avisoTopo.hidden = !repetido;
+    });
+  }
+
+  function lerCamposEvento(grupo) {
+    function campo(nome) { return grupo.querySelector('[data-campo="' + nome + '"]'); }
+    function campoCompeticao() {
+      var select = campo("competicao");
+      if (!select) return { id: "", nome: "" };
+      if (select.value === VALOR_OUTRO) {
+        var outro = campo("competicaoOutro");
+        return { id: "", nome: outro ? outro.value.trim() : "" };
+      }
+      var opcao = select.options[select.selectedIndex];
+      return {
+        id: opcao ? String(opcao.getAttribute("data-id") || "") : "",
+        nome: opcao ? String(opcao.getAttribute("data-nome") || select.value || "").trim() : select.value.trim()
+      };
+    }
+    var selModalidade = campo("modalidade");
+    var modalidade = selModalidade ? selModalidade.value.trim() : "";
+    var inputEvento = campo("evento");
+    var eventoBruto = inputEvento ? inputEvento.value.trim() : "";
+    var resEvento = VALIDACAO.validarEvento(modalidade, eventoBruto);
+    var competicaoEscolhida = campoCompeticao();
+    return {
+      modalidade: modalidade,
+      competicaoId: competicaoEscolhida.id,
+      competicao: competicaoEscolhida.nome,
+      evento: resEvento.ok ? resEvento.valor : eventoBruto
+    };
   }
 
   function definirPalpiteAberto(bloco, rolar) {
@@ -1536,7 +1676,8 @@
     if (!blocos.length) return;
     var alvo = blocos[0];
     for (var i = 0; i < blocos.length; i++) {
-      var temErroEvento = blocos[i].querySelector("[data-erro-evento]:not([hidden])");
+      var grupo = blocos[i].closest ? blocos[i].closest("[data-evento-grupo]") : null;
+      var temErroEvento = grupo && grupo.querySelector("[data-erro-evento]:not([hidden])");
       if ((dados.tips[i] && palpiteInvalido(dados.tips[i])) || temErroEvento) {
         alvo = blocos[i];
         break;
@@ -1547,20 +1688,18 @@
   }
 
   function tipFormHTML(tip) {
-    var modalidade = modalidadeDe(tip);
-    var mercados = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidade) : [];
-    var dicaEvento = VALIDACAO.dicaEvento(modalidade);
-    var placeholderEvento = VALIDACAO.placeholderEvento(modalidade);
+    var mercados = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidadeDe(tip)) : [];
     var selecoes = CATALOGO.selecoesDe ? CATALOGO.selecoesDe(tip.mercado) : [];
     var seqPalpite = ++sequenciaDatalist;
     var idDatalistSelecoes = "selecoes-mercado-" + seqPalpite;
     var idCorpoPalpite = "palpite-corpo-" + seqPalpite;
     return '' +
-      '<article class="admin-palpite" data-palpite>' +
+      '<article class="admin-palpite" data-palpite data-palpite-id="' + esc(tip.id || "") + '">' +
         '<header class="admin-palpite-topo">' +
           '<button class="admin-palpite-resumo" type="button" data-alternar-palpite aria-expanded="false" aria-controls="' + idCorpoPalpite + '">' +
             '<span class="kicker kicker--acento">Palpite <span data-palpite-numero>' + esc(tip.id || "—") + '</span></span>' +
             '<span class="admin-palpite-resumo-texto" data-palpite-resumo>' + esc(resumoPalpiteTexto(tip)) + '</span>' +
+            '<span class="admin-palpite-aviso-duplicado" data-aviso-duplicado-topo hidden>Repetido</span>' +
             '<span class="admin-palpite-alternar" data-palpite-alternar>Editar</span>' +
           '</button>' +
           '<button class="botao botao--texto" type="button" data-remover-palpite>Remover</button>' +
@@ -1572,14 +1711,10 @@
           '<div class="campo"><label>Odd de referência</label><input data-campo="odd" type="number" step="0.01" min="1.01" required value="' + esc(tip.odd) + '" placeholder="1.88"></div>' +
         '</div>' +
         '<div class="admin-grelha admin-grelha--2">' +
-          '<div class="campo"><label>Modalidade</label><select data-campo="modalidade" required>' + opcoesModalidade(modalidade) + '</select></div>' +
-          campoCompeticaoHTML(modalidade, tip) +
-          '<div class="campo"><label>Evento</label><input data-campo="evento" type="text" required maxlength="120" value="' + esc(tip.evento) + '" placeholder="' + esc(placeholderEvento) + '">' +
-            '<span class="campo-ajuda" data-ajuda-evento>' + esc(dicaEvento) + '</span>' +
-            '<span class="campo-erro" data-erro-evento role="alert" hidden></span></div>' +
           campoCatalogoHTML("mercado", "Mercado", mercados, tip.mercado, "Resultado Final") +
           '<div class="campo"><label>Seleção</label><input data-campo="selecao" type="text" required list="' + idDatalistSelecoes + '" autocomplete="off" value="' + esc(tip.selecao) + '" placeholder="Equipa ou mercado">' +
-            '<datalist id="' + idDatalistSelecoes + '" data-selecoes>' + opcoesDatalistHTML(selecoes) + '</datalist></div>' +
+            '<datalist id="' + idDatalistSelecoes + '" data-selecoes>' + opcoesDatalistHTML(selecoes) + '</datalist>' +
+            '<span class="campo-aviso" data-aviso-duplicado hidden>Já existe neste evento um palpite com o mesmo mercado e seleção. Podes guardar na mesma.</span></div>' +
           '<div class="campo"><label>Risco</label><select data-campo="risco">' + opcoesHTML(RISCOS, tip.risco, NOMES_RISCO) + '</select></div>' +
           '<div class="campo"><label>Hora da odd</label><input data-campo="horaRef" type="time" required value="' + esc(tip.horaRef) + '"></div>' +
           '<div class="campo"><label>Estado</label><select data-campo="estado">' + opcoesHTML(ESTADOS, tip.estado, NOMES_ESTADO) + '</select></div>' +
@@ -1590,6 +1725,30 @@
         '<div class="campo"><label>Nota de estado (opcional — aparece por baixo do palpite)</label><textarea data-campo="notaEstado" rows="2" placeholder="Resultado final: … Palpite ganho.">' + esc(tip.notaEstado) + '</textarea></div>' +
         '</div>' +
       '</article>';
+  }
+
+  function eventoGrupoHTML(grupo) {
+    var modalidade = grupo.modalidade || "Futebol";
+    var dicaEvento = VALIDACAO.dicaEvento(modalidade);
+    var placeholderEvento = VALIDACAO.placeholderEvento(modalidade);
+    return '' +
+      '<section class="admin-evento" data-evento-grupo="' + esc(grupo.id) + '">' +
+        '<header class="admin-evento-topo">' +
+          '<span class="kicker kicker--acento">Evento</span>' +
+          '<span class="admin-evento-resumo" data-evento-resumo>' +
+            esc(resumoEventoTexto({ modalidade: modalidade, competicao: grupo.competicao || "", evento: grupo.evento || "", total: grupo.tips.length })) +
+          '</span>' +
+        '</header>' +
+        '<div class="admin-evento-campos admin-grelha admin-grelha--3">' +
+          '<div class="campo"><label>Modalidade</label><select data-campo="modalidade" required>' + opcoesModalidade(modalidade) + '</select></div>' +
+          campoCompeticaoHTML(modalidade, { competicaoId: grupo.competicaoId, competicao: grupo.competicao }) +
+          '<div class="campo"><label>Evento</label><input data-campo="evento" type="text" required maxlength="120" value="' + esc(grupo.evento) + '" placeholder="' + esc(placeholderEvento) + '">' +
+            '<span class="campo-ajuda" data-ajuda-evento>' + esc(dicaEvento) + '</span>' +
+            '<span class="campo-erro" data-erro-evento role="alert" hidden></span></div>' +
+        '</div>' +
+        '<div class="admin-evento-palpites">' + grupo.tips.map(tipFormHTML).join("") + '</div>' +
+        '<div class="admin-evento-acoes"><button class="botao botao--texto" type="button" data-adicionar-palpite-no-evento>Adicionar palpite neste evento</button></div>' +
+      '</section>';
   }
 
   function htmlEditor() {
@@ -1669,10 +1828,10 @@
           '<div class="campo"><label for="ed-nota">Nota da edição (opcional)</label><textarea id="ed-nota" name="nota" rows="2">' + esc(r.nota) + '</textarea></div>' +
         '</div>' +
         '<div class="admin-secao-cabeca">' +
-          '<h2>Palpites</h2>' +
-          '<button class="botao" type="button" data-adicionar-palpite>Adicionar palpite</button>' +
+          '<h2>Eventos e palpites</h2>' +
+          '<button class="botao" type="button" data-adicionar-evento>Adicionar novo evento</button>' +
         '</div>' +
-        '<div id="admin-palpites">' + r.tips.map(tipFormHTML).join("") + '</div>' +
+        '<div id="admin-palpites">' + agruparTips(r.tips).map(eventoGrupoHTML).join("") + '</div>' +
         '<p class="erro" id="admin-erro-editor" role="alert"></p>' +
         '<p class="admin-estado-form" id="admin-estado-form" role="status" aria-live="polite"></p>' +
         '<div class="admin-acoes admin-acoes--fim">' + acoes + '</div>' +
@@ -1693,6 +1852,10 @@
     if (vista === "editor") {
       atualizarBotaoPublicar();
       atualizarEstadoFormulario();
+      document.querySelectorAll("#admin-palpites [data-evento-grupo]").forEach(function (grupo) {
+        atualizarResumoEvento(grupo);
+        atualizarAvisosDuplicados(grupo);
+      });
       var primeiroPalpite = document.querySelector("#admin-palpites [data-palpite]");
       if (primeiroPalpite) definirPalpiteAberto(primeiroPalpite, false);
     }
@@ -1851,51 +2014,39 @@
       return c ? c.value.trim() : "";
     }
     var tips = [];
-    form.querySelectorAll("[data-palpite]").forEach(function (bloco) {
-      function campo(nome) { return bloco.querySelector('[data-campo="' + nome + '"]'); }
-      function campoCatalogo(nome) {
-        var select = campo(nome);
-        if (!select) return "";
-        if (select.value === VALOR_OUTRO) {
-          var outro = campo(nome + "Outro");
-          return outro ? outro.value.trim() : "";
+    form.querySelectorAll("#admin-palpites [data-evento-grupo]").forEach(function (grupo) {
+      var ev = lerCamposEvento(grupo);
+      var grupoId = grupo.getAttribute("data-evento-grupo") || "";
+      grupo.querySelectorAll("[data-palpite]").forEach(function (bloco) {
+        function campo(nome) { return bloco.querySelector('[data-campo="' + nome + '"]'); }
+        function campoCatalogo(nome) {
+          var select = campo(nome);
+          if (!select) return "";
+          if (select.value === VALOR_OUTRO) {
+            var outro = campo(nome + "Outro");
+            return outro ? outro.value.trim() : "";
+          }
+          return select.value.trim();
         }
-        return select.value.trim();
-      }
-      function campoCompeticao() {
-        var select = campo("competicao");
-        if (!select) return { id: "", nome: "" };
-        if (select.value === VALOR_OUTRO) {
-          var outro = campo("competicaoOutro");
-          return { id: "", nome: outro ? outro.value.trim() : "" };
-        }
-        var opcao = select.options[select.selectedIndex];
-        return {
-          id: opcao ? String(opcao.getAttribute("data-id") || "") : "",
-          nome: opcao ? String(opcao.getAttribute("data-nome") || select.value || "").trim() : select.value.trim()
-        };
-      }
-      var destaque = campo("destaque");
-      var modalidade = campo("modalidade") ? campo("modalidade").value.trim() : "";
-      var eventoBruto = campo("evento").value.trim();
-      var resEvento = VALIDACAO.validarEvento(modalidade, eventoBruto);
-      var competicaoEscolhida = campoCompeticao();
-      tips.push({
-        id: campo("id").value.trim(),
-        destaque: !!(destaque && destaque.checked),
-        unidades: campo("unidades").value.trim(),
-        modalidade: modalidade,
-        competicaoId: competicaoEscolhida.id,
-        competicao: competicaoEscolhida.nome,
-        evento: resEvento.ok ? resEvento.valor : eventoBruto,
-        mercado: campoCatalogo("mercado"),
-        selecao: campo("selecao").value.trim(),
-        odd: campo("odd").value.trim(),
-        horaRef: campo("horaRef").value.trim(),
-        risco: campo("risco").value,
-        tese: campo("tese").value.trim(),
-        estado: campo("estado").value,
-        notaEstado: campo("notaEstado").value.trim()
+        var destaque = campo("destaque");
+        tips.push({
+          id: campo("id").value.trim(),
+          destaque: !!(destaque && destaque.checked),
+          unidades: campo("unidades").value.trim(),
+          modalidade: ev.modalidade,
+          competicaoId: ev.competicaoId,
+          competicao: ev.competicao,
+          evento: ev.evento,
+          mercado: campoCatalogo("mercado"),
+          selecao: campo("selecao").value.trim(),
+          odd: campo("odd").value.trim(),
+          horaRef: campo("horaRef").value.trim(),
+          risco: campo("risco").value,
+          tese: campo("tese").value.trim(),
+          estado: campo("estado").value,
+          notaEstado: campo("notaEstado").value.trim(),
+          _grupo: grupoId
+        });
       });
     });
     return {
@@ -1963,7 +2114,16 @@
 
   /* ---------- Ações ---------- */
 
-  async function adicionarPalpite() {
+  function blocoPalpitePorId(id) {
+    var blocos = document.querySelectorAll("#admin-palpites [data-palpite]");
+    for (var i = 0; i < blocos.length; i++) {
+      var campoId = blocos[i].querySelector('[data-campo="id"]');
+      if (campoId && campoId.value.trim() === id) return blocos[i];
+    }
+    return null;
+  }
+
+  async function adicionarPalpite(grupo) {
     if (adicionandoPalpite) return;
     var dados = lerFormulario();
     if (!dados) return;
@@ -1971,16 +2131,27 @@
     try {
       var novoId = String(await pedir("/rest/v1/rpc/proximo_id_palpite", { method: "POST", body: "{}" }) || "");
       if (!novoId) throw new Error("A base de dados não devolveu um ID.");
-      dados.tips.push(novaTip(novoId, dados.hora || horaLisboa()));
+      var grupoId = grupo ? grupo.getAttribute("data-evento-grupo") || "" : "";
+      var referencia = grupoId ? dados.tips.find(function (t) { return t._grupo === grupoId; }) : null;
+      var nova = novaTip(novoId, dados.hora || horaLisboa(), grupoId || undefined);
+      if (referencia) {
+        nova.modalidade = referencia.modalidade;
+        nova.competicaoId = referencia.competicaoId;
+        nova.competicao = referencia.competicao;
+        nova.evento = referencia.evento;
+        nova._grupo = referencia._grupo;
+      }
+      dados.tips.push(nova);
       rascunho = Object.assign({}, rascunho, dados, { tips: dados.tips });
       adicionandoPalpite = false;
       if (!document.getElementById("form-editor")) return;
       render();
-      var blocos = document.querySelectorAll("#admin-palpites [data-palpite]");
-      if (blocos.length) {
-        var ultimo = blocos[blocos.length - 1];
-        definirPalpiteAberto(ultimo, false);
-        var foco = ultimo.querySelector('[data-campo="modalidade"]');
+      var novoBloco = blocoPalpitePorId(novoId);
+      if (novoBloco) {
+        definirPalpiteAberto(novoBloco, true);
+        var foco = referencia
+          ? novoBloco.querySelector('[data-campo="mercado"]')
+          : (novoBloco.closest("[data-evento-grupo]") || novoBloco).querySelector('[data-campo="modalidade"]');
         if (foco) foco.focus({ preventScroll: false });
       }
     } catch (e) {
@@ -1992,10 +2163,15 @@
 
   async function removerPalpite(bloco) {
     if (!bloco) return;
-    if (!(await confirmar("Remover este palpite do formulário? Ao guardar, sai também da base de dados.", { titulo: "Remover palpite", confirmar: "Remover", perigo: true }))) return;
+    var grupo = bloco.closest ? bloco.closest("[data-evento-grupo]") : null;
+    var totalNoGrupo = grupo ? grupo.querySelectorAll("[data-palpite]").length : 1;
+    var aviso = totalNoGrupo === 1
+      ? "Remover este palpite? É o único deste evento, por isso o evento também sai do formulário. Ao guardar, sai também da base de dados."
+      : "Remover este palpite do formulário? Ao guardar, sai também da base de dados.";
+    if (!(await confirmar(aviso, { titulo: "Remover palpite", confirmar: "Remover", perigo: true }))) return;
     var dados = lerFormulario();
     if (!dados) return;
-    var blocos = Array.prototype.slice.call(document.querySelectorAll("[data-palpite]"));
+    var blocos = Array.prototype.slice.call(document.querySelectorAll("#admin-palpites [data-palpite]"));
     var indice = blocos.indexOf(bloco);
     if (indice === -1) return;
     dados.tips.splice(indice, 1);
@@ -3525,7 +3701,10 @@
     if ((alvo = e.target.closest("[data-despublicar]"))) { alternarPublicacao(alvo.getAttribute("data-despublicar"), false); return; }
     if ((alvo = e.target.closest("[data-publicar-agora]"))) { publicarAgora(alvo.getAttribute("data-publicar-agora")); return; }
     if ((alvo = e.target.closest("[data-cancelar-agendamento]"))) { cancelarAgendamento(alvo.getAttribute("data-cancelar-agendamento")); return; }
-    if (e.target.closest("[data-adicionar-palpite]")) { adicionarPalpite(); return; }
+    if (e.target.closest("[data-adicionar-evento]")) { adicionarPalpite(null); return; }
+    if (e.target.closest("[data-adicionar-palpite-no-evento]")) {
+      adicionarPalpite(e.target.closest("[data-evento-grupo]")); return;
+    }
     if ((alvo = e.target.closest("[data-alternar-palpite]"))) {
       var blocoPalpiteAlvo = alvo.closest("[data-palpite]");
       if (blocoPalpiteAlvo) {
@@ -3562,10 +3741,10 @@
 
   el.admin.addEventListener("focusout", function (e) {
     if (!e.target || !e.target.getAttribute || e.target.getAttribute("data-campo") !== "evento") return;
-    var bloco = e.target.closest ? e.target.closest("[data-palpite]") : null;
-    if (bloco) {
-      validarEventoBloco(bloco, true, true);
-      atualizarResumoPalpite(bloco);
+    var grupo = e.target.closest ? e.target.closest("[data-evento-grupo]") : null;
+    if (grupo) {
+      validarEventoBloco(grupo, true, true);
+      atualizarResumoEvento(grupo);
     }
     if (vista === "editor") atualizarEstadoFormulario();
   });
@@ -3573,13 +3752,22 @@
   el.admin.addEventListener("change", function (e) {
     if (e.target && e.target.getAttribute) {
       var campoCatalogo = e.target.getAttribute("data-campo");
+      var grupoEvento = e.target.closest ? e.target.closest("[data-evento-grupo]") : null;
       var blocoPalpite = e.target.closest ? e.target.closest("[data-palpite]") : null;
-      if (blocoPalpite) atualizarResumoPalpite(blocoPalpite);
-      if (blocoPalpite && campoCatalogo === "modalidade") {
-        atualizarCatalogoModalidade(blocoPalpite);
-      } else if (blocoPalpite && (campoCatalogo === "competicao" || campoCatalogo === "mercado")) {
-        atualizarCampoOutro(blocoPalpite, campoCatalogo);
-        if (campoCatalogo === "mercado") atualizarSelecoes(blocoPalpite);
+      if (blocoPalpite) {
+        atualizarResumoPalpite(blocoPalpite);
+        if (campoCatalogo === "mercado") {
+          atualizarCampoOutro(blocoPalpite, "mercado");
+          atualizarSelecoes(blocoPalpite);
+        }
+        if (grupoEvento && (campoCatalogo === "mercado" || campoCatalogo === "selecao")) {
+          atualizarAvisosDuplicados(grupoEvento);
+        }
+      } else if (grupoEvento && campoCatalogo === "modalidade") {
+        atualizarCatalogoModalidade(grupoEvento);
+      } else if (grupoEvento && campoCatalogo === "competicao") {
+        atualizarCampoOutro(grupoEvento, "competicao");
+        atualizarResumoEvento(grupoEvento);
       }
     }
     if (e.target && e.target.id === "filtro-autor") {
@@ -3601,7 +3789,9 @@
 
   el.admin.addEventListener("input", function (e) {
     if (!e.target || !e.target.getAttribute) return;
+    var campoNome = e.target.getAttribute("data-campo");
     var blocoResumo = e.target.closest ? e.target.closest("[data-palpite]") : null;
+    var grupoEvento = e.target.closest ? e.target.closest("[data-evento-grupo]") : null;
     if (blocoResumo) atualizarResumoPalpite(blocoResumo);
     if (e.target.id === "conteudo-confirmacao") {
       pConteudo.confirmacao = e.target.value;
@@ -3612,19 +3802,24 @@
       }
       return;
     }
-    if (e.target.getAttribute("data-campo") === "evento") {
-      var blocoEvento = e.target.closest("[data-palpite]");
-      if (blocoEvento) validarEventoBloco(blocoEvento, false, false);
+    if (campoNome === "evento" && grupoEvento && !blocoResumo) {
+      validarEventoBloco(grupoEvento, false, false);
+      atualizarResumoEvento(grupoEvento);
       if (vista === "editor") atualizarEstadoFormulario();
       return;
     }
-    if (e.target.getAttribute("data-campo") === "mercadoOutro") {
-      var blocoMercado = e.target.closest("[data-palpite]");
-      if (blocoMercado) atualizarSelecoes(blocoMercado);
+    if (campoNome === "competicaoOutro" && grupoEvento && !blocoResumo) {
+      atualizarResumoEvento(grupoEvento);
     }
-    if (e.target.getAttribute("data-campo") === "id") {
-      var bloco = e.target.closest("[data-palpite]");
-      var rotulo = bloco && bloco.querySelector("[data-palpite-numero]");
+    if (campoNome === "mercadoOutro" && blocoResumo) {
+      atualizarSelecoes(blocoResumo);
+      atualizarAvisosDuplicados(grupoEvento);
+    }
+    if (campoNome === "selecao" && blocoResumo) {
+      atualizarAvisosDuplicados(grupoEvento);
+    }
+    if (campoNome === "id" && blocoResumo) {
+      var rotulo = blocoResumo.querySelector("[data-palpite-numero]");
       if (rotulo) rotulo.textContent = e.target.value.trim() || "—";
       if (vista === "editor") atualizarEstadoFormulario();
       return;

@@ -1314,6 +1314,23 @@ a.tema:hover { color: var(--papel); }
 }
 .admin-secao-cabeca h2 { margin: 0; font-size: 1.3rem; font-weight: 700; letter-spacing: -0.01em; }
 
+.admin-evento {
+  border: 1px solid var(--tinta); background: var(--papel-2);
+  padding: 0.6rem 1rem 0.8rem; margin-bottom: 1rem;
+}
+.admin-evento-topo {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.75rem;
+  padding-bottom: 0.4rem; margin-bottom: 0.35rem; border-bottom: 1px dotted var(--linha-forte);
+}
+.admin-evento-resumo {
+  flex: 1 1 14rem; min-width: 0; font-family: var(--mono); font-size: 0.72rem;
+  color: var(--tinta-suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.admin-evento-campos { padding-bottom: 0.35rem; }
+.admin-evento-palpites { margin-top: 0.5rem; }
+.admin-evento-palpites .admin-palpite { background: var(--papel); }
+.admin-evento-acoes { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.1rem; }
+
 .admin-palpite {
   border: 1px solid var(--linha-forte); background: var(--papel);
   padding: 0.5rem 1rem 0.5rem; margin-bottom: 0.7rem;
@@ -1340,6 +1357,16 @@ a.tema:hover { color: var(--papel); }
 }
 .admin-palpite-corpo { padding-top: 0.8rem; border-top: 1px dotted var(--linha-forte); }
 .admin-palpite-corpo[hidden] { display: none; }
+.admin-palpite-aviso-duplicado {
+  font-family: var(--mono); font-size: 0.6rem; font-weight: 600;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--acento); white-space: nowrap;
+}
+.admin-palpite-aviso-duplicado[hidden] { display: none; }
+.campo-aviso {
+  display: block; margin-top: 0.2rem; font-family: var(--mono);
+  font-size: 0.66rem; line-height: 1.4; color: var(--acento);
+}
+.campo-aviso[hidden] { display: none; }
 .admin-form-acoes { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.8rem; }
 .admin-form button[disabled] { opacity: 0.55; cursor: wait; }
 .admin-estado-form {

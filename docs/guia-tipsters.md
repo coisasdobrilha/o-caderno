@@ -15,13 +15,14 @@ Não há password. Se o link não chegar em 2 minutos, confirma o spam e pede ou
 
 1. Clica em **Nova edição**. O número da edição e o ID do primeiro palpite são atribuídos automaticamente.
 2. Preenche **Manchete**, **Intro** e, se quiseres, a **Nota da edição**. Para ganhar tempo, depois de preencheres os palpites podes usar **Sugerir manchete** e **Sugerir intro** junto a cada campo: o editor gera um rascunho a partir do evento, seleção, mercado, odd e tese do palpite em destaque, que podes editar à vontade. A **Tese** tem um botão **Sugerir estrutura** (com checklist: forma recente, confronto direto, ausências/lesões, motivação e valor da odd face ao risco) que preenche um esqueleto com os dados do palpite, para completares com a tua análise.
-3. No palpite, preenche:
-   - **Unidades** (ex.: `1`) e **Odd de referência** (ex.: `1.85`);
+3. No bloco **Evento**, escolhe os campos partilhados por todos os palpites desse jogo:
    - **Modalidade** (apenas Futebol, NBA, Hóquei no gelo ou Ténis) — as listas de **Competição** e **Mercado** ajustam-se à modalidade escolhida; se precisares de uma competição ou mercado fora da lista, escolhe **Outro (escrever)…**. Se a competição mudar de nome, os palpites antigos mantêm o nome da data da publicação;
-   - **Evento** (nas modalidades de confronto usa `Equipa A – Equipa B`; o editor aceita `-`, `–`, `vs`/`v` e normaliza para `–`), **Seleção** (ao escolher o mercado, a caixa sugere as possibilidades desse mercado; podes sempre escrever outro valor) e **Hora da odd**;
-   - **Risco**, **Tese** (porque é que o palpite faz sentido) e **Estado** (normalmente **Em aberto**).
-4. Usa **Adicionar palpite** para mais entradas e **Remover** para apagar uma que não vás usar. Os palpites aparecem em **acordeão**: só um fica aberto de cada vez, mostrando no cabeçalho um resumo (destaque, evento, seleção, odd e estado); clica em **Editar** para abrir outro. Ao adicionar, o palpite novo abre automaticamente; se ao guardar houver erros, abre o primeiro palpite inválido.
-5. Clica em **Guardar rascunho**. Confirmas no painel que a edição aparece com a etiqueta **Rascunho**.
+   - **Competição** e **Evento** (nas modalidades de confronto usa `Equipa A – Equipa B`; o editor aceita `-`, `–`, `vs`/`v` e normaliza para `–`).
+4. Em cada palpite desse evento, preenche:
+   - **Unidades** (ex.: `1`), **Odd de referência** (ex.: `1.85`), **Mercado** e **Seleção** (ao escolher o mercado, a caixa sugere as possibilidades desse mercado; podes sempre escrever outro valor);
+   - **Risco**, **Hora da odd**, **Estado** (normalmente **Em aberto**), **Tese** (porque é que o palpite faz sentido) e **Nota de estado** se aplicável.
+5. Usa **Adicionar palpite neste evento** para juntar outro mercado ao mesmo jogo sem repetir o evento, ou **Adicionar novo evento** para um jogo diferente. Se repetires o mesmo mercado e seleção no mesmo evento, aparece um aviso, mas podes guardar. **Remover** apaga o palpite; se for o último desse evento, o evento também sai do formulário. Os palpites aparecem em **acordeão**: só um fica aberto de cada vez, mostrando no cabeçalho um resumo (destaque, seleção, mercado, odd e estado); clica em **Editar** para abrir outro. Ao adicionar, o palpite novo abre automaticamente; se ao guardar houver erros, abre o primeiro palpite inválido.
+6. Clica em **Guardar rascunho**. Confirmas no painel que a edição aparece com a etiqueta **Rascunho**.
 
 Um rascunho só é visível no `/admin`. O site público não o mostra.
 
@@ -63,6 +64,7 @@ Se algo falhar (por exemplo, outra pessoa alterou a edição entretanto), aparec
 
 - [ ] Entre no `/admin` com o meu email.
 - [ ] Criei um rascunho com manchete, intro e pelo menos um palpite completo (com modalidade, competição e mercado escolhidos nas listas).
+- [ ] Adicionei um segundo palpite ao mesmo evento com **Adicionar palpite neste evento** (sem repetir o evento).
 - [ ] Guardei o rascunho e vi-o no painel.
 - [ ] Pré-visualizei como leitor.
 - [ ] Publiquei a edição de teste e vi-a no site público (ou agendei para daqui a 5 minutos e confirmei à hora).
