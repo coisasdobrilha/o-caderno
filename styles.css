@@ -615,6 +615,20 @@ main {
   margin-top: 1rem;
 }
 
+.palpite--alvo {
+  outline: 2px solid var(--acento);
+  outline-offset: 0.65rem;
+  background-color: var(--papel-2);
+  transition: background-color 0.4s ease, outline-color 0.4s ease;
+}
+
+.botao--copiar {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.64rem;
+  color: var(--tinta-suave);
+  border-color: var(--linha-forte);
+}
+
 .palpite-encerrado {
   font-family: var(--mono);
   font-size: 0.66rem;

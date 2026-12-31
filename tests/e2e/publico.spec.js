@@ -277,6 +277,80 @@ test("usa data.js como cópia de emergência quando a base falha", async ({ page
   await expect(page.locator(".palpite")).toHaveCount(edicao.tips.length);
 });
 
+test("link direto de um palpite abre a edição completa, destaca e copia o link limpo", async ({ page, context }) => {
+  const mock = criarMock();
+  const edicao = mock.estado.edicoes[0];
+  const nba = JSON.parse(JSON.stringify(edicao.tips[0]));
+  nba.id = "051";
+  nba.destaque = false;
+  nba.modalidade = "NBA";
+  nba.competicao = "NBA";
+  nba.evento = "Lakers - Celtics";
+  nba.mercado = "Vencedor (Moneyline)";
+  nba.selecao = "Casa";
+  nba.tese = "Tese de NBA.";
+  edicao.tips.push(nba);
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mock.instalar(context);
+  await page.goto("/index.html?modalidade=NBA#/palpite/050");
+
+  // O filtro incompatível é ignorado: a edição aparece completa.
+  await expect(page.locator(".modalidade:visible")).toHaveCount(2);
+  await expect(page.locator('[data-filtro-modalidade=""]')).toHaveAttribute("aria-pressed", "true");
+  expect(new URL(page.url()).searchParams.get("modalidade")).toBeNull();
+
+  const cartao = page.locator('.palpite[data-palpite="050"]');
+  await expect(cartao).toHaveClass(/palpite--alvo/);
+  await expect(cartao.locator(".palpite-selecao")).toBeFocused();
+
+  await cartao.getByRole("button", { name: "Copiar link" }).click();
+  await expect(page.locator("#aviso")).toHaveText("Link copiado.");
+  const copiado = await page.evaluate(function () { return navigator.clipboard.readText(); });
+  expect(copiado).toContain("#/palpite/050");
+  expect(copiado).not.toContain("modalidade");
+
+  // Com um filtro ativo, o link copiado continua limpo (sem ?modalidade=).
+  await page.goto("/index.html?modalidade=NBA#/hoje");
+  await expect(page.locator(".modalidade:visible")).toHaveCount(1);
+  await page.locator('.palpite[data-palpite="051"] [data-copiar-link]').click();
+  await expect.poll(function () {
+    return page.evaluate(function () { return navigator.clipboard.readText(); });
+  }).toContain("#/palpite/051");
+  const copiadoComFiltro = await page.evaluate(function () { return navigator.clipboard.readText(); });
+  expect(copiadoComFiltro).not.toContain("modalidade");
+});
+
+test("link direto para palpite arquivado abre a edição antiga sem botão de registo", async ({ page, context }) => {
+  const mock = criarMock();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mock.instalar(context);
+  await page.goto("/index.html#/palpite/045");
+
+  await expect(page.locator(".aviso-arquivo")).toContainText("edição n.º 12");
+  await expect(page.locator(".palpite")).toHaveCount(1);
+  const cartao = page.locator('.palpite[data-palpite="045"]');
+  await expect(cartao).toHaveClass(/palpite--alvo/);
+  await expect(cartao.locator(".palpite-selecao")).toBeFocused();
+  await expect(cartao.locator(".selo--ganha")).toBeVisible();
+  await expect(page.locator("[data-registar]")).toHaveCount(0);
+
+  await cartao.getByRole("button", { name: "Copiar link" }).click();
+  await expect(page.locator("#aviso")).toHaveText("Link copiado.");
+  const copiado = await page.evaluate(function () { return navigator.clipboard.readText(); });
+  expect(copiado).toContain("#/palpite/045");
+});
+
+test("link direto para palpite inexistente mostra aviso e ligação à edição de hoje", async ({ page }) => {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+  await page.goto("/index.html#/palpite/999");
+
+  await expect(page).toHaveTitle(/Palpite não disponível/);
+  await expect(page.locator("main")).toContainText("Este palpite não está disponível");
+  await expect(page.locator('.vazio a[href="#/hoje"]')).toBeVisible();
+});
+
 test("conteúdo com HTML aparece como texto (regressão XSS)", async ({ page }) => {
   const payload = '<img src=x onerror="window.__pwned=1"><svg onload="window.__pwned=2">';
   const mock = criarMock();

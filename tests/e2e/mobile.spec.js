@@ -77,6 +77,30 @@ test.describe("telemóvel (viewport 390x844, toque)", function () {
     expect(await semOverflowHorizontal(page)).toBe(true);
   });
 
+  test("palpite usa partilha nativa no telemóvel sem overflow", async function ({ page }) {
+    const mock = criarMock();
+    await mock.instalar(page.context());
+    await page.addInitScript(function () {
+      window.__partilhado = null;
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: function (dados) {
+          window.__partilhado = dados;
+          return Promise.resolve();
+        }
+      });
+    });
+    await page.goto("/index.html");
+
+    await expect(page.getByRole("button", { name: "Copiar link" })).toBeVisible();
+    expect(await semOverflowHorizontal(page)).toBe(true);
+    await page.getByRole("button", { name: "Copiar link" }).tap();
+    await expect.poll(function () {
+      return page.evaluate(function () { return window.__partilhado && window.__partilhado.url; });
+    }).toContain("#/palpite/050");
+    await expect(page.locator("#aviso")).toContainText("Link partilhado");
+  });
+
   test("leitor entra por ligação mágica e usa o Livro sincronizado no telemóvel", async function ({ page }) {
     const mock = criarMock();
     mock.estado.bets.push({

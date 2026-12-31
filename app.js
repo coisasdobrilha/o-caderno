@@ -45,6 +45,8 @@
   var migracaoEmCurso = false;
   var contaOperacao = false;
   var refrescarLeitorEmCurso = null;
+  var palpiteAlvoAtual = "";
+  var temporizadorDestaque = null;
 
   /* Definições do site (aviso global e manutenção), lidas da tabela definicoes.
      Se a tabela ainda não existir ou a leitura falhar, ficam os valores por omissão. */
@@ -528,7 +530,7 @@
       '<p>A primeira edição está a caminho. Entretanto, podes ler o <a href="#/expediente">Expediente</a>.</p></div>';
   }
 
-  function vistaEdicao(numero) {
+  function vistaEdicao(numero, palpiteAlvo) {
     var edicoes = DADOS.edicoes;
     var atual = edicoes[0] || null;
     var ed = numero === null ? atual : edicoes.find(function (e) { return e.numero === numero; });
@@ -543,7 +545,8 @@
     var eventos = agruparTipsPorEvento(ed.tips);
     var modulos = agruparEventosPorModalidade(eventos);
     if (modulos.length > 1) {
-      var ativa = modalidadeAtiva(modulos, modalidadeDaURL());
+      // Um link direto para um palpite mostra sempre a edição completa, sem filtro.
+      var ativa = palpiteAlvo ? "" : modalidadeAtiva(modulos, modalidadeDaURL());
       palpites = filtroModalidadesHTML(modulos, ed.tips.length, ativa) +
         modulos.map(function (modulo, indice) {
           return secaoModalidadeHTML(modulo, ed, ativa, indice);
@@ -724,7 +727,7 @@
     var aberto = registoAberto(tip, ed);
     var id = escaparHtml(tip.id);
     return '' +
-      '<article class="palpite' + (tip.destaque ? " palpite--destaque" : "") + '" aria-labelledby="palpite-' + id + '-titulo">' +
+      '<article class="palpite' + (tip.destaque ? " palpite--destaque" : "") + '" data-palpite="' + id + '" aria-labelledby="palpite-' + id + '-titulo">' +
         '<header class="palpite-topo">' +
           '<span class="palpite-num">Palpite n.º ' + id + '</span>' +
           '<span class="palpite-unidades" title="unidades sugeridas">' + escaparHtml(String(tip.unidades).replace(".", ",")) + 'u</span>' +
@@ -746,6 +749,7 @@
                   ? '<button class="botao botao--acento" type="button" data-registar="' + id + '">Registar no talão</button>'
                   : '<span class="palpite-encerrado">Registo encerrado · aguarda liquidação</span>')
                 : '<span class="selo selo--' + escaparHtml(est.classe) + '">' + escaparHtml(est.selo) + '</span>') +
+              '<button class="botao botao--copiar" type="button" data-copiar-link="' + id + '">Copiar link</button>' +
             '</div>' +
           '</aside>' +
         '</div>' +
@@ -1130,6 +1134,111 @@
       '<div class="vista-cabeca"><h1>Página não encontrada</h1><p class="kicker">Fora do caderno</p></div>' +
       '<div class="vazio"><p>' + escaparHtml(mensagem || "Esta página não existe.") + '</p>' +
       '<p><a href="#/hoje">Voltar à edição de hoje</a></p></div>';
+  }
+
+  function palpiteIndisponivelHTML() {
+    document.title = "Palpite não disponível — O Caderno";
+    return '' +
+      '<div class="vista-cabeca"><h1>Palpite não disponível</h1><p class="kicker">Fora do caderno</p></div>' +
+      '<div class="vazio"><p>Este palpite não está disponível. Pode ter sido removido ou o link está incompleto.</p>' +
+      '<p><a href="#/hoje">Ir para a edição de hoje</a></p></div>';
+  }
+
+  function encontrarPalpitePorId(id) {
+    var alvo = String(id == null ? "" : id);
+    if (!alvo || !DADOS || !Array.isArray(DADOS.edicoes)) return null;
+    for (var i = 0; i < DADOS.edicoes.length; i++) {
+      var ed = DADOS.edicoes[i];
+      var tips = (ed && ed.tips) || [];
+      for (var j = 0; j < tips.length; j++) {
+        if (String(tips[j].id) === alvo) return { ed: ed, tip: tips[j] };
+      }
+    }
+    return null;
+  }
+
+  function linkPalpite(id) {
+    var base = location.origin && location.origin !== "null"
+      ? location.origin + location.pathname
+      : location.pathname;
+    return base + "#/palpite/" + encodeURIComponent(String(id));
+  }
+
+  function copiarTextoFallback(texto) {
+    try {
+      var area = document.createElement("textarea");
+      area.value = texto;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.top = "0";
+      area.style.left = "-9999px";
+      document.body.appendChild(area);
+      area.select();
+      var ok = typeof document.execCommand === "function" && document.execCommand("copy");
+      document.body.removeChild(area);
+      return !!ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function copiarTexto(texto) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      return navigator.clipboard.writeText(texto).then(function () {
+        return true;
+      }, function () {
+        return copiarTextoFallback(texto);
+      });
+    }
+    return Promise.resolve(copiarTextoFallback(texto));
+  }
+
+  function copiarLinkPalpite(id) {
+    var link = linkPalpite(id);
+    copiarTexto(link).then(function (ok) {
+      if (ok) mostrarAviso("Link copiado.");
+      else mostrarAviso("Não foi possível copiar. O link é: " + link);
+    });
+  }
+
+  function partilharPalpite(id) {
+    var link = linkPalpite(id);
+    var ecraEstreito = !!(window.matchMedia && window.matchMedia("(max-width: 640px)").matches);
+    if (ecraEstreito && navigator.share && typeof navigator.share === "function") {
+      navigator.share({ title: "Palpite n.º " + id + " — O Caderno", url: link }).then(function () {
+        mostrarAviso("Link partilhado.");
+      }, function (erro) {
+        if (erro && erro.name === "AbortError") return;
+        copiarLinkPalpite(id);
+      });
+      return;
+    }
+    copiarLinkPalpite(id);
+  }
+
+  function aplicarFocoPalpite(id) {
+    var cartoes = el.conteudo.querySelectorAll(".palpite[data-palpite]");
+    var alvo = null;
+    for (var i = 0; i < cartoes.length; i++) {
+      if (String(cartoes[i].getAttribute("data-palpite")) === String(id)) { alvo = cartoes[i]; break; }
+    }
+    if (!alvo) return;
+    alvo.classList.add("palpite--alvo");
+    var titulo = alvo.querySelector(".palpite-selecao");
+    if (titulo) {
+      titulo.setAttribute("tabindex", "-1");
+      titulo.focus({ preventScroll: true });
+    }
+    var suave = !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    try {
+      alvo.scrollIntoView({ block: "center", behavior: suave ? "smooth" : "auto" });
+    } catch (e) {
+      if (typeof alvo.scrollIntoView === "function") alvo.scrollIntoView();
+    }
+    if (temporizadorDestaque) window.clearTimeout(temporizadorDestaque);
+    temporizadorDestaque = window.setTimeout(function () {
+      alvo.classList.remove("palpite--alvo");
+    }, 3200);
   }
 
   /* ---------- Conta de leitor (sincronização opcional do Livro) ---------- */
@@ -1795,12 +1904,27 @@
     var partes = hash.split("/").filter(Boolean);
     var vista = partes[0] || "hoje";
     var html, ativo = "";
+    palpiteAlvoAtual = "";
 
     if (vista === "hoje") { html = vistaEdicao(null); ativo = "edicao"; }
     else if (vista === "edicao") {
       var numero = parseInt(partes[1], 10);
       if (Number.isFinite(numero)) { html = vistaEdicao(numero); ativo = "edicao"; }
       else { html = naoEncontradaHTML("Edição inválida."); }
+    }
+    else if (vista === "palpite") {
+      var idPalpite = "";
+      try { idPalpite = decodeURIComponent(partes[1] || ""); } catch (e) { idPalpite = partes[1] || ""; }
+      if (modalidadeDaURL()) definirModalidadeURL("");
+      var encontrado = idPalpite ? encontrarPalpitePorId(idPalpite) : null;
+      if (encontrado) {
+        html = vistaEdicao(encontrado.ed.numero, idPalpite);
+        ativo = "edicao";
+        palpiteAlvoAtual = idPalpite;
+      } else {
+        html = palpiteIndisponivelHTML();
+        ativo = "edicao";
+      }
     }
     else if (vista === "arquivo") { html = vistaArquivo(); ativo = "arquivo"; }
     else if (vista === "autores") { html = vistaAutores(); ativo = "autores"; }
@@ -1821,6 +1945,7 @@
     el.conteudo.innerHTML = html;
     marcarNav(ativo);
     atualizarContador();
+    if (palpiteAlvoAtual) aplicarFocoPalpite(palpiteAlvoAtual);
   }
 
   /* ---------- Tema ---------- */
@@ -2173,9 +2298,22 @@
   el.conteudo.addEventListener("click", function (e) {
     var alvo;
     if ((alvo = e.target.closest("[data-registar]"))) { abrirTalao(alvo.getAttribute("data-registar")); return; }
+    if ((alvo = e.target.closest("[data-copiar-link]"))) { partilharPalpite(alvo.getAttribute("data-copiar-link")); return; }
     if ((alvo = e.target.closest("[data-remover]"))) { removerAposta(alvo.getAttribute("data-remover")); return; }
     if ((alvo = e.target.closest("[data-filtro-modalidade]"))) {
       var modalidade = alvo.getAttribute("data-filtro-modalidade") || "";
+      var partesRota = location.hash && location.hash.indexOf("#/") === 0 ? location.hash.slice(2).split("/").filter(Boolean) : [];
+      if (partesRota[0] === "palpite") {
+        var idRota = "";
+        try { idRota = decodeURIComponent(partesRota[1] || ""); } catch (err) { idRota = partesRota[1] || ""; }
+        var achadoRota = encontrarPalpitePorId(idRota);
+        definirModalidadeURL(modalidade);
+        if (achadoRota) {
+          var edAtual = DADOS.edicoes[0] || null;
+          location.hash = edAtual && achadoRota.ed.numero === edAtual.numero ? "#/hoje" : "#/edicao/" + achadoRota.ed.numero;
+          return;
+        }
+      }
       definirModalidadeURL(modalidade);
       render();
       var botoesModalidade = el.conteudo.querySelectorAll("[data-filtro-modalidade]");
@@ -2251,6 +2389,7 @@
 
   window.addEventListener("hashchange", function () {
     render();
+    if (palpiteAlvoAtual) return;
     window.scrollTo(0, 0);
     el.conteudo.focus({ preventScroll: true });
   });
