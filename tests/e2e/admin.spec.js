@@ -278,10 +278,10 @@ test("evento valida formato por modalidade e normaliza o separador", async ({ pa
   await evento.blur();
   await expect(erro).toContainText("não podem ser iguais");
 
-  await modalidade.selectOption("Fórmula 1");
-  await expect(erro).toBeHidden();
-  await evento.fill("GP de Portugal");
+  await modalidade.selectOption("NBA");
+  await evento.fill("Equipa A - Equipa B");
   await evento.blur();
+  await expect(evento).toHaveValue("Equipa A – Equipa B");
   await expect(erro).toBeHidden();
 
   await modalidade.selectOption("Ténis");
@@ -301,7 +301,7 @@ test("catálogo deixa escolher modalidade, competição e mercado e aceita outro
   const risco = page.locator('[data-campo="risco"]');
 
   await expect(risco.locator("option")).toHaveText(["Baixo", "Médio", "Alto"]);
-  await expect(modalidade.locator("option")).toContainText(["Futebol", "NBA", "Hóquei no gelo", "Ténis"]);
+  await expect(modalidade.locator("option")).toHaveText(["Futebol", "NBA", "Hóquei no gelo", "Ténis"]);
   await expect(competicao.locator("option")).toContainText(["Premier League", "La Liga", "Outro (escrever)…"]);
 
   await modalidade.selectOption("Hóquei no gelo");

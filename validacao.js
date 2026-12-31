@@ -5,10 +5,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var MODALIDADES_CONFRONTO = [
-    "Futebol", "NBA", "Hóquei no gelo", "Ténis", "Futebol americano",
-    "Basebol", "Andebol", "Voleibol", "Rugbi", "MMA", "Boxe"
-  ];
+  var MODALIDADES_CONFRONTO = ["Futebol", "NBA", "Hóquei no gelo", "Ténis"];
 
   function chave(v) {
     return String(v == null ? "" : v)
@@ -80,16 +77,11 @@
     if (modalidadeEhConfronto(modalidade)) {
       return 'Formato: "Equipa A – Equipa B" (ex.: CS Marítimo – SC Braga).';
     }
-    if (chave(modalidade) === "formula 1" || chave(modalidade) === "ciclismo") {
-      return 'Nome do evento ou etapa (ex.: GP de Portugal, Tour de France – Etapa 12).';
-    }
     return "Texto descritivo do evento (3 a 120 caracteres).";
   }
 
   function placeholderEvento(modalidade) {
     if (modalidadeEhConfronto(modalidade)) return "Equipa A – Equipa B";
-    if (chave(modalidade) === "formula 1") return "GP de Portugal";
-    if (chave(modalidade) === "ciclismo") return "Tour de France – Etapa 12";
     return "Nome do evento";
   }
 

@@ -415,6 +415,10 @@ function criarMock(opcoes) {
         return erro(route, 403, "Sem permissão para gerir competições.", "42501");
       }
       const b = body || {};
+      const modalidadesValidas = ["Futebol", "NBA", "Hóquei no gelo", "Ténis"];
+      if (modalidadesValidas.indexOf(String(b.p_modalidade || "").trim()) === -1) {
+        return erro(route, 400, "Escolhe uma modalidade disponível: Futebol, NBA, Hóquei no gelo ou Ténis.", "22023");
+      }
       const id = b.p_id ? String(b.p_id) : "comp-" + String(estado.competicoes.length + 1);
       let c = estado.competicoes.find(function (x) { return x.id === id; });
       const campos = {

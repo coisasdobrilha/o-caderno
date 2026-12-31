@@ -655,7 +655,6 @@
     var lista = [];
     if (!CATALOGO || !CATALOGO.modalidades) return lista;
     CATALOGO.modalidades().forEach(function (modalidade) {
-      if (modalidade === "Outro") return;
       var comps = CATALOGO.competicoesDe ? CATALOGO.competicoesDe(modalidade) : [];
       comps.forEach(function (nome, i) {
         lista.push({
@@ -687,11 +686,7 @@
   }
 
   function modalidadesLista() {
-    var lista = CATALOGO.modalidades ? CATALOGO.modalidades().slice() : [];
-    competicoesCatalogo.forEach(function (c) {
-      if (c.modalidade && lista.indexOf(c.modalidade) === -1) lista.push(c.modalidade);
-    });
-    return lista;
+    return CATALOGO.modalidades ? CATALOGO.modalidades().slice() : [];
   }
 
   function competicoesDeModalidade(modalidade) {
@@ -1038,7 +1033,7 @@
   }
 
   var CATALOGO = window.CADERNO_CATALOGO || {
-    modalidades: function () { return ["Futebol", "NBA", "Hóquei no gelo", "Ténis", "Outro"]; },
+    modalidades: function () { return ["Futebol", "NBA", "Hóquei no gelo", "Ténis"]; },
     competicoesDe: function () { return []; },
     mercadosDe: function () { return []; },
     inferirModalidade: function () { return "Futebol"; }

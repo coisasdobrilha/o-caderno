@@ -35,13 +35,13 @@ select testes.ok(
 );
 
 select testes.ok(
-  public._validar_evento_palpite('Fórmula 1', 'GP de Portugal') = 'GP de Portugal',
-  'modalidade de evento aceita texto descritivo'
+  public._validar_evento_palpite('Hóquei no gelo', 'Equipa A vs Equipa B') = 'Equipa A – Equipa B',
+  'hóquei no gelo é modalidade de confronto'
 );
 
 select testes.ok(
-  public._validar_evento_palpite('Outro', 'Evento especial') = 'Evento especial',
-  'modalidade Outro aceita texto descritivo'
+  public._validar_evento_palpite('Fórmula 1', 'GP de Portugal') = 'GP de Portugal',
+  'valor histórico fora da lista continua aceite como texto descritivo'
 );
 
 select testes.erro(
