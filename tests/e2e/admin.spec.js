@@ -304,13 +304,27 @@ test("catálogo deixa escolher modalidade, competição e mercado e aceita outro
   await expect(modalidade.locator("option")).toHaveText(["Futebol", "NBA", "Hóquei no gelo", "Ténis"]);
   await expect(competicao.locator("option")).toContainText(["Premier League", "La Liga", "Outro (escrever)…"]);
 
+  const listaSelecoes = page.locator("[data-selecoes] option");
+  const valoresSelecoes = async () => listaSelecoes.evaluateAll(function (els) {
+    return els.map(function (e) { return e.value; });
+  });
+
   await modalidade.selectOption("Hóquei no gelo");
   await expect(competicao.locator("option")).toContainText(["NHL", "KHL"]);
   await expect(mercado.locator("option")).toContainText(["Vencedor (3 vias)", "Total de Golos"]);
 
+  await mercado.selectOption("Ambas Marcam");
+  expect(await valoresSelecoes()).toEqual(["Sim", "Não"]);
+  await mercado.selectOption("Total de Golos");
+  expect(await valoresSelecoes()).toContain("Mais de 2,5");
+  expect(await valoresSelecoes()).toContain("Menos de 2,5");
+
   await modalidade.selectOption("Ténis");
   await expect(competicao.locator("option")).toContainText(["ATP", "WTA", "Wimbledon"]);
   await expect(mercado.locator("option")).toContainText(["Vencedor do Encontro", "Total de Jogos"]);
+
+  await mercado.selectOption("Vencedor do Encontro");
+  expect(await valoresSelecoes()).toEqual(["Jogador 1", "Jogador 2"]);
 
   await competicao.selectOption("__outro__");
   const outroCompeticao = page.locator('[data-campo="competicaoOutro"]');
@@ -320,6 +334,9 @@ test("catálogo deixa escolher modalidade, competição e mercado e aceita outro
   const outroMercado = page.locator('[data-campo="mercadoOutro"]');
   await expect(outroMercado).toBeVisible();
   await outroMercado.fill("Mercado Personalizado");
+  expect(await valoresSelecoes()).toEqual([]);
+  await outroMercado.fill("Ambas Marcam");
+  expect(await valoresSelecoes()).toEqual(["Sim", "Não"]);
 
   await expect(page.locator("#admin-estado-form")).toHaveText("Tens alterações por guardar.");
 });

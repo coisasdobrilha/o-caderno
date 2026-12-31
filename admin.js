@@ -1036,6 +1036,7 @@
     modalidades: function () { return ["Futebol", "NBA", "Hóquei no gelo", "Ténis"]; },
     competicoesDe: function () { return []; },
     mercadosDe: function () { return []; },
+    selecoesDe: function () { return []; },
     inferirModalidade: function () { return "Futebol"; }
   };
   var VALIDACAO = window.CADERNO_VALIDACAO || {
@@ -1049,6 +1050,7 @@
     placeholderEvento: function () { return "Nome do evento"; }
   };
   var VALOR_OUTRO = "__outro__";
+  var sequenciaDatalist = 0;
   var dialogoAcao = null;
 
   function fecharDialogoAcao(resultado) {
@@ -1212,6 +1214,30 @@
     if (mostrar) outro.focus();
   }
 
+  function opcoesDatalistHTML(lista) {
+    return (Array.isArray(lista) ? lista : []).map(function (v) {
+      return '<option value="' + esc(v) + '"></option>';
+    }).join("");
+  }
+
+  function mercadoEscolhido(bloco) {
+    var select = bloco.querySelector('[data-campo="mercado"]');
+    if (!select) return "";
+    if (select.value === VALOR_OUTRO) {
+      var outro = bloco.querySelector('[data-campo="mercadoOutro"]');
+      return outro ? outro.value.trim() : "";
+    }
+    return select.value.trim();
+  }
+
+  function atualizarSelecoes(bloco) {
+    var lista = bloco.querySelector("[data-selecoes]");
+    if (!lista) return;
+    var mercado = mercadoEscolhido(bloco);
+    var sugestoes = CATALOGO.selecoesDe ? CATALOGO.selecoesDe(mercado) : [];
+    lista.innerHTML = opcoesDatalistHTML(sugestoes);
+  }
+
   function atualizarCatalogoModalidade(bloco) {
     var selModalidade = bloco.querySelector('[data-campo="modalidade"]');
     if (!selModalidade) return;
@@ -1247,6 +1273,7 @@
       }
     }
 
+    atualizarSelecoes(bloco);
     atualizarAjudaEvento(bloco);
     validarEventoBloco(bloco, false, false);
   }
@@ -1299,6 +1326,8 @@
     var mercados = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidade) : [];
     var dicaEvento = VALIDACAO.dicaEvento(modalidade);
     var placeholderEvento = VALIDACAO.placeholderEvento(modalidade);
+    var selecoes = CATALOGO.selecoesDe ? CATALOGO.selecoesDe(tip.mercado) : [];
+    var idDatalistSelecoes = "selecoes-mercado-" + (++sequenciaDatalist);
     return '' +
       '<article class="admin-palpite" data-palpite>' +
         '<header class="admin-palpite-topo">' +
@@ -1317,7 +1346,8 @@
             '<span class="campo-ajuda" data-ajuda-evento>' + esc(dicaEvento) + '</span>' +
             '<span class="campo-erro" data-erro-evento role="alert" hidden></span></div>' +
           campoCatalogoHTML("mercado", "Mercado", mercados, tip.mercado, "Resultado Final") +
-          '<div class="campo"><label>Seleção</label><input data-campo="selecao" type="text" required value="' + esc(tip.selecao) + '" placeholder="Equipa ou mercado"></div>' +
+          '<div class="campo"><label>Seleção</label><input data-campo="selecao" type="text" required list="' + idDatalistSelecoes + '" autocomplete="off" value="' + esc(tip.selecao) + '" placeholder="Equipa ou mercado">' +
+            '<datalist id="' + idDatalistSelecoes + '" data-selecoes>' + opcoesDatalistHTML(selecoes) + '</datalist></div>' +
           '<div class="campo"><label>Risco</label><select data-campo="risco">' + opcoesHTML(RISCOS, tip.risco, NOMES_RISCO) + '</select></div>' +
           '<div class="campo"><label>Hora da odd</label><input data-campo="horaRef" type="time" required value="' + esc(tip.horaRef) + '"></div>' +
           '<div class="campo"><label>Estado</label><select data-campo="estado">' + opcoesHTML(ESTADOS, tip.estado, NOMES_ESTADO) + '</select></div>' +
@@ -3296,6 +3326,7 @@
         atualizarCatalogoModalidade(blocoPalpite);
       } else if (blocoPalpite && (campoCatalogo === "competicao" || campoCatalogo === "mercado")) {
         atualizarCampoOutro(blocoPalpite, campoCatalogo);
+        if (campoCatalogo === "mercado") atualizarSelecoes(blocoPalpite);
       }
     }
     if (e.target && e.target.id === "filtro-autor") {
@@ -3331,6 +3362,10 @@
       if (blocoEvento) validarEventoBloco(blocoEvento, false, false);
       if (vista === "editor") atualizarEstadoFormulario();
       return;
+    }
+    if (e.target.getAttribute("data-campo") === "mercadoOutro") {
+      var blocoMercado = e.target.closest("[data-palpite]");
+      if (blocoMercado) atualizarSelecoes(blocoMercado);
     }
     if (e.target.getAttribute("data-campo") === "id") {
       var bloco = e.target.closest("[data-palpite]");

@@ -18,7 +18,7 @@ Não há password. Se o link não chegar em 2 minutos, confirma o spam e pede ou
 3. No palpite, preenche:
    - **Unidades** (ex.: `1`) e **Odd de referência** (ex.: `1.85`);
    - **Modalidade** (apenas Futebol, NBA, Hóquei no gelo ou Ténis) — as listas de **Competição** e **Mercado** ajustam-se à modalidade escolhida; se precisares de uma competição ou mercado fora da lista, escolhe **Outro (escrever)…**. Se a competição mudar de nome, os palpites antigos mantêm o nome da data da publicação;
-   - **Evento** (nas modalidades de confronto usa `Equipa A – Equipa B`; o editor aceita `-`, `–`, `vs`/`v` e normaliza para `–`), **Seleção** e **Hora da odd**;
+   - **Evento** (nas modalidades de confronto usa `Equipa A – Equipa B`; o editor aceita `-`, `–`, `vs`/`v` e normaliza para `–`), **Seleção** (ao escolher o mercado, a caixa sugere as possibilidades desse mercado; podes sempre escrever outro valor) e **Hora da odd**;
    - **Risco**, **Tese** (porque é que o palpite faz sentido) e **Estado** (normalmente **Em aberto**).
 4. Usa **Adicionar palpite** para mais entradas e **Remover** para apagar uma que não vás usar.
 5. Clica em **Guardar rascunho**. Confirmas no painel que a edição aparece com a etiqueta **Rascunho**.

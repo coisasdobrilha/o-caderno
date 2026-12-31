@@ -16,6 +16,18 @@ test("catálogo tem apenas as quatro modalidades pedidas e listas associadas", (
   assert.equal(catalogo.modalidade("Outro"), null);
 });
 
+test("selecoesDe devolve as possibilidades de cada mercado", () => {
+  assert.deepEqual(catalogo.selecoesDe("Ambas Marcam"), ["Sim", "Não"]);
+  assert.deepEqual(catalogo.selecoesDe("Resultado Final"), ["Casa", "Empate", "Fora"]);
+  assert.deepEqual(catalogo.selecoesDe("Vencedor (Moneyline)"), ["Casa", "Fora"]);
+  assert.ok(catalogo.selecoesDe("Total de Golos").includes("Mais de 2,5"));
+  assert.ok(catalogo.selecoesDe("Total de Golos").includes("Menos de 2,5"));
+  assert.ok(catalogo.selecoesDe("Total de Pontos do Jogador").includes("Mais de 20,5"));
+  assert.deepEqual(catalogo.selecoesDe("Vencedor do Encontro"), ["Jogador 1", "Jogador 2"]);
+  assert.deepEqual(catalogo.selecoesDe("Mercado Personalizado"), []);
+  assert.deepEqual(catalogo.selecoesDe(""), []);
+});
+
 test("idCompeticao gera um ID estável por modalidade e competição", () => {
   assert.equal(catalogo.idCompeticao("Futebol", "Premier League"), "futebol-premier-league");
   assert.equal(catalogo.idCompeticao("Hóquei no gelo", "NHL"), "hoquei-no-gelo-nhl");
