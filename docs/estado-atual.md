@@ -1,6 +1,6 @@
 # Estado atual — handoff para nova sessão
 
-Atualizado: 31/12/2026. Último commit de código em `main`: `263a1d9` (palpites em acordeão com resumo por palpite, abrindo automaticamente o novo ou o primeiro com erro; commits anteriores: botões Sugerir manchete, Sugerir intro e Sugerir estrutura da tese junto aos campos, sugestões de manchete/intro, sugestões de Seleção por mercado, modalidades restringidas a Futebol, NBA, Hóquei no gelo e Ténis com migração 12 e catálogo reduzido a 58 competições, catálogo `competicoes`/migração 11, validação de Evento, opções de Risco, migrações 8–10 e liquidação 053).
+Atualizado: 31/12/2026. Último commit de código em `main`: `9865de5` (site público: todos os palpites com a mesma tipografia e grelha, incluindo o marcado como Destaque; commits anteriores: palpites em acordeão no editor, botões Sugerir manchete, Sugerir intro e Sugerir estrutura da tese junto aos campos, sugestões de manchete/intro, sugestões de Seleção por mercado, modalidades restringidas a Futebol, NBA, Hóquei no gelo e Ténis com migração 12 e catálogo reduzido a 58 competições, catálogo `competicoes`/migração 11, validação de Evento, opções de Risco, migrações 8–10 e liquidação 053).
 Manter este ficheiro curto e atualizado no fim de cada tarefa relevante.
 
 ## Onde está o projeto
