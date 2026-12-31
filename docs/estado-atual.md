@@ -1,6 +1,6 @@
 # Estado atual — handoff para nova sessão
 
-Atualizado: 31/12/2026. Último commit de código em `main`: `d0c69eb` (botão Sugerir manchete e intro a partir dos palpites; commits anteriores: sugestões de Seleção por mercado, modalidades restringidas a Futebol, NBA, Hóquei no gelo e Ténis com migração 12 e catálogo reduzido a 58 competições, catálogo `competicoes`/migração 11, validação de Evento, opções de Risco, migrações 8–10 e liquidação 053).
+Atualizado: 31/12/2026. Último commit de código em `main`: `1aaac6d` (botões Sugerir manchete, Sugerir intro e Sugerir estrutura da tese junto aos respetivos campos, sem scroll até ao topo; commits anteriores: sugestões de manchete/intro, sugestões de Seleção por mercado, modalidades restringidas a Futebol, NBA, Hóquei no gelo e Ténis com migração 12 e catálogo reduzido a 58 competições, catálogo `competicoes`/migração 11, validação de Evento, opções de Risco, migrações 8–10 e liquidação 053).
 Manter este ficheiro curto e atualizado no fim de cada tarefa relevante.
 
 ## Onde está o projeto
