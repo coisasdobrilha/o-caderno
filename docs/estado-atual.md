@@ -1,6 +1,6 @@
 # Estado atual — handoff para nova sessão
 
-Atualizado: 30/12/2026. Último commit de código em `main`: `fccdf88` (catálogo `competicoes` na base de dados, `tips.competicao_id` com snapshot histórico em `tips.competicao`, gestão em Plataforma → Competições e migração 11 aplicada; commits anteriores: validação de Evento, opções de Risco, migrações 8–10 e liquidação 053).
+Atualizado: 31/12/2026. Último commit de código em `main`: `61dd1a9` (modalidades restringidas a Futebol, NBA, Hóquei no gelo e Ténis em `catalogo.js`, editor, validação e base de dados, com migração 12 aplicada e catálogo reduzido a 58 competições; commits anteriores: catálogo `competicoes`/migração 11, validação de Evento, opções de Risco, migrações 8–10 e liquidação 053).
 Manter este ficheiro curto e atualizado no fim de cada tarefa relevante.
 
 ## Onde está o projeto
