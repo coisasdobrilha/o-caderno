@@ -55,6 +55,7 @@ test("cria rascunho, guarda e publica com gravação atómica", async ({ page })
   await page.locator('[data-campo="modalidade"]').selectOption("Hóquei no gelo");
   await page.locator('[data-campo="competicao"]').selectOption("NHL");
   await page.locator('[data-campo="evento"]').fill("Casa – Fora");
+  await page.locator('[data-campo="eventoEm"]').fill("2099-12-31T20:00");
   await page.locator('[data-campo="mercado"]').selectOption("Total de Golos");
   await page.locator('[data-campo="selecao"]').fill("Mais de 5,5");
   await page.locator('[data-campo="horaRef"]').fill("20:00");
@@ -80,6 +81,7 @@ test("cria rascunho, guarda e publica com gravação atómica", async ({ page })
     competicao_id: "hoquei-no-gelo-nhl",
     competicao: "NHL",
     evento: "Casa – Fora",
+    evento_em: "2099-12-31T20:00:00.000Z",
     mercado: "Total de Golos",
     selecao: "Mais de 5,5",
     odd_ref: 2.05,
@@ -510,6 +512,7 @@ test("agrupa palpites no mesmo evento, avisa repetidos e grava o evento comum", 
   await evento.fill("Casa - Fora");
   await evento.blur();
   await expect(evento).toHaveValue("Casa – Fora");
+  await eventos.first().locator('[data-campo="eventoEm"]').fill("2099-12-31T20:00");
   await expect(eventos.first().locator("[data-evento-resumo]")).toContainText("Casa – Fora");
   await expect(eventos.first().locator("[data-evento-resumo]")).toContainText("2 palpites");
 
@@ -527,9 +530,9 @@ test("agrupa palpites no mesmo evento, avisa repetidos e grava o evento comum", 
   expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(1);
   const tips = mock.estado.rpcAdminGuardarEdicao[0].dados.tips;
   expect(tips).toHaveLength(2);
-  expect(tips[0]).toMatchObject({ modalidade: "Futebol", competicao: "Premier League", evento: "Casa – Fora" });
+  expect(tips[0]).toMatchObject({ modalidade: "Futebol", competicao: "Premier League", evento: "Casa – Fora", evento_em: "2099-12-31T20:00:00.000Z" });
   expect(tips[1]).toMatchObject({
-    modalidade: "Futebol", competicao: "Premier League", evento: "Casa – Fora",
+    modalidade: "Futebol", competicao: "Premier League", evento: "Casa – Fora", evento_em: "2099-12-31T20:00:00.000Z",
     mercado: "Resultado Final", selecao: "Manchester City", odd_ref: 1.95
   });
 
@@ -538,6 +541,32 @@ test("agrupa palpites no mesmo evento, avisa repetidos e grava o evento comum", 
   await expect(eventos).toHaveCount(1);
   await expect(blocos).toHaveCount(2);
   await expect(eventos.first().locator('[data-campo="evento"]')).toHaveValue("Casa – Fora");
+});
+
+test("novo palpite exige início do evento e guarda a hora em Lisboa", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-tipster");
+  await page.getByRole("button", { name: "Nova edição" }).click();
+  await page.locator('#form-editor [name="manchete"]').fill("Teste de início do evento");
+  await page.locator('#form-editor [name="intro"]').fill("Intro de teste.");
+  await page.locator('[data-campo="unidades"]').fill("1");
+  await page.locator('[data-campo="odd"]').fill("2.00");
+  await page.locator('[data-campo="competicao"]').selectOption("Premier League");
+  await page.locator('[data-campo="evento"]').fill("Casa - Fora");
+  await page.locator('[data-campo="evento"]').blur();
+  await page.locator('[data-campo="mercado"]').selectOption("Resultado Final");
+  await page.locator('[data-campo="selecao"]').fill("Casa");
+  await page.locator('[data-campo="tese"]').fill("Tese de teste.");
+
+  await page.getByRole("button", { name: "Guardar rascunho" }).click();
+  await expect(page.locator("#admin-erro-editor")).toContainText("Falta a data e hora de início do evento.");
+  await expect(page.locator("[data-erro-eventoEm]")).toContainText("Falta a data e hora de início do evento.");
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(0);
+
+  await page.locator('[data-campo="eventoEm"]').fill("2099-12-31T20:00");
+  await page.getByRole("button", { name: "Guardar rascunho" }).click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(1);
+  expect(mock.estado.rpcAdminGuardarEdicao[0].dados.tips[0].evento_em).toBe("2099-12-31T20:00:00.000Z");
 });
 
 test("adiciona novo evento separado e remover o último palpite remove o evento", async ({ page }) => {

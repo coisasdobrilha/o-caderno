@@ -106,7 +106,7 @@ test("constrói data.js público, ordena e remove campos internos da API", () =>
       autor_id: "autor-bruno",
       autor: autorBruto("autor-bruno", "bruno-costa", "Bruno Costa", { ativo: false }),
       tips: [
-        tipBruto("051", { ordem: 2, odd_ref: 2.1, nota_estado: "Liquidado." }),
+        tipBruto("051", { ordem: 2, odd_ref: 2.1, nota_estado: "Liquidado.", evento_em: "2026-12-28T20:00:00.000Z" }),
         tipBruto("050", { ordem: 1, destaque: true, odd_ref: 1.9 })
       ]
     })
@@ -131,6 +131,8 @@ test("constrói data.js público, ordena e remove campos internos da API", () =>
     assert.equal(Object.prototype.hasOwnProperty.call(tip, proibido), false, "campo interno exposto: " + proibido);
   }
   assert.equal(dados.edicoes[0].tips[1].notaEstado, "Liquidado.");
+  assert.equal(dados.edicoes[0].tips[1].eventoEm, "2026-12-28T20:00:00.000Z");
+  assert.equal(Object.prototype.hasOwnProperty.call(dados.edicoes[0].tips[1], "evento_em"), false);
   assert.equal(Object.prototype.hasOwnProperty.call(dados.edicoes[0], "autor_id"), false);
   assert.equal(Object.prototype.hasOwnProperty.call(dados.edicoes[0], "publicado_em"), false);
   assert.equal(Object.prototype.hasOwnProperty.call(dados.autores[0], "id"), false);

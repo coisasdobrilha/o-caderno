@@ -746,6 +746,7 @@
           competicaoId: tip.competicaoId || "",
           competicao: tip.competicao || "",
           evento: tip.evento || "",
+          eventoEm: tip.eventoEm || "",
           tips: []
         };
         porId[id] = grupo;
@@ -758,7 +759,7 @@
 
   function novaTip(id, horaRef, grupoId) {
     return {
-      id: id, destaque: false, unidades: "1", modalidade: "Futebol", competicaoId: "", competicao: "", evento: "", mercado: "", selecao: "",
+      id: id, destaque: false, unidades: "1", modalidade: "Futebol", competicaoId: "", competicao: "", evento: "", eventoEm: "", mercado: "", selecao: "",
       odd: "", horaRef: horaRef || horaLisboa(), risco: "médio", tese: "", estado: "pendente", notaEstado: "",
       _grupo: grupoId || novoGrupoId()
     };
@@ -828,7 +829,9 @@
           id: String(t.id), destaque: !!t.destaque, unidades: numTexto(t.unidades),
           modalidade: modalidadeDe(t),
           competicaoId: t.competicao_id || "",
-          competicao: t.competicao, evento: t.evento, mercado: t.mercado, selecao: t.selecao,
+          competicao: t.competicao, evento: t.evento,
+          eventoEm: t.evento_em ? isoParaInputLisboa(t.evento_em) : "",
+          mercado: t.mercado, selecao: t.selecao,
           odd: numTexto(t.odd_ref), horaRef: t.hora_ref, risco: t.risco, tese: t.tese,
           estado: t.estado, notaEstado: t.nota_estado || ""
         };
@@ -1523,6 +1526,42 @@
     return res;
   }
 
+  function mostrarErroInicioEvento(grupo, texto) {
+    var input = grupo.querySelector('[data-campo="eventoEm"]');
+    var erro = grupo.querySelector("[data-erro-eventoEm]");
+    if (erro) {
+      erro.textContent = texto || "";
+      erro.hidden = !texto;
+    }
+    if (input) {
+      if (texto) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    }
+  }
+
+  function validarInicioEventoBloco(grupo) {
+    var input = grupo ? grupo.querySelector('[data-campo="eventoEm"]') : null;
+    if (!input) return { ok: true, valor: "" };
+    var valor = String(input.value || "").trim();
+    if (!valor) { mostrarErroInicioEvento(grupo, ""); return { ok: true, valor: "" }; }
+    var conv = lisboaInputParaISO(valor);
+    mostrarErroInicioEvento(grupo, conv.ok ? "" : conv.erro);
+    return conv;
+  }
+
+  function tipEhNovo(id, numero) {
+    var ed = (edicoes || []).find(function (e) { return Number(e.numero) === Number(numero); });
+    if (!ed) return true;
+    return !(ed.tips || []).some(function (t) { return String(t.id) === String(id); });
+  }
+
+  function erroInicioEventoTip(t, numero) {
+    var valor = String(t && t.eventoEm || "").trim();
+    if (!valor) return tipEhNovo(t && t.id, numero) ? "Falta a data e hora de início do evento." : "";
+    var conv = lisboaInputParaISO(valor);
+    return conv.ok ? "" : conv.erro;
+  }
+
   function marcarErrosEvento(dados) {
     var grupos = document.querySelectorAll("#admin-palpites [data-evento-grupo]");
     Array.prototype.forEach.call(grupos, function (grupo) {
@@ -1530,6 +1569,13 @@
       var input = grupo.querySelector('[data-campo="evento"]');
       var res = VALIDACAO.validarEvento(sel ? sel.value : "", input ? input.value : "");
       mostrarErroEvento(grupo, res.ok ? "" : res.erro);
+      var grupoId = grupo.getAttribute("data-evento-grupo") || "";
+      var erroInicio = "";
+      (dados.tips || []).forEach(function (t) {
+        if (erroInicio || (t._grupo || "") !== grupoId) return;
+        erroInicio = erroInicioEventoTip(t, dados.numero);
+      });
+      mostrarErroInicioEvento(grupo, erroInicio);
     });
   }
 
@@ -1635,12 +1681,14 @@
     var inputEvento = campo("evento");
     var eventoBruto = inputEvento ? inputEvento.value.trim() : "";
     var resEvento = VALIDACAO.validarEvento(modalidade, eventoBruto);
+    var inputInicio = campo("eventoEm");
     var competicaoEscolhida = campoCompeticao();
     return {
       modalidade: modalidade,
       competicaoId: competicaoEscolhida.id,
       competicao: competicaoEscolhida.nome,
-      evento: resEvento.ok ? resEvento.valor : eventoBruto
+      evento: resEvento.ok ? resEvento.valor : eventoBruto,
+      eventoEm: inputInicio ? inputInicio.value.trim() : ""
     };
   }
 
@@ -1659,10 +1707,11 @@
     if (bloco && rolar && bloco.scrollIntoView) bloco.scrollIntoView({ block: "nearest" });
   }
 
-  function palpiteInvalido(t) {
+  function palpiteInvalido(t, numero) {
     if (!t || !t.id || !/^[A-Za-z0-9._-]+$/.test(t.id)) return true;
     if (!t.modalidade || !t.competicao) return true;
     if (!VALIDACAO.validarEvento(t.modalidade, t.evento).ok) return true;
+    if (erroInicioEventoTip(t, numero)) return true;
     if (!t.mercado || !t.selecao || !t.tese) return true;
     if (!(Number(t.unidades) > 0)) return true;
     if (!(Number(t.odd) >= 1.01)) return true;
@@ -1675,15 +1724,23 @@
   function abrirPrimeiroPalpiteComErro(dados) {
     var blocos = document.querySelectorAll("#admin-palpites [data-palpite]");
     if (!blocos.length) return;
-    var alvo = blocos[0];
+    var alvo = null;
     for (var i = 0; i < blocos.length; i++) {
-      var grupo = blocos[i].closest ? blocos[i].closest("[data-evento-grupo]") : null;
-      var temErroEvento = grupo && grupo.querySelector("[data-erro-evento]:not([hidden])");
-      if ((dados.tips[i] && palpiteInvalido(dados.tips[i])) || temErroEvento) {
+      if (dados.tips[i] && palpiteInvalido(dados.tips[i], dados.numero)) {
         alvo = blocos[i];
         break;
       }
     }
+    if (!alvo) {
+      for (var j = 0; j < blocos.length; j++) {
+        var grupo = blocos[j].closest ? blocos[j].closest("[data-evento-grupo]") : null;
+        if (grupo && grupo.querySelector("[data-erro-evento]:not([hidden]), [data-erro-eventoEm]:not([hidden])")) {
+          alvo = blocos[j];
+          break;
+        }
+      }
+    }
+    if (!alvo) alvo = blocos[0];
     definirPalpiteAberto(alvo, true);
     if (alvo.scrollIntoView) alvo.scrollIntoView({ block: "start", behavior: "smooth" });
   }
@@ -1740,12 +1797,15 @@
             esc(resumoEventoTexto({ modalidade: modalidade, competicao: grupo.competicao || "", evento: grupo.evento || "", total: grupo.tips.length })) +
           '</span>' +
         '</header>' +
-        '<div class="admin-evento-campos admin-grelha admin-grelha--3">' +
+        '<div class="admin-evento-campos admin-grelha admin-grelha--2">' +
           '<div class="campo"><label>Modalidade</label><select data-campo="modalidade" required>' + opcoesModalidade(modalidade) + '</select></div>' +
           campoCompeticaoHTML(modalidade, { competicaoId: grupo.competicaoId, competicao: grupo.competicao }) +
           '<div class="campo"><label>Evento</label><input data-campo="evento" type="text" required maxlength="120" value="' + esc(grupo.evento) + '" placeholder="' + esc(placeholderEvento) + '">' +
             '<span class="campo-ajuda" data-ajuda-evento>' + esc(dicaEvento) + '</span>' +
             '<span class="campo-erro" data-erro-evento role="alert" hidden></span></div>' +
+          '<div class="campo"><label>Início do evento</label><input data-campo="eventoEm" type="datetime-local" value="' + esc(grupo.eventoEm || "") + '" aria-describedby="ajuda-inicio-' + esc(grupo.id) + '">' +
+            '<span class="campo-ajuda" id="ajuda-inicio-' + esc(grupo.id) + '">Data e hora de Lisboa. Registo e edição de talões fecham nesta hora.</span>' +
+            '<span class="campo-erro" data-erro-eventoEm role="alert" hidden></span></div>' +
         '</div>' +
         '<div class="admin-evento-palpites">' + grupo.tips.map(tipFormHTML).join("") + '</div>' +
         '<div class="admin-evento-acoes"><button class="botao botao--texto" type="button" data-adicionar-palpite-no-evento>Adicionar palpite neste evento</button></div>' +
@@ -1925,6 +1985,7 @@
           modalidade: t.modalidade || "",
           competicao: t.competicao || "",
           evento: t.evento || "",
+          eventoEm: t.eventoEm || "",
           tips: []
         };
         grupos.push(porChave[chave]);
@@ -2047,11 +2108,17 @@
     var contagem = grupo.tips.length > 1
       ? '<p class="evento-contagem">' + grupo.tips.length + ' palpites</p>'
       : "";
+    var inicio = "";
+    if (grupo.eventoEm) {
+      var conv = lisboaInputParaISO(grupo.eventoEm);
+      if (conv.ok) inicio = fmtLisboa(conv.iso, true);
+    }
     return '<article class="evento">' +
       '<header class="evento-topo">' +
         '<div class="evento-cabeca">' +
           '<p class="palpite-kicker">' + esc(kicker) + '</p>' +
           '<h2 class="palpite-evento">' + esc(grupo.evento || "(sem evento)") + '</h2>' +
+          (inicio ? '<p class="evento-inicio">Início: ' + esc(inicio) + '</p>' : '') +
         '</div>' +
         contagem +
       '</header>' +
@@ -2182,6 +2249,7 @@
           competicaoId: ev.competicaoId,
           competicao: ev.competicao,
           evento: ev.evento,
+          eventoEm: ev.eventoEm,
           mercado: campoCatalogo("mercado"),
           selecao: campo("selecao").value.trim(),
           odd: campo("odd").value.trim(),
@@ -2229,6 +2297,8 @@
       if (!t.competicao) erros.push(ref + ": falta a competição.");
       var resEvento = VALIDACAO.validarEvento(t.modalidade, t.evento);
       if (!resEvento.ok) erros.push(ref + ": " + resEvento.erro);
+      var erroInicio = erroInicioEventoTip(t, dados.numero);
+      if (erroInicio) erros.push(ref + ": " + erroInicio);
       if (!t.mercado) erros.push(ref + ": falta o mercado.");
       if (!t.selecao) erros.push(ref + ": falta a seleção.");
       if (!t.tese) erros.push(ref + ": falta a tese.");
@@ -2284,6 +2354,7 @@
         nova.competicaoId = referencia.competicaoId;
         nova.competicao = referencia.competicao;
         nova.evento = referencia.evento;
+        nova.eventoEm = referencia.eventoEm || "";
         nova._grupo = referencia._grupo;
       }
       dados.tips.push(nova);
@@ -2432,6 +2503,7 @@
           unidades: Number(t.unidades), modalidade: t.modalidade,
           competicao_id: t.competicaoId || null,
           competicao: t.competicao, evento: t.evento,
+          evento_em: t.eventoEm ? (lisboaInputParaISO(t.eventoEm).iso || null) : null,
           mercado: t.mercado, selecao: t.selecao, odd_ref: Number(t.odd), hora_ref: t.horaRef,
           risco: t.risco, tese: t.tese, estado: t.estado, nota_estado: t.notaEstado
         };
@@ -3885,10 +3957,13 @@
   });
 
   el.admin.addEventListener("focusout", function (e) {
-    if (!e.target || !e.target.getAttribute || e.target.getAttribute("data-campo") !== "evento") return;
+    if (!e.target || !e.target.getAttribute) return;
+    var campoFoco = e.target.getAttribute("data-campo");
+    if (campoFoco !== "evento" && campoFoco !== "eventoEm") return;
     var grupo = e.target.closest ? e.target.closest("[data-evento-grupo]") : null;
     if (grupo) {
-      validarEventoBloco(grupo, true, true);
+      if (campoFoco === "evento") validarEventoBloco(grupo, true, true);
+      else validarInicioEventoBloco(grupo);
       atualizarResumoEvento(grupo);
     }
     if (vista === "editor") atualizarEstadoFormulario();
@@ -3913,6 +3988,8 @@
       } else if (grupoEvento && campoCatalogo === "competicao") {
         atualizarCampoOutro(grupoEvento, "competicao");
         atualizarResumoEvento(grupoEvento);
+      } else if (grupoEvento && campoCatalogo === "eventoEm") {
+        validarInicioEventoBloco(grupoEvento);
       }
     }
     if (e.target && e.target.id === "filtro-autor") {
@@ -3950,6 +4027,11 @@
     if (campoNome === "evento" && grupoEvento && !blocoResumo) {
       validarEventoBloco(grupoEvento, false, false);
       atualizarResumoEvento(grupoEvento);
+      if (vista === "editor") atualizarEstadoFormulario();
+      return;
+    }
+    if (campoNome === "eventoEm" && grupoEvento && !blocoResumo) {
+      validarInicioEventoBloco(grupoEvento);
       if (vista === "editor") atualizarEstadoFormulario();
       return;
     }

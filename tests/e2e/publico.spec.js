@@ -45,9 +45,13 @@ test("explica a primeira visita, os termos do palpite e o talão pessoal", async
   const guia = page.locator(".guia-leitura");
   await expect(guia).toBeVisible();
   await expect(guia).toContainText("Primeira vez aqui?");
-  await expect(guia).toContainText("1u é 1% da banca");
+  await expect(guia).toContainText("1% da tua banca");
+  await expect(guia).toContainText("2,00 €");
   await expect(guia).toContainText("não estás a apostar aqui");
   await expect(page.locator(".palpite-unidades")).toHaveAttribute("title", /1u = 1% da banca/);
+  await expect(page.locator(".edicao-guia-ligacao")).toHaveText("Primeira vez aqui? →");
+  await page.locator(".edicao-guia-ligacao").click();
+  await expect(page.locator("#guia-leitura-titulo")).toBeFocused();
 
   await page.getByRole("button", { name: "Registar no talão" }).click();
   await expect(page.locator("#dialogo")).toContainText("Registo pessoal: fica no teu Livro.");
@@ -266,6 +270,32 @@ test("regista talão local, persiste no Livro e exporta JSON", async ({ page }) 
   await page.reload();
   await expect(page.locator(".lancamento")).toHaveCount(1);
   await expect(page.locator(".lancamento")).toContainText("Newcastle – Manchester City");
+});
+
+test("registo e edição de talão fecham quando o evento começa", async ({ page }) => {
+  const mock = criarMock();
+  const tip = mock.estado.edicoes[0].tips[0];
+  tip.evento_em = new Date(Date.now() + 3600000).toISOString();
+  await page.addInitScript(function () {
+    localStorage.setItem("caderno.v1.apostas", JSON.stringify([{
+      id: "local-1", tipId: "050", odd: 1.88, stake: 10, criadoEm: new Date().toISOString()
+    }]));
+  });
+  await mock.instalar(page.context());
+
+  await page.goto("/index.html");
+  await expect(page.getByRole("button", { name: "Registar no talão" })).toBeVisible();
+  await expect(page.locator(".evento-inicio")).toContainText("Início:");
+  await page.goto("/index.html#/livro");
+  await expect(page.locator(".lanc-editar")).toHaveCount(1);
+
+  tip.evento_em = new Date(Date.now() - 3600000).toISOString();
+  await page.goto("/index.html");
+  await expect(page.locator("[data-registar]")).toHaveCount(0);
+  await expect(page.locator(".palpite-encerrado")).toContainText("evento começou às");
+  await page.goto("/index.html#/livro");
+  await expect(page.locator(".lanc-editar")).toHaveCount(0);
+  await expect(page.locator(".lanc-remover")).toHaveCount(1);
 });
 
 test("edita odd e valor de um talão local com validação e prévia", async ({ page }) => {

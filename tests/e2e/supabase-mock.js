@@ -222,6 +222,17 @@ function criarMock(opcoes) {
     return true;
   }
 
+  function palpiteRegistavel(tipId) {
+    for (const ed of estado.edicoes) {
+      const tip = (ed.tips || []).find(function (t) { return String(t.id) === String(tipId); });
+      if (!tip) continue;
+      const eventoOk = !tip.evento_em || Date.parse(tip.evento_em) > Date.now();
+      return edicaoPublica(ed) && String(ed.data) >= hojeLisboaISO() &&
+        tip.estado === "pendente" && eventoOk;
+    }
+    return false;
+  }
+
   function comRelacoes(ed) {
     const autor = autorPorId(ed.autor_id);
     return {
@@ -338,7 +349,9 @@ function criarMock(opcoes) {
             destaque: !!t.destaque, unidades: Number(t.unidades),
             modalidade: t.modalidade || "Futebol",
             competicao_id: t.competicao_id || null,
-            competicao: t.competicao, evento: t.evento, mercado: t.mercado,
+            competicao: t.competicao, evento: t.evento,
+            evento_em: t.evento_em || null,
+            mercado: t.mercado,
             selecao: t.selecao, odd_ref: Number(t.odd_ref), hora_ref: t.hora_ref,
             risco: t.risco, tese: t.tese, estado: t.estado, nota_estado: t.nota_estado || ""
           };
@@ -561,6 +574,9 @@ function criarMock(opcoes) {
       const id = igual(url.searchParams, "id");
       const row = estado.bets.find(function (b) { return b.id === id && b.user_id === user.id; });
       if (!row) return json(route, 200, []);
+      if (!palpiteRegistavel(row.tip_id)) {
+        return erro(route, 403, 'new row violates row-level security policy for table "bets"', "42501");
+      }
       const odd = Number(body && body.odd);
       const valor = Number(body && body.valor);
       if (!(odd >= 1.01 && odd <= 1000) || !(valor > 0)) {
@@ -573,15 +589,7 @@ function criarMock(opcoes) {
     if (caminho === "/rest/v1/bets" && metodo === "POST") {
       if (!user) return erro(route, 401, "JWT inválido", "bad_jwt");
       const tipId = String(body && body.tip_id);
-      let tipRegistavel = false;
-      for (const ed of estado.edicoes) {
-        const tip = (ed.tips || []).find(function (t) { return String(t.id) === tipId; });
-        if (!tip) continue;
-        tipRegistavel = edicaoPublica(ed) && String(ed.data) >= hojeLisboaISO() &&
-          tip.estado === "pendente";
-        break;
-      }
-      if (!tipRegistavel) {
+      if (!palpiteRegistavel(tipId)) {
         return erro(route, 403, 'new row violates row-level security policy for table "bets"', "42501");
       }
       estado._seq += 1;

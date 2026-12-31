@@ -251,8 +251,28 @@
     return /^\d{4}-\d{2}-\d{2}$/.test(data) && data >= hojeLisboaISO();
   }
 
+  function eventoComecou(tip) {
+    if (!tip || !tip.eventoEm) return false;
+    var t = Date.parse(tip.eventoEm);
+    return Number.isFinite(t) && Date.now() >= t;
+  }
+
+  function horaInicioEvento(tip) {
+    if (!tip || !tip.eventoEm) return "";
+    var d = new Date(tip.eventoEm);
+    if (isNaN(d.getTime())) return "";
+    return fmtHoraEvento.format(d);
+  }
+
+  function inicioEventoTexto(tip) {
+    if (!tip || !tip.eventoEm) return "";
+    var d = new Date(tip.eventoEm);
+    if (isNaN(d.getTime())) return "";
+    return fmtDiaMesEvento.format(d) + " às " + fmtHoraEvento.format(d);
+  }
+
   function registoAberto(tip, ed) {
-    return !!tip && estadoTip(tip) === "pendente" && edicaoAceitaRegistos(ed);
+    return !!tip && estadoTip(tip) === "pendente" && edicaoAceitaRegistos(ed) && !eventoComecou(tip);
   }
 
   /* ---------- Conteúdo: Supabase em tempo real, com data.js como cópia de recurso ---------- */
@@ -321,6 +341,7 @@
           modalidade: t.modalidade || "",
           competicao: t.competicao,
           evento: t.evento,
+          eventoEm: String(t.evento_em !== undefined ? (t.evento_em || "") : (t.eventoEm || "")).trim(),
           mercado: t.mercado,
           selecao: t.selecao,
           // A API devolve snake_case (odd_ref/hora_ref/nota_estado); a cópia estática
@@ -443,6 +464,8 @@
   var fmtHora = new Intl.DateTimeFormat("pt-PT", { hour: "2-digit", minute: "2-digit" });
   var fmtDataEdicao = new Intl.DateTimeFormat("pt-PT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   var fmtMes = new Intl.DateTimeFormat("pt-PT", { month: "long", year: "numeric" });
+  var fmtHoraEvento = new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  var fmtDiaMesEvento = new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", day: "2-digit", month: "2-digit" });
 
   function fmtEur(n) { return eur.format(n); }
   function fmtOdd(n) { return Number(n).toFixed(2); }
@@ -569,6 +592,7 @@
           '<h1 class="manchete">' + escaparHtml(ed.manchete) + '</h1>' +
           '<p class="entrada' + (ehUltima ? " entrada--capitular" : "") + '">' + escaparHtml(ed.intro) + '</p>' +
           '<p class="byline">Por <a href="' + escaparHtml(hrefAutor(autor.slug)) + '">' + escaparHtml(autor.nome) + '</a></p>' +
+          '<p class="edicao-guia"><button class="edicao-guia-ligacao" type="button" data-ir-guia>Primeira vez aqui? →</button></p>' +
         '</header>' +
         guiaLeituraHTML() +
         '<section class="palpites" aria-label="Palpites desta edição">' + palpites + '</section>' +
@@ -577,10 +601,11 @@
   }
 
   function guiaLeituraHTML() {
+    var valorUnidade = fmtEur(bancaInicial * 0.01);
     return '' +
-      '<aside class="guia-leitura" aria-label="Como ler esta edição">' +
-        '<p class="guia-leitura-titulo">Primeira vez aqui?</p>' +
-        '<p class="guia-leitura-texto">Cada palpite é uma opinião argumentada. <strong>1u</strong> é 1% da banca; <strong>Odd ref.</strong> é a odd à hora da publicação; <strong>Risco</strong> é uma leitura qualitativa. <strong>Registar no talão</strong> guarda o palpite no teu Livro pessoal — não estás a apostar aqui.</p>' +
+      '<aside class="guia-leitura" id="guia-leitura" aria-labelledby="guia-leitura-titulo">' +
+        '<p class="guia-leitura-titulo" id="guia-leitura-titulo">Primeira vez aqui?</p>' +
+        '<p class="guia-leitura-texto">Cada palpite é uma opinião argumentada. <strong>1u</strong> é 1% da tua banca (<strong>' + escaparHtml(valorUnidade) + '</strong> agora; podes <a href="#/livro">ajustar a banca no Livro</a>); <strong>Odd ref.</strong> é a odd à hora da publicação; <strong>Risco</strong> é uma leitura qualitativa. <strong>Registar no talão</strong> guarda o palpite no teu Livro pessoal — não estás a apostar aqui.</p>' +
         '<p class="guia-leitura-ligacoes"><a href="#/expediente">Como se lê e liquida</a> · <a href="#/livro">O meu Livro</a></p>' +
       '</aside>';
   }
@@ -717,12 +742,17 @@
     var contagem = grupo.tips.length > 1
       ? '<p class="evento-contagem">' + grupo.tips.length + ' palpites</p>'
       : "";
+    var inicio = "";
+    for (var i = 0; i < grupo.tips.length; i++) {
+      if (grupo.tips[i] && grupo.tips[i].eventoEm) { inicio = inicioEventoTexto(grupo.tips[i]); break; }
+    }
     return '' +
       '<article class="evento">' +
         '<header class="evento-topo">' +
           '<div class="evento-cabeca">' +
             '<p class="palpite-kicker">' + escaparHtml(kicker) + '</p>' +
             '<h2 class="palpite-evento">' + escaparHtml(grupo.evento) + '</h2>' +
+            (inicio ? '<p class="evento-inicio">Início: ' + escaparHtml(inicio) + '</p>' : '') +
           '</div>' +
           contagem +
         '</header>' +
@@ -737,6 +767,9 @@
     var est = ESTADOS[estado] || ESTADOS.pendente;
     var pendente = estado === "pendente";
     var aberto = registoAberto(tip, ed);
+    var textoEncerrado = eventoComecou(tip)
+      ? "Registo encerrado · evento começou às " + horaInicioEvento(tip)
+      : "Registo encerrado · aguarda liquidação";
     var id = escaparHtml(tip.id);
     return '' +
       '<article class="palpite' + (tip.destaque ? " palpite--destaque" : "") + '" data-palpite="' + id + '" aria-labelledby="palpite-' + id + '-titulo">' +
@@ -759,7 +792,7 @@
               (pendente
                 ? (aberto
                   ? '<button class="botao botao--acento" type="button" data-registar="' + id + '">Registar no talão</button>'
-                  : '<span class="palpite-encerrado">Registo encerrado · aguarda liquidação</span>')
+                  : '<span class="palpite-encerrado">' + escaparHtml(textoEncerrado) + '</span>')
                 : '<span class="selo selo--' + escaparHtml(est.classe) + '">' + escaparHtml(est.selo) + '</span>') +
               '<button class="botao botao--copiar" type="button" data-copiar-link="' + id + '">Copiar link</button>' +
             '</div>' +
@@ -986,7 +1019,9 @@
                 '<span class="selo selo--pequeno selo--' + escaparHtml(d.selo.classe) + '">' + escaparHtml(d.selo.selo) + '</span>' +
                 lucroHTML +
                 '<div class="lanc-acoes">' +
-                  '<button class="lanc-editar" type="button" data-editar="' + escaparHtml(a.id) + '" aria-label="Editar talão do palpite n.º ' + tipIdHtml + '" title="Editar odd ou valor">Editar</button>' +
+                  (tip && d.info && registoAberto(tip, d.info.edicao)
+                    ? '<button class="lanc-editar" type="button" data-editar="' + escaparHtml(a.id) + '" aria-label="Editar talão do palpite n.º ' + tipIdHtml + '" title="Editar odd ou valor">Editar</button>'
+                    : '') +
                   '<button class="lanc-remover" type="button" data-remover="' + escaparHtml(a.id) + '" aria-label="Remover talão do palpite n.º ' + tipIdHtml + '" title="Remover do livro">×</button>' +
                 '</div>' +
               '</li>';
@@ -2029,6 +2064,10 @@
       mostrarAviso("Este palpite já foi liquidado.");
       return;
     }
+    if (eventoComecou(info.tip)) {
+      mostrarAviso("O evento já começou. O registo está encerrado.");
+      return;
+    }
     if (!edicaoAceitaRegistos(info.edicao)) {
       mostrarAviso("O registo neste palpite já está encerrado.");
       return;
@@ -2328,6 +2367,13 @@
     var aposta = apostas.find(function (a) { return a.id === id; });
     if (!aposta) return;
     var d = infoAposta(aposta);
+    if (!d.info) { mostrarAviso("Este palpite já não está disponível."); return; }
+    if (!registoAberto(d.info.tip, d.info.edicao)) {
+      mostrarAviso(eventoComecou(d.info.tip)
+        ? "O evento já começou. Não é possível editar este talão."
+        : "O prazo para editar este talão já terminou.");
+      return;
+    }
     var novo = await abrirDialogoEditarTalao(aposta, d);
     if (!novo) return;
     if (Math.abs(novo.odd - aposta.odd) < 0.0006 && Math.abs(novo.stake - aposta.stake) < 0.006) {
@@ -2456,6 +2502,17 @@
   el.conteudo.addEventListener("click", function (e) {
     var alvo;
     if ((alvo = e.target.closest("[data-registar]"))) { abrirTalao(alvo.getAttribute("data-registar")); return; }
+    if ((alvo = e.target.closest("[data-ir-guia]"))) {
+      var guia = el.conteudo.querySelector("#guia-leitura");
+      if (guia) {
+        var suave = !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+        try { guia.scrollIntoView({ block: "start", behavior: suave ? "smooth" : "auto" }); }
+        catch (err) { if (typeof guia.scrollIntoView === "function") guia.scrollIntoView(); }
+        var tituloGuia = guia.querySelector(".guia-leitura-titulo");
+        if (tituloGuia) { tituloGuia.setAttribute("tabindex", "-1"); tituloGuia.focus({ preventScroll: true }); }
+      }
+      return;
+    }
     if ((alvo = e.target.closest("[data-copiar-link]"))) { partilharPalpite(alvo.getAttribute("data-copiar-link")); return; }
     if ((alvo = e.target.closest("[data-editar]"))) { editarAposta(alvo.getAttribute("data-editar")); return; }
     if ((alvo = e.target.closest("[data-remover]"))) { removerAposta(alvo.getAttribute("data-remover")); return; }

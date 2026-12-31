@@ -91,6 +91,7 @@ function normalizarTip(t) {
   const notaEstado = t && typeof t.nota_estado === "string" ? t.nota_estado.trim()
     : (t && typeof t.notaEstado === "string" ? t.notaEstado.trim() : "");
   const modalidade = textoLimpo(t && t.modalidade);
+  const eventoEm = textoLimpo(t && (t.evento_em !== undefined ? t.evento_em : t.eventoEm));
   const tip = {
     id: id,
     destaque: !!(t && t.destaque),
@@ -107,6 +108,7 @@ function normalizarTip(t) {
     estado: textoLimpo(t && t.estado) || "pendente"
   };
   if (notaEstado) tip.notaEstado = notaEstado;
+  if (eventoEm) tip.eventoEm = eventoEm;
   return tip;
 }
 
@@ -122,6 +124,7 @@ function validarTip(tip, ref, erros) {
   });
   if (RISCOS.indexOf(tip.risco) === -1) erros.push(ref + ": risco inválido");
   if (ESTADOS.indexOf(tip.estado) === -1) erros.push(ref + ": estado inválido");
+  if (tip.eventoEm && !Number.isFinite(Date.parse(tip.eventoEm))) erros.push(ref + ": eventoEm inválido");
   return erros.length === antes;
 }
 

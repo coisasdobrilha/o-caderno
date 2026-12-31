@@ -17,7 +17,8 @@ Não há password. Se o link não chegar em 2 minutos, confirma o spam e pede ou
 2. Preenche **Manchete**, **Intro** e, se quiseres, a **Nota da edição**. Para ganhar tempo, depois de preencheres os palpites podes usar **Sugerir manchete** e **Sugerir intro** junto a cada campo: o editor gera um rascunho a partir do evento, seleção, mercado, odd e tese do palpite em destaque, que podes editar à vontade. A **Tese** tem um botão **Sugerir estrutura** (com checklist: forma recente, confronto direto, ausências/lesões, motivação e valor da odd face ao risco) que preenche um esqueleto com os dados do palpite, para completares com a tua análise.
 3. No bloco **Evento**, escolhe os campos partilhados por todos os palpites desse jogo:
    - **Modalidade** (apenas Futebol, NBA, Hóquei no gelo ou Ténis) — as listas de **Competição** e **Mercado** ajustam-se à modalidade escolhida; se precisares de uma competição ou mercado fora da lista, escolhe **Outro (escrever)…**. Se a competição mudar de nome, os palpites antigos mantêm o nome da data da publicação;
-   - **Competição** e **Evento** (nas modalidades de confronto usa `Equipa A – Equipa B`; o editor aceita `-`, `–`, `vs`/`v` e normaliza para `–`).
+   - **Competição** e **Evento** (nas modalidades de confronto usa `Equipa A – Equipa B`; o editor aceita `-`, `–`, `vs`/`v` e normaliza para `–`);
+   - **Início do evento** (data e hora de Lisboa) — obrigatório em palpites novos. A partir dessa hora o registo e a edição de talões ficam fechados no site e no Livro; em edições antigas sem esta hora mantém-se a regra pelo dia da edição.
 4. Em cada palpite desse evento, preenche:
    - **Unidades** (ex.: `1`), **Odd de referência** (ex.: `1.85`), **Mercado** e **Seleção** (ao escolher o mercado, a caixa sugere as possibilidades desse mercado; podes sempre escrever outro valor);
    - **Risco**, **Hora da odd**, **Estado** (normalmente **Em aberto**), **Tese** (porque é que o palpite faz sentido) e **Nota de estado** se aplicável.
@@ -63,7 +64,7 @@ Se algo falhar (por exemplo, outra pessoa alterou a edição entretanto), aparec
 ## Teste de 15 minutos
 
 - [ ] Entre no `/admin` com o meu email.
-- [ ] Criei um rascunho com manchete, intro e pelo menos um palpite completo (com modalidade, competição e mercado escolhidos nas listas).
+- [ ] Criei um rascunho com manchete, intro e pelo menos um palpite completo (com modalidade, competição, mercado e início do evento preenchidos).
 - [ ] Adicionei um segundo palpite ao mesmo evento com **Adicionar palpite neste evento** (sem repetir o evento).
 - [ ] Guardei o rascunho e vi-o no painel.
 - [ ] Pré-visualizei como leitor.

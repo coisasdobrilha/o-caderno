@@ -131,14 +131,27 @@ select testes.ok(
   'resumo pendente: retorno 20 e lucro nulo'
 );
 
+-- Ana altera o talão enquanto o palpite está pendente.
+do $$
+declare n integer;
+begin
+  update public.bets set valor = 20 where user_id = auth.uid() and tip_id = 'L1';
+  get diagnostics n = row_count;
+  perform testes.ok(n = 1, 'Ana altera o seu talão');
+  perform testes.ok(
+    (select valor = 20 and lucro is null and retorno = 40 from public.v_apostas_resumo where user_id = auth.uid() and tip_id = 'L1'),
+    'resumo pendente atualiza após alteração do talão'
+  );
+end $$;
+
 -- PATCH/DELETE de talões alheios fica bloqueado pela RLS.
 reset role;
 update public.tips set estado = 'ganha' where id = 'L1';
 set local role authenticated;
 
 select testes.ok(
-  (select lucro = 10 and retorno = 20 and liquidada from public.v_apostas_resumo where user_id = auth.uid() and tip_id = 'L1'),
-  'resumo ganha: lucro 10 e retorno 20'
+  (select lucro = 20 and retorno = 40 and liquidada from public.v_apostas_resumo where user_id = auth.uid() and tip_id = 'L1'),
+  'resumo ganha: lucro 20 e retorno 40'
 );
 select testes.ok(not public.palpite_publico('L1'), 'palpite liquidado não aceita novos talões');
 select testes.erro($$
@@ -147,13 +160,9 @@ $$, '42501', 'talão em palpite liquidado é recusado');
 do $$
 declare n integer;
 begin
-  update public.bets set valor = 20 where user_id = auth.uid() and tip_id = 'L1';
+  update public.bets set valor = 30 where user_id = auth.uid() and tip_id = 'L1';
   get diagnostics n = row_count;
-  perform testes.ok(n = 1, 'Ana altera o seu talão');
-  perform testes.ok(
-    (select valor = 20 and lucro = 20 and retorno = 40 from public.v_apostas_resumo where user_id = auth.uid() and tip_id = 'L1'),
-    'resumo atualiza após alteração do talão'
-  );
+  perform testes.ok(n = 0, 'Ana não altera o talão depois da liquidação');
 end $$;
 
 -- ---------------------------------------------------------------------------
