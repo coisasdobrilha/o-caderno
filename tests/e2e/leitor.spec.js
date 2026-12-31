@@ -63,6 +63,34 @@ test("login de leitor por ligação mágica sincroniza o Livro e permite regista
   expect(dados.apostas).toHaveLength(2);
 });
 
+test("edita odd e valor de um talão sincronizado na conta", async ({ page }) => {
+  const mock = criarMock();
+  mock.estado.bets.push({
+    id: "bet-1", user_id: "leitor-1", tip_id: "050",
+    odd: 1.9, valor: 10, criado_em: "2026-12-27T10:00:00.000Z"
+  });
+  await mock.instalar(page.context());
+  await page.goto("/index.html#access_token=token-leitor&refresh_token=token-leitor&expires_in=3600");
+  await expect(page).toHaveURL(/#\/livro$/);
+
+  await page.getByRole("button", { name: "Editar talão do palpite n.º 050" }).click();
+  const dialog = page.locator("#dialogo-editar-talao");
+  await dialog.locator("#editar-odd").fill("2,10");
+  await dialog.locator("#editar-valor").fill("20");
+  await dialog.getByRole("button", { name: "Guardar alterações" }).click();
+
+  await expect(page.locator("#aviso")).toHaveText("Talão atualizado.");
+  await expect(page.locator(".lancamento")).toContainText("odd 2.10");
+  await expect(page.locator(".lancamento")).toContainText("20,00");
+  expect(mock.estado.bets[0]).toMatchObject({ odd: 2.1, valor: 20 });
+  const patch = mock.estado.pedidos.find(function (p) {
+    return p.metodo === "PATCH" && p.caminho === "/rest/v1/bets";
+  });
+  expect(patch).toBeTruthy();
+  expect(patch.busca).toContain("id=eq.bet-1");
+  expect(JSON.parse(patch.corpo)).toEqual({ odd: 2.1, valor: 20 });
+});
+
 test("migra talões locais para a conta sem duplicar", async ({ page }) => {
   const mock = criarMock();
   await mock.instalar(page.context());

@@ -537,7 +537,9 @@
     if (!ed) {
       return numero === null ? semEdicoesHTML() : naoEncontradaHTML("Essa edição não existe no arquivo.");
     }
-    var ehAtual = !!atual && ed.numero === atual.numero;
+    var ehUltima = !!atual && ed.numero === atual.numero;
+    var ehHoje = String(ed.data || "").slice(0, 10) === hojeLisboaISO();
+    var rotuloEdicao = ehHoje ? " · edição de hoje" : (ehUltima ? " · última edição" : " · arquivo");
     var autor = autorDeEdicao(ed);
     document.title = "Edição n.º " + ed.numero + " — O Caderno";
 
@@ -555,22 +557,32 @@
       palpites = eventos.map(function (grupo) { return eventoHTML(grupo, ed); }).join("");
     }
     return '' +
-      (ehAtual ? "" :
-        '<p class="aviso-arquivo">Arquivo · edição n.º ' + escaparHtml(ed.numero) + ' · <a href="#/hoje">ir para a edição de hoje →</a></p>') +
+      (ehUltima ? "" :
+        '<p class="aviso-arquivo">Arquivo · edição n.º ' + escaparHtml(ed.numero) + ' · <a href="#/hoje">ir para a última edição →</a></p>') +
       (ed.demo ? '<p class="aviso-demo">Edição de demonstração · conteúdo e resultados fictícios</p>' : "") +
       '<article class="edicao">' +
         '<header class="edicao-cabeca">' +
           '<div class="edicao-linha">' +
-            '<p class="kicker kicker--acento">Edição n.º ' + escaparHtml(ed.numero) + (ehAtual ? " · edição de hoje" : " · arquivo") + '</p>' +
+            '<p class="kicker kicker--acento">Edição n.º ' + escaparHtml(ed.numero) + rotuloEdicao + '</p>' +
             '<p class="edicao-data">' + escaparHtml(capitalizar(fmtDataEdicao.format(new Date(ed.data + "T12:00:00")))) + ' · ' + escaparHtml(ed.hora) + '</p>' +
           '</div>' +
           '<h1 class="manchete">' + escaparHtml(ed.manchete) + '</h1>' +
-          '<p class="entrada' + (ehAtual ? " entrada--capitular" : "") + '">' + escaparHtml(ed.intro) + '</p>' +
+          '<p class="entrada' + (ehUltima ? " entrada--capitular" : "") + '">' + escaparHtml(ed.intro) + '</p>' +
           '<p class="byline">Por <a href="' + escaparHtml(hrefAutor(autor.slug)) + '">' + escaparHtml(autor.nome) + '</a></p>' +
         '</header>' +
+        guiaLeituraHTML() +
         '<section class="palpites" aria-label="Palpites desta edição">' + palpites + '</section>' +
         (ed.nota ? '<p class="edicao-nota">' + escaparHtml(ed.nota) + '</p>' : "") +
       '</article>';
+  }
+
+  function guiaLeituraHTML() {
+    return '' +
+      '<aside class="guia-leitura" aria-label="Como ler esta edição">' +
+        '<p class="guia-leitura-titulo">Primeira vez aqui?</p>' +
+        '<p class="guia-leitura-texto">Cada palpite é uma opinião argumentada. <strong>1u</strong> é 1% da banca; <strong>Odd ref.</strong> é a odd à hora da publicação; <strong>Risco</strong> é uma leitura qualitativa. <strong>Registar no talão</strong> guarda o palpite no teu Livro pessoal — não estás a apostar aqui.</p>' +
+        '<p class="guia-leitura-ligacoes"><a href="#/expediente">Como se lê e liquida</a> · <a href="#/livro">O meu Livro</a></p>' +
+      '</aside>';
   }
 
   // O valor recebido em `valorHtml` tem de vir já escapado (pode incluir <strong>/<small>).
@@ -730,7 +742,7 @@
       '<article class="palpite' + (tip.destaque ? " palpite--destaque" : "") + '" data-palpite="' + id + '" aria-labelledby="palpite-' + id + '-titulo">' +
         '<header class="palpite-topo">' +
           '<span class="palpite-num">Palpite n.º ' + id + '</span>' +
-          '<span class="palpite-unidades" title="unidades sugeridas">' + escaparHtml(String(tip.unidades).replace(".", ",")) + 'u</span>' +
+          '<span class="palpite-unidades" title="unidades sugeridas (1u = 1% da banca)" aria-label="unidades sugeridas: ' + escaparHtml(String(tip.unidades).replace(".", ",")) + 'u, 1u = 1% da banca">' + escaparHtml(String(tip.unidades).replace(".", ",")) + 'u</span>' +
         '</header>' +
         '<div class="palpite-corpo">' +
           '<div class="palpite-prosa">' +
@@ -796,10 +808,11 @@
     if (u.liquidadas > 0) resumo += " · " + fmtUnidades(u.total);
     var autor = autorDeEdicao(ed);
     var numero = escaparHtml(ed.numero);
+    var ehHoje = String(ed.data || "").slice(0, 10) === hojeLisboaISO();
     return '' +
       '<li class="arquivo-item">' +
         '<div>' +
-          '<span class="arquivo-num">N.º ' + numero + (ed.demo ? " · demo" : "") + (ehAtual ? " · hoje" : "") + '</span>' +
+          '<span class="arquivo-num">N.º ' + numero + (ed.demo ? " · demo" : "") + (ehHoje ? " · hoje" : (ehAtual ? " · última" : "")) + '</span>' +
           '<span class="arquivo-data">' + escaparHtml(fmtDataCurta.format(new Date(ed.data + "T12:00:00"))) + '</span>' +
         '</div>' +
         '<div class="arquivo-corpo">' +
@@ -925,7 +938,8 @@
 
     var listaHTML;
     if (apostas.length === 0) {
-      listaHTML = '<div class="vazio"><p>O livro está vazio. Vai à <a href="#/hoje">edição de hoje</a>, escolhe um palpite e regista o teu primeiro talão.</p></div>';
+      listaHTML = '<div class="vazio"><p>O livro está vazio. Vai à <a href="#/hoje">edição de hoje</a>, escolhe um palpite e regista o teu primeiro talão.</p>' +
+        '<p>O estado de cada talão (em aberto, ganha, perde…) atualiza-se quando o autor liquida o palpite.</p></div>';
     } else {
       var filtradas = apostas.filter(function (a) {
         var liq = infoAposta(a).calculo.liquidada;
@@ -971,7 +985,10 @@
                 '</div>' +
                 '<span class="selo selo--pequeno selo--' + escaparHtml(d.selo.classe) + '">' + escaparHtml(d.selo.selo) + '</span>' +
                 lucroHTML +
-                '<button class="lanc-remover" type="button" data-remover="' + escaparHtml(a.id) + '" aria-label="Remover talão do palpite n.º ' + tipIdHtml + '" title="Remover do livro">×</button>' +
+                '<div class="lanc-acoes">' +
+                  '<button class="lanc-editar" type="button" data-editar="' + escaparHtml(a.id) + '" aria-label="Editar talão do palpite n.º ' + tipIdHtml + '" title="Editar odd ou valor">Editar</button>' +
+                  '<button class="lanc-remover" type="button" data-remover="' + escaparHtml(a.id) + '" aria-label="Remover talão do palpite n.º ' + tipIdHtml + '" title="Remover do livro">×</button>' +
+                '</div>' +
               '</li>';
           }).join("");
           return '<h2 class="livro-mes">' + capitalizar(fmtMes.format(new Date(mes + "-01T12:00:00"))) + '</h2>' +
@@ -2026,6 +2043,7 @@
       '</div>' +
       '<h2 id="dlg-titulo" tabindex="-1">Palpite n.º ' + escaparHtml(tip.id) + '</h2>' +
       '<p class="dialogo-sub">' + escaparHtml(tip.evento) + ' · ' + escaparHtml(tip.competicao) + '</p>' +
+      '<p class="dialogo-nota">Registo pessoal: fica no teu Livro. O Caderno não recebe apostas nem intermedeia pagamentos.</p>' +
       '<div class="talao-resumo">' +
         '<div><span>Seleção</span> <strong>' + escaparHtml(tip.selecao) + '</strong></div>' +
         '<div><span>Mercado</span> ' + escaparHtml(tip.mercado) + '</div>' +
@@ -2208,7 +2226,147 @@
     if (titulo) titulo.focus({ preventScroll: true });
   }
 
-  /* ---------- Livro: remover, exportar, banca ---------- */
+  /* ---------- Livro: editar, remover, exportar, banca ---------- */
+
+  function abrirDialogoEditarTalao(aposta, d) {
+    return new Promise(function (resolve) {
+      var tip = d.info ? d.info.tip : null;
+      var dialog = document.createElement("dialog");
+      dialog.id = "dialogo-editar-talao";
+      dialog.className = "dialogo dialogo-acao dialogo-editar";
+      dialog.setAttribute("aria-labelledby", "dlg-editar-titulo");
+      var sub = tip
+        ? "Palpite n.º " + escaparHtml(tip.id) + " · " + escaparHtml(tip.evento)
+        : "Palpite removido";
+      dialog.innerHTML = '' +
+        '<div class="dialogo-corpo">' +
+          '<div class="dialogo-topo"><span class="kicker kicker--acento">Editar talão</span>' +
+          '<button class="dialogo-fechar" type="button" data-editar-cancelar>Fechar</button></div>' +
+          '<h2 id="dlg-editar-titulo" tabindex="-1">Alterar odd ou valor</h2>' +
+          '<p class="dialogo-sub">' + sub + '</p>' +
+          '<div class="campos">' +
+            '<div class="campo">' +
+              '<label for="editar-odd">Odd que apanhaste</label>' +
+              '<input id="editar-odd" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + escaparHtml(fmtOdd(aposta.odd)) + '">' +
+              '<span class="campo-ajuda">A que tens no boletim.</span>' +
+            '</div>' +
+            '<div class="campo">' +
+              '<label for="editar-valor">Valor da aposta (€)</label>' +
+              '<input id="editar-valor" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + escaparHtml(fmtMoedaInput(aposta.stake)) + '">' +
+              '<span class="campo-ajuda">Sai da tua banca.</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="previa" id="previa-editar" aria-live="polite"></div>' +
+          '<p class="erro" id="erro-editar" role="alert"></p>' +
+          '<div class="dialogo-acoes">' +
+            '<button class="botao botao--texto" type="button" data-editar-cancelar>Cancelar</button>' +
+            '<button class="botao botao--acento" type="button" data-editar-confirmar>Guardar alterações</button>' +
+          '</div>' +
+        '</div>';
+      var oddEl = dialog.querySelector("#editar-odd");
+      var valorEl = dialog.querySelector("#editar-valor");
+      var erroEl = dialog.querySelector("#erro-editar");
+      var previaEl = dialog.querySelector("#previa-editar");
+      var fechado = false;
+
+      function fechar(resultado) {
+        if (fechado) return;
+        fechado = true;
+        try { if (dialog.open) dialog.close(); } catch (e) {}
+        if (dialog.parentNode) dialog.parentNode.removeChild(dialog);
+        resolve(resultado);
+      }
+
+      function atualizarPrevia() {
+        if (!previaEl) return;
+        var odd = oddEl ? parseNumero(oddEl.value) : NaN;
+        var valor = valorEl ? parseNumero(valorEl.value) : NaN;
+        if (odd >= 1.01 && valor > 0) {
+          previaEl.innerHTML = '' +
+            '<div class="previa-linha"><span>Retorno potencial</span><strong>' + fmtEur(valor * odd) + '</strong></div>' +
+            '<div class="previa-linha previa-linha--total"><span>Lucro se ganhar</span><strong>+' + fmtEur(valor * (odd - 1)) + '</strong></div>';
+        } else {
+          previaEl.innerHTML = '' +
+            '<div class="previa-linha"><span>Retorno potencial</span><strong>-</strong></div>' +
+            '<div class="previa-linha previa-linha--total"><span>Lucro se ganhar</span><strong>-</strong></div>';
+        }
+      }
+
+      dialog.addEventListener("input", atualizarPrevia);
+      dialog.addEventListener("click", function (ev) {
+        if (ev.target === dialog || (ev.target.closest && ev.target.closest("[data-editar-cancelar]"))) {
+          fechar(null);
+        } else if (ev.target.closest && ev.target.closest("[data-editar-confirmar]")) {
+          var odd = oddEl ? parseNumero(oddEl.value) : NaN;
+          var valor = valorEl ? parseNumero(valorEl.value) : NaN;
+          if (!(odd >= 1.01 && odd <= 1000)) {
+            if (erroEl) erroEl.textContent = "A odd tem de ser um número igual ou superior a 1,01.";
+            if (oddEl) oddEl.focus();
+            return;
+          }
+          if (!(valor > 0) || valor > 1000000) {
+            if (erroEl) erroEl.textContent = "O valor da aposta tem de ser maior do que zero.";
+            if (valorEl) valorEl.focus();
+            return;
+          }
+          fechar({ odd: cents(odd), stake: cents(valor) });
+        }
+      });
+      dialog.addEventListener("cancel", function (ev) {
+        ev.preventDefault();
+        fechar(null);
+      });
+      document.body.appendChild(dialog);
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+      atualizarPrevia();
+      if (valorEl) { valorEl.focus(); valorEl.select(); }
+    });
+  }
+
+  async function editarAposta(id) {
+    var aposta = apostas.find(function (a) { return a.id === id; });
+    if (!aposta) return;
+    var d = infoAposta(aposta);
+    var novo = await abrirDialogoEditarTalao(aposta, d);
+    if (!novo) return;
+    if (Math.abs(novo.odd - aposta.odd) < 0.0006 && Math.abs(novo.stake - aposta.stake) < 0.006) {
+      mostrarAviso("O talão não mudou.");
+      return;
+    }
+    if (!leitorAtivo()) {
+      aposta.odd = novo.odd;
+      aposta.stake = novo.stake;
+      guardarApostas();
+      render();
+      mostrarAviso("Talão atualizado.");
+      return;
+    }
+    try {
+      var resposta = await pedirLeitor("/rest/v1/bets?id=eq." + encodeURIComponent(aposta.id) + "&select=id,tip_id,odd,valor,criado_em", {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ odd: novo.odd, valor: novo.stake })
+      });
+      var linha = Array.isArray(resposta) ? resposta[0] : resposta;
+      var atualizada = linha ? apostaDeLinha(linha) : null;
+      if (!atualizada) throw new Error("Resposta inválida da base de dados.");
+      for (var i = 0; i < leitor.apostas.length; i++) {
+        if (leitor.apostas[i].id === aposta.id) { leitor.apostas[i] = atualizada; break; }
+      }
+      sincronizarEstadoLivro();
+      render();
+      mostrarAviso("Talão atualizado.");
+    } catch (e) {
+      if (/Sessão expirada/.test((e && e.message) || "") || (e && e.status === 401)) {
+        limparEstadoLeitor("A sessão expirou. Pede um novo link de entrada.");
+        if (location.hash !== "#/conta") location.hash = "#/conta";
+        render();
+        return;
+      }
+      mostrarAviso("Não foi possível atualizar o talão: " + ((e && e.message) || "erro desconhecido"));
+    }
+  }
 
   async function removerAposta(id) {
     var aposta = apostas.find(function (a) { return a.id === id; });
@@ -2299,6 +2457,7 @@
     var alvo;
     if ((alvo = e.target.closest("[data-registar]"))) { abrirTalao(alvo.getAttribute("data-registar")); return; }
     if ((alvo = e.target.closest("[data-copiar-link]"))) { partilharPalpite(alvo.getAttribute("data-copiar-link")); return; }
+    if ((alvo = e.target.closest("[data-editar]"))) { editarAposta(alvo.getAttribute("data-editar")); return; }
     if ((alvo = e.target.closest("[data-remover]"))) { removerAposta(alvo.getAttribute("data-remover")); return; }
     if ((alvo = e.target.closest("[data-filtro-modalidade]"))) {
       var modalidade = alvo.getAttribute("data-filtro-modalidade") || "";

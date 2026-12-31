@@ -556,6 +556,20 @@ function criarMock(opcoes) {
         .slice().sort(function (a, b) { return String(a.criado_em).localeCompare(String(b.criado_em)); });
       return json(route, 200, copia(lista));
     }
+    if (caminho === "/rest/v1/bets" && metodo === "PATCH") {
+      if (!user) return erro(route, 401, "JWT inválido", "bad_jwt");
+      const id = igual(url.searchParams, "id");
+      const row = estado.bets.find(function (b) { return b.id === id && b.user_id === user.id; });
+      if (!row) return json(route, 200, []);
+      const odd = Number(body && body.odd);
+      const valor = Number(body && body.valor);
+      if (!(odd >= 1.01 && odd <= 1000) || !(valor > 0)) {
+        return erro(route, 400, 'new row for relation "bets" violates check constraint', "23514");
+      }
+      row.odd = odd;
+      row.valor = valor;
+      return json(route, 200, [copia(row)]);
+    }
     if (caminho === "/rest/v1/bets" && metodo === "POST") {
       if (!user) return erro(route, 401, "JWT inválido", "bad_jwt");
       const tipId = String(body && body.tip_id);

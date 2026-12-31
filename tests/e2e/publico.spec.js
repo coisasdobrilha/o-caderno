@@ -37,6 +37,52 @@ test("carrega a edição publicada e mostra os palpites", async ({ page }) => {
   expect(pedidoEdicoes.busca).toContain("publicado=eq.true");
 });
 
+test("explica a primeira visita, os termos do palpite e o talão pessoal", async ({ page }) => {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+
+  const guia = page.locator(".guia-leitura");
+  await expect(guia).toBeVisible();
+  await expect(guia).toContainText("Primeira vez aqui?");
+  await expect(guia).toContainText("1u é 1% da banca");
+  await expect(guia).toContainText("não estás a apostar aqui");
+  await expect(page.locator(".palpite-unidades")).toHaveAttribute("title", /1u = 1% da banca/);
+
+  await page.getByRole("button", { name: "Registar no talão" }).click();
+  await expect(page.locator("#dialogo")).toContainText("Registo pessoal: fica no teu Livro.");
+  await expect(page.locator("#dialogo")).toContainText("O Caderno não recebe apostas nem intermedeia pagamentos.");
+  await page.getByRole("button", { name: "Cancelar" }).click();
+
+  await page.goto("/index.html#/livro");
+  await expect(page.locator(".vazio")).toContainText("O livro está vazio.");
+  await expect(page.locator(".vazio")).toContainText("atualiza-se quando o autor liquida o palpite");
+});
+
+test("só chama edição de hoje quando a edição é realmente de hoje", async ({ page }) => {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+  await expect(page.locator(".edicao-linha .kicker")).toHaveText("Edição n.º 13 · edição de hoje");
+
+  mock.estado.edicoes[0].data = "2020-01-02";
+  mock.estado.edicoes[1].data = "2020-01-01";
+  await page.reload();
+  await expect(page.locator(".edicao-linha .kicker")).toHaveText("Edição n.º 13 · última edição");
+  await expect(page.locator(".edicao-linha .kicker")).not.toContainText("edição de hoje");
+
+  await page.goto("/index.html#/arquivo");
+  const primeiro = page.locator(".arquivo-item").first();
+  await expect(primeiro.locator(".arquivo-num")).toContainText("N.º 13 · última");
+  await expect(primeiro.locator(".arquivo-num")).not.toContainText("hoje");
+  const segundo = page.locator(".arquivo-item").nth(1);
+  await expect(segundo.locator(".arquivo-num")).toHaveText("N.º 12");
+
+  await page.goto("/index.html#/edicao/12");
+  await expect(page.locator(".edicao-linha .kicker")).toHaveText("Edição n.º 12 · arquivo");
+  await expect(page.locator(".aviso-arquivo")).toContainText("Arquivo");
+});
+
 test("agrupa vários palpites do mesmo evento sem repetir o evento", async ({ page }) => {
   const mock = criarMock();
   const edicao = mock.estado.edicoes[0];
@@ -220,6 +266,40 @@ test("regista talão local, persiste no Livro e exporta JSON", async ({ page }) 
   await page.reload();
   await expect(page.locator(".lancamento")).toHaveCount(1);
   await expect(page.locator(".lancamento")).toContainText("Newcastle – Manchester City");
+});
+
+test("edita odd e valor de um talão local com validação e prévia", async ({ page }) => {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+
+  await page.getByRole("button", { name: "Registar no talão" }).click();
+  await page.locator("#campo-valor").fill("10");
+  await page.getByRole("button", { name: "Confirmar talão" }).click();
+  await page.getByRole("button", { name: "Ver no Livro →" }).click();
+
+  await page.getByRole("button", { name: "Editar talão do palpite n.º 050" }).click();
+  const dialog = page.locator("#dialogo-editar-talao");
+  await expect(dialog).toBeVisible();
+  await dialog.locator("#editar-odd").fill("0,5");
+  await dialog.getByRole("button", { name: "Guardar alterações" }).click();
+  await expect(dialog.locator("#erro-editar")).toContainText("igual ou superior a 1,01");
+  await expect(dialog).toBeVisible();
+
+  await dialog.locator("#editar-odd").fill("2,00");
+  await dialog.locator("#editar-valor").fill("25");
+  await expect(dialog.locator("#previa-editar")).toContainText("50,00");
+  await dialog.getByRole("button", { name: "Guardar alterações" }).click();
+  await expect(page.locator("#aviso")).toHaveText("Talão atualizado.");
+  await expect(dialog).toHaveCount(0);
+
+  const lancamento = page.locator(".lancamento").first();
+  await expect(lancamento).toContainText("odd 2.00");
+  await expect(lancamento).toContainText("25,00");
+  const guardado = await page.evaluate(function () {
+    return JSON.parse(localStorage.getItem("caderno.v1.apostas") || "[]");
+  });
+  expect(guardado[0]).toMatchObject({ tipId: "050", odd: 2, stake: 25 });
 });
 
 test("palpite de edição passada não permite registar no talão", async ({ page }) => {
