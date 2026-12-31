@@ -539,7 +539,7 @@
     var autor = autorDeEdicao(ed);
     document.title = "Edição n.º " + ed.numero + " — O Caderno";
 
-    var palpites = ed.tips.map(function (tip) { return palpiteHTML(tip, ed); }).join("");
+    var palpites = agruparTipsPorEvento(ed.tips).map(function (grupo) { return eventoHTML(grupo, ed); }).join("");
     return '' +
       (ehAtual ? "" :
         '<p class="aviso-arquivo">Arquivo · edição n.º ' + escaparHtml(ed.numero) + ' · <a href="#/hoje">ir para a edição de hoje →</a></p>') +
@@ -565,6 +565,57 @@
       '<span class="pontos" aria-hidden="true"></span><dd>' + valorHtml + '</dd></div>';
   }
 
+  function chaveEventoPublico(tip) {
+    var evento = String(tip.evento || "").trim();
+    if (!evento) return "__palpite__" + String(tip.id || "");
+    return [
+      String(tip.modalidade || "").trim(),
+      String(tip.competicao || "").trim(),
+      evento
+    ].join("|");
+  }
+
+  function agruparTipsPorEvento(tips) {
+    var grupos = [];
+    var porChave = {};
+    (tips || []).forEach(function (tip) {
+      var chave = chaveEventoPublico(tip);
+      var grupo = porChave[chave];
+      if (!grupo) {
+        grupo = {
+          modalidade: tip.modalidade || "",
+          competicao: tip.competicao || "",
+          evento: tip.evento || "",
+          tips: []
+        };
+        porChave[chave] = grupo;
+        grupos.push(grupo);
+      }
+      grupo.tips.push(tip);
+    });
+    return grupos;
+  }
+
+  function eventoHTML(grupo, ed) {
+    var kicker = [grupo.modalidade, grupo.competicao].filter(Boolean).join(" · ");
+    var contagem = grupo.tips.length > 1
+      ? '<p class="evento-contagem">' + grupo.tips.length + ' palpites</p>'
+      : "";
+    return '' +
+      '<article class="evento">' +
+        '<header class="evento-topo">' +
+          '<div class="evento-cabeca">' +
+            '<p class="palpite-kicker">' + escaparHtml(kicker) + '</p>' +
+            '<h2 class="palpite-evento">' + escaparHtml(grupo.evento) + '</h2>' +
+          '</div>' +
+          contagem +
+        '</header>' +
+        '<div class="evento-palpites">' +
+          grupo.tips.map(function (tip) { return palpiteHTML(tip, ed); }).join("") +
+        '</div>' +
+      '</article>';
+  }
+
   function palpiteHTML(tip, ed) {
     var estado = estadoTip(tip);
     var est = ESTADOS[estado] || ESTADOS.pendente;
@@ -579,14 +630,12 @@
         '</header>' +
         '<div class="palpite-corpo">' +
           '<div class="palpite-prosa">' +
-            '<p class="palpite-kicker">' + escaparHtml([tip.modalidade, tip.competicao].filter(Boolean).join(" · ")) + '</p>' +
-            '<h2 class="palpite-evento" id="palpite-' + id + '-titulo">' + escaparHtml(tip.evento) + '</h2>' +
+            '<p class="palpite-mercado">' + escaparHtml(tip.mercado) + '</p>' +
+            '<h3 class="palpite-selecao" id="palpite-' + id + '-titulo">' + escaparHtml(tip.selecao) + '</h3>' +
             '<p class="tese">' + escaparHtml(tip.tese) + '</p>' +
           '</div>' +
           '<aside class="palpite-ficha" aria-label="Ficha do palpite n.º ' + id + '">' +
             '<dl class="dados">' +
-              dadoHTML("Mercado", escaparHtml(tip.mercado)) +
-              dadoHTML("Seleção", "<strong>" + escaparHtml(tip.selecao) + "</strong>") +
               dadoHTML("Odd ref.", escaparHtml(fmtOdd(tip.odd)) + "<small>às " + escaparHtml(tip.horaRef) + "</small>", "dado--odd") +
               dadoHTML("Risco", escaparHtml(capitalizar(String(tip.risco || "")))) +
             '</dl>' +

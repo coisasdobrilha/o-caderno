@@ -19,9 +19,12 @@ test("carrega a edição publicada e mostra os palpites", async ({ page }) => {
   await page.goto("/index.html");
 
   await expect(page.locator("h1.manchete")).toHaveText("Boxing Day: o City em Newcastle");
+  await expect(page.locator(".evento")).toHaveCount(1);
   await expect(page.locator(".palpite-evento")).toHaveText("Newcastle – Manchester City");
   await expect(page.locator(".palpite-kicker")).toHaveText("Futebol · Premier League");
   await expect(page.locator(".palpite")).toHaveCount(1);
+  await expect(page.locator(".palpite-selecao")).toHaveText("Manchester City");
+  await expect(page.locator(".palpite-mercado")).toHaveText("Resultado Final");
   await expect(page.getByRole("button", { name: "Registar no talão" })).toBeVisible();
   await expect(page.locator("#faixa-copia")).toBeHidden();
 
@@ -30,6 +33,32 @@ test("carrega a edição publicada e mostra os palpites", async ({ page }) => {
   });
   expect(pedidoEdicoes).toBeTruthy();
   expect(pedidoEdicoes.busca).toContain("publicado=eq.true");
+});
+
+test("agrupa vários palpites do mesmo evento sem repetir o evento", async ({ page }) => {
+  const mock = criarMock();
+  const edicao = mock.estado.edicoes[0];
+  const segundo = JSON.parse(JSON.stringify(edicao.tips[0]));
+  segundo.id = "051";
+  segundo.destaque = false;
+  segundo.mercado = "Total de Golos";
+  segundo.selecao = "Mais de 2,5";
+  segundo.odd_ref = 1.95;
+  segundo.tese = "Outro mercado no mesmo jogo.";
+  edicao.tips.push(segundo);
+
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+
+  await expect(page.locator("section.palpites > .evento")).toHaveCount(1);
+  await expect(page.locator(".evento .palpite-evento")).toHaveCount(1);
+  await expect(page.locator(".evento .palpite-evento")).toHaveText("Newcastle – Manchester City");
+  await expect(page.locator(".evento .palpite-kicker")).toHaveText("Futebol · Premier League");
+  await expect(page.locator(".evento .palpite")).toHaveCount(2);
+  await expect(page.locator(".evento .palpite-selecao")).toHaveText(["Manchester City", "Mais de 2,5"]);
+  await expect(page.locator(".evento .palpite-mercado")).toHaveText(["Resultado Final", "Total de Golos"]);
+  await expect(page.locator(".evento-contagem")).toHaveText("2 palpites");
+  await expect(page.getByRole("button", { name: "Registar no talão" })).toHaveCount(2);
 });
 
 test("palpite em destaque e palpite normal têm a mesma tipografia e grelha", async ({ page }) => {
@@ -44,13 +73,14 @@ test("palpite em destaque e palpite normal têm a mesma tipografia e grelha", as
   await page.setViewportSize({ width: 1100, height: 900 });
   await mock.instalar(page.context());
   await page.goto("/index.html");
+  await expect(page.locator(".evento")).toHaveCount(2);
   await expect(page.locator(".palpite")).toHaveCount(2);
 
   const estilos = await page.locator(".palpite").evaluateAll(function (els) {
     return els.map(function (p) {
       return {
         destaque: p.classList.contains("palpite--destaque"),
-        eventoTamanho: getComputedStyle(p.querySelector(".palpite-evento")).fontSize,
+        eventoTamanho: getComputedStyle(p.closest(".evento").querySelector(".palpite-evento")).fontSize,
         teseTamanho: getComputedStyle(p.querySelector(".tese")).fontSize,
         colunas: getComputedStyle(p.querySelector(".palpite-corpo")).gridTemplateColumns,
         fichaDireita: Math.round(p.querySelector(".palpite-ficha").getBoundingClientRect().right)

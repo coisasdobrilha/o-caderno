@@ -513,6 +513,15 @@ test("agrupa palpites no mesmo evento, avisa repetidos e grava o evento comum", 
   await expect(eventos.first().locator("[data-evento-resumo]")).toContainText("Casa – Fora");
   await expect(eventos.first().locator("[data-evento-resumo]")).toContainText("2 palpites");
 
+  await page.getByRole("button", { name: "Pré-visualizar como leitor" }).click();
+  const preview = page.locator("#dialogo-preview");
+  await expect(preview.locator(".evento")).toHaveCount(1);
+  await expect(preview.locator(".evento .palpite-evento")).toHaveText("Casa – Fora");
+  await expect(preview.locator(".evento .palpite")).toHaveCount(2);
+  await expect(preview.locator(".evento-contagem")).toHaveText("2 palpites");
+  await preview.getByRole("button", { name: "Voltar ao editor" }).first().click();
+  await expect(preview).toHaveCount(0);
+
   await page.getByRole("button", { name: "Guardar alterações (site atualiza já)" }).click();
   await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
   expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(1);

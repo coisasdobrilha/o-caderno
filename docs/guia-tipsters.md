@@ -28,7 +28,7 @@ Um rascunho só é visível no `/admin`. O site público não o mostra.
 
 ## 3. Pré-visualizar como leitor (2 min)
 
-No editor, clica em **Pré-visualizar como leitor**. Vês a edição com o aspeto do site público, incluindo o que ainda não guardaste. Nada é publicado nem guardado por este passo. Fecha a pré-visualização e corrige o que for preciso.
+No editor, clica em **Pré-visualizar como leitor**. Vês a edição com o aspeto do site público, incluindo o que ainda não guardaste: os palpites do mesmo evento aparecem agrupados debaixo do mesmo cabeçalho de evento, cada um com o seu cartão e botão de registo no talão. Nada é publicado nem guardado por este passo. Fecha a pré-visualização e corrige o que for preciso.
 
 ## 4. Agendar ou publicar (3 min)
 
@@ -67,5 +67,6 @@ Se algo falhar (por exemplo, outra pessoa alterou a edição entretanto), aparec
 - [ ] Adicionei um segundo palpite ao mesmo evento com **Adicionar palpite neste evento** (sem repetir o evento).
 - [ ] Guardei o rascunho e vi-o no painel.
 - [ ] Pré-visualizei como leitor.
+- [ ] Confirmei na pré-visualização que os palpites do mesmo evento aparecem agrupados debaixo do mesmo cabeçalho.
 - [ ] Publiquei a edição de teste e vi-a no site público (ou agendei para daqui a 5 minutos e confirmei à hora).
 - [ ] Liquidei o palpite como **Ganha** ou **Anulada** com nota de estado.

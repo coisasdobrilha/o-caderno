@@ -1904,6 +1904,83 @@
       '<span class="pontos" aria-hidden="true"></span><dd>' + valorHtml + '</dd></div>';
   }
 
+  function chaveEventoPreview(tip) {
+    var evento = String(tip && tip.evento || "").trim();
+    if (!evento) return "__palpite__" + String(tip && tip.id || "");
+    return [
+      String(tip.modalidade || "").trim(),
+      String(tip.competicao || "").trim(),
+      evento
+    ].join("|");
+  }
+
+  function agruparTipsPreview(tips) {
+    var grupos = [];
+    var porChave = {};
+    (tips || []).forEach(function (t) {
+      var chave = chaveEventoPreview(t);
+      if (!porChave[chave]) {
+        porChave[chave] = {
+          modalidade: t.modalidade || "",
+          competicao: t.competicao || "",
+          evento: t.evento || "",
+          tips: []
+        };
+        grupos.push(porChave[chave]);
+      }
+      porChave[chave].tips.push(t);
+    });
+    return grupos;
+  }
+
+  function previewPalpiteHTML(t) {
+    var estadoClasse = ESTADOS.indexOf(t.estado) !== -1 ? t.estado : "pendente";
+    var selo = NOMES_ESTADO[estadoClasse] || "Em aberto";
+    var odd = Number(t.odd);
+    var oddTxt = isFinite(odd) && odd > 0 ? odd.toFixed(2) : "—";
+    var unidades = t.unidades ? String(t.unidades).replace(".", ",") + "u" : "—";
+    var risco = t.risco ? String(t.risco).charAt(0).toUpperCase() + String(t.risco).slice(1) : "—";
+    var id = t.id || "—";
+    return '<article class="palpite' + (t.destaque ? " palpite--destaque" : "") + '">' +
+      '<header class="palpite-topo">' +
+        '<span class="palpite-num">Palpite n.º ' + esc(id) + '</span>' +
+        '<span class="palpite-unidades">' + esc(unidades) + '</span>' +
+      '</header>' +
+      '<div class="palpite-corpo">' +
+        '<div class="palpite-prosa">' +
+          '<p class="palpite-mercado">' + esc(t.mercado || "—") + '</p>' +
+          '<h3 class="palpite-selecao">' + esc(t.selecao || "—") + '</h3>' +
+          '<p class="tese">' + esc(t.tese || "(sem tese)") + '</p>' +
+        '</div>' +
+        '<aside class="palpite-ficha" aria-label="Ficha do palpite n.º ' + esc(id) + '">' +
+          '<dl class="dados">' +
+            previewDadoHTML("Odd ref.", esc(oddTxt) + "<small>às " + esc(t.horaRef || "--:--") + "</small>", "dado--odd") +
+            previewDadoHTML("Risco", esc(risco)) +
+          '</dl>' +
+          '<div class="palpite-acoes"><span class="selo selo--' + esc(estadoClasse) + '">' + esc(selo) + '</span></div>' +
+        '</aside>' +
+      '</div>' +
+      (t.notaEstado ? '<p class="nota-estado">' + esc(t.notaEstado) + '</p>' : "") +
+    '</article>';
+  }
+
+  function previewEventoHTML(grupo) {
+    var kicker = [grupo.modalidade, grupo.competicao].filter(Boolean).join(" · ") || "(sem competição)";
+    var contagem = grupo.tips.length > 1
+      ? '<p class="evento-contagem">' + grupo.tips.length + ' palpites</p>'
+      : "";
+    return '<article class="evento">' +
+      '<header class="evento-topo">' +
+        '<div class="evento-cabeca">' +
+          '<p class="palpite-kicker">' + esc(kicker) + '</p>' +
+          '<h2 class="palpite-evento">' + esc(grupo.evento || "(sem evento)") + '</h2>' +
+        '</div>' +
+        contagem +
+      '</header>' +
+      '<div class="evento-palpites">' + grupo.tips.map(previewPalpiteHTML).join("") + '</div>' +
+    '</article>';
+  }
+
   function previewEdicaoHTML(dados) {
     var autor = null;
     for (var i = 0; i < autores.length; i++) {
@@ -1911,37 +1988,7 @@
     }
     var nomeAutor = autor ? autor.nome : (autorAtual ? autorAtual.nome : "—");
     var dataTxt = dados.data ? fmtDataISO(dados.data) : "(sem data)";
-    var tipsHTML = (dados.tips || []).map(function (t) {
-      var estadoClasse = ESTADOS.indexOf(t.estado) !== -1 ? t.estado : "pendente";
-      var selo = NOMES_ESTADO[estadoClasse] || "Em aberto";
-      var odd = Number(t.odd);
-      var oddTxt = isFinite(odd) && odd > 0 ? odd.toFixed(2) : "—";
-      var unidades = t.unidades ? String(t.unidades).replace(".", ",") + "u" : "—";
-      var risco = t.risco ? String(t.risco).charAt(0).toUpperCase() + String(t.risco).slice(1) : "—";
-      return '<article class="palpite' + (t.destaque ? " palpite--destaque" : "") + '">' +
-        '<header class="palpite-topo">' +
-          '<span class="palpite-num">Palpite n.º ' + esc(t.id || "—") + '</span>' +
-          '<span class="palpite-unidades">' + esc(unidades) + '</span>' +
-        '</header>' +
-        '<div class="palpite-corpo">' +
-          '<div class="palpite-prosa">' +
-            '<p class="palpite-kicker">' + esc([t.modalidade, t.competicao].filter(Boolean).join(" · ") || "(sem competição)") + '</p>' +
-            '<h2 class="palpite-evento">' + esc(t.evento || "(sem evento)") + '</h2>' +
-            '<p class="tese">' + esc(t.tese || "(sem tese)") + '</p>' +
-          '</div>' +
-          '<aside class="palpite-ficha" aria-label="Ficha do palpite n.º ' + esc(t.id || "—") + '">' +
-            '<dl class="dados">' +
-              previewDadoHTML("Mercado", esc(t.mercado || "—")) +
-              previewDadoHTML("Seleção", "<strong>" + esc(t.selecao || "—") + "</strong>") +
-              previewDadoHTML("Odd ref.", esc(oddTxt) + "<small>às " + esc(t.horaRef || "--:--") + "</small>", "dado--odd") +
-              previewDadoHTML("Risco", esc(risco)) +
-            '</dl>' +
-            '<div class="palpite-acoes"><span class="selo selo--' + esc(estadoClasse) + '">' + esc(selo) + '</span></div>' +
-          '</aside>' +
-        '</div>' +
-        (t.notaEstado ? '<p class="nota-estado">' + esc(t.notaEstado) + '</p>' : "") +
-      '</article>';
-    }).join("");
+    var tipsHTML = agruparTipsPreview(dados.tips).map(previewEventoHTML).join("");
     if (!tipsHTML) tipsHTML = '<p class="admin-preview-vazio">Ainda não há palpites no formulário.</p>';
     return '<article class="edicao admin-preview-edicao">' +
       '<header class="edicao-cabeca">' +

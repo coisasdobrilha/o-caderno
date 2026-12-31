@@ -452,12 +452,37 @@ main {
 
 .palpites { border-top: 2px solid var(--tinta); margin-top: 2rem; }
 
-.palpite {
-  padding: 1.6rem 0 1.8rem;
+.evento {
+  padding: 1.6rem 0 1.75rem;
   border-bottom: 1px solid var(--linha);
   animation: entrar 0.35s ease both;
 }
 @keyframes entrar { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.evento-topo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.2rem 1rem;
+  margin-bottom: 1rem;
+}
+.evento-cabeca { min-width: 0; }
+.evento-contagem {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+  white-space: nowrap;
+}
+.evento-palpites { display: grid; gap: 1.15rem; }
+
+.palpite + .palpite {
+  padding-top: 1.15rem;
+  border-top: 1px dotted var(--linha-forte);
+}
 
 .palpite-topo {
   display: flex;
@@ -492,11 +517,28 @@ main {
   color: var(--tinta-suave);
 }
 .palpite-evento {
-  margin: 0 0 0.7rem;
+  margin: 0;
   font-size: clamp(1.5rem, 3.2vw, 2.15rem);
   font-weight: 650;
   line-height: 1.08;
   letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.palpite-mercado {
+  margin: 0 0 0.1rem;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+.palpite-selecao {
+  margin: 0 0 0.55rem;
+  font-size: clamp(1.18rem, 2.2vw, 1.45rem);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 
