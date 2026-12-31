@@ -14,7 +14,7 @@ Não há password. Se o link não chegar em 2 minutos, confirma o spam e pede ou
 ## 2. Criar um rascunho (3 min)
 
 1. Clica em **Nova edição**. O número da edição e o ID do primeiro palpite são atribuídos automaticamente.
-2. Preenche **Manchete**, **Intro** e, se quiseres, a **Nota da edição**. Para ganhar tempo, depois de preencheres os palpites podes clicar em **Sugerir manchete e intro**: o editor gera um rascunho a partir do evento, seleção, mercado, odd e tese do palpite em destaque, que podes editar à vontade.
+2. Preenche **Manchete**, **Intro** e, se quiseres, a **Nota da edição**. Para ganhar tempo, depois de preencheres os palpites podes usar **Sugerir manchete** e **Sugerir intro** junto a cada campo: o editor gera um rascunho a partir do evento, seleção, mercado, odd e tese do palpite em destaque, que podes editar à vontade. A **Tese** tem um botão **Sugerir estrutura** (com checklist: forma recente, confronto direto, ausências/lesões, motivação e valor da odd face ao risco) que preenche um esqueleto com os dados do palpite, para completares com a tua análise.
 3. No palpite, preenche:
    - **Unidades** (ex.: `1`) e **Odd de referência** (ex.: `1.85`);
    - **Modalidade** (apenas Futebol, NBA, Hóquei no gelo ou Ténis) — as listas de **Competição** e **Mercado** ajustam-se à modalidade escolhida; se precisares de uma competição ou mercado fora da lista, escolhe **Outro (escrever)…**. Se a competição mudar de nome, os palpites antigos mantêm o nome da data da publicação;

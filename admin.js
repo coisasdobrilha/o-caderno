@@ -1314,33 +1314,83 @@
     };
   }
 
-  async function sugerirMancheteIntro() {
-    var dados = lerFormulario();
-    if (!dados) return;
-    var sugestao = gerarSugestaoTexto(dados);
-    if (!sugestao || (!sugestao.manchete && !sugestao.intro)) {
-      mostrarErroEditor("Preenche o evento ou a seleção de pelo menos um palpite para gerar a sugestão.");
-      return;
-    }
-    var campoManchete = document.getElementById("ed-manchete");
-    var campoIntro = document.getElementById("ed-intro");
-    if (!campoManchete || !campoIntro) return;
-    var mancheteVazia = !campoManchete.value.trim();
-    var introVazia = !campoIntro.value.trim();
-    var substituirAmbos = !mancheteVazia && !introVazia;
-    if (substituirAmbos) {
-      var ok = await confirmar("Substituir a manchete e a intro atuais pela sugestão gerada a partir dos palpites?", {
-        titulo: "Sugerir manchete e intro",
+  function estruturaTese(t) {
+    var lados = dividirEvento(t.evento);
+    var alvo = lados ? lados[0] + " e " + lados[1] : (t.evento || "[equipas/jogadores]");
+    var comp = t.competicao ? " (" + t.competicao + ")" : "";
+    var detalhes = [];
+    if (t.mercado) detalhes.push(t.mercado);
+    if (t.odd) detalhes.push("odd " + String(t.odd).replace(".", ","));
+    if (t.risco) detalhes.push("risco " + t.risco);
+    var selecao = t.selecao || "[seleção]";
+    return "Contexto: [forma recente de " + alvo + comp + "].\n" +
+      "Confronto: [histórico direto e estilo de jogo].\n" +
+      "Valor: [porque é que " + selecao + (detalhes.length ? " (" + detalhes.join(", ") + ")" : "") + " faz sentido a esta cotação].";
+  }
+
+  async function aplicarSugestaoCampo(campo, texto, mensagemConfirmacao, titulo) {
+    if (!campo || !texto) return false;
+    if (campo.value.trim()) {
+      var ok = await confirmar(mensagemConfirmacao, {
+        titulo: titulo,
         confirmar: "Substituir",
         perigo: true
       });
-      if (!ok) return;
+      if (!ok) return false;
     }
-    if (sugestao.manchete && (mancheteVazia || substituirAmbos)) campoManchete.value = sugestao.manchete;
-    if (sugestao.intro && (introVazia || substituirAmbos)) campoIntro.value = sugestao.intro;
+    campo.value = texto;
     mostrarErroEditor("");
-    campoManchete.focus();
+    campo.focus();
     if (vista === "editor") atualizarEstadoFormulario();
+    return true;
+  }
+
+  async function sugerirManchete() {
+    var dados = lerFormulario();
+    if (!dados) return;
+    var sugestao = gerarSugestaoTexto(dados);
+    if (!sugestao || !sugestao.manchete) {
+      mostrarErroEditor("Preenche o evento ou a seleção de pelo menos um palpite para gerar a sugestão.");
+      return;
+    }
+    await aplicarSugestaoCampo(
+      document.getElementById("ed-manchete"),
+      sugestao.manchete,
+      "Substituir a manchete atual pela sugestão gerada a partir dos palpites?",
+      "Sugerir manchete"
+    );
+  }
+
+  async function sugerirIntro() {
+    var dados = lerFormulario();
+    if (!dados) return;
+    var sugestao = gerarSugestaoTexto(dados);
+    if (!sugestao || !sugestao.intro) {
+      mostrarErroEditor("Preenche o evento ou a seleção de pelo menos um palpite para gerar a sugestão.");
+      return;
+    }
+    await aplicarSugestaoCampo(
+      document.getElementById("ed-intro"),
+      sugestao.intro,
+      "Substituir a intro atual pela sugestão gerada a partir dos palpites?",
+      "Sugerir intro"
+    );
+  }
+
+  async function sugerirEstruturaTese(bloco) {
+    if (!bloco) return;
+    var dados = lerFormulario();
+    if (!dados) return;
+    var blocos = Array.prototype.slice.call(document.querySelectorAll("[data-palpite]"));
+    var indice = blocos.indexOf(bloco);
+    var tip = dados.tips[indice] || {};
+    var campo = bloco.querySelector('[data-campo="tese"]');
+    await aplicarSugestaoCampo(
+      campo,
+      estruturaTese(tip),
+      "Substituir a tese atual pela estrutura sugerida?",
+      "Sugerir estrutura da tese"
+    );
   }
 
   function atualizarCatalogoModalidade(bloco) {
@@ -1458,7 +1508,8 @@
           '<div class="campo"><label>Estado</label><select data-campo="estado">' + opcoesHTML(ESTADOS, tip.estado, NOMES_ESTADO) + '</select></div>' +
           '<div class="campo admin-campo-check"><label class="admin-check"><input data-campo="destaque" type="checkbox"' + (tip.destaque ? " checked" : "") + '> Destaque na edição</label></div>' +
         '</div>' +
-        '<div class="campo"><label>Tese</label><textarea data-campo="tese" rows="4" required placeholder="Porque é que este palpite faz sentido?">' + esc(tip.tese) + '</textarea></div>' +
+        '<div class="campo"><div class="campo-topo"><label>Tese</label><button class="botao botao--texto campo-sugerir" type="button" data-sugerir-tese>Sugerir estrutura</button></div><textarea data-campo="tese" rows="4" required placeholder="Porque é que este palpite faz sentido?">' + esc(tip.tese) + '</textarea>' +
+          '<span class="campo-ajuda">Checklist rápido: forma recente · confronto direto · ausências/lesões · motivação · valor da odd face ao risco.</span></div>' +
         '<div class="campo"><label>Nota de estado (opcional — aparece por baixo do palpite)</label><textarea data-campo="notaEstado" rows="2" placeholder="Resultado final: … Palpite ganho.">' + esc(tip.notaEstado) + '</textarea></div>' +
       '</article>';
   }
@@ -1524,7 +1575,7 @@
             '<p class="kicker kicker--acento">' + rotuloEstado + '</p>' +
             '<h1>Edição n.º ' + esc(r.numero) + '</h1>' +
           '</div>' +
-          '<div class="admin-acoes"><button class="botao botao--texto" type="button" data-sugerir-texto>Sugerir manchete e intro</button><button class="botao" type="button" data-previsualizar>Pré-visualizar como leitor</button><button class="botao botao--texto" type="button" data-voltar>← Voltar</button></div>' +
+          '<div class="admin-acoes"><button class="botao" type="button" data-previsualizar>Pré-visualizar como leitor</button><button class="botao botao--texto" type="button" data-voltar>← Voltar</button></div>' +
         '</div>' +
         msgHTML() +
         '<div class="admin-cartao">' +
@@ -1535,8 +1586,8 @@
           '</div>' +
           autorHTML +
           publicacaoHTML +
-          '<div class="campo"><label for="ed-manchete">Manchete</label><input id="ed-manchete" name="manchete" type="text" required maxlength="180" value="' + esc(r.manchete) + '" placeholder="Uma frase que abre a edição."></div>' +
-          '<div class="campo"><label for="ed-intro">Intro</label><textarea id="ed-intro" name="intro" rows="3" required placeholder="O parágrafo de abertura.">' + esc(r.intro) + '</textarea></div>' +
+          '<div class="campo"><div class="campo-topo"><label for="ed-manchete">Manchete</label><button class="botao botao--texto campo-sugerir" type="button" data-sugerir-manchete>Sugerir manchete</button></div><input id="ed-manchete" name="manchete" type="text" required maxlength="180" value="' + esc(r.manchete) + '" placeholder="Uma frase que abre a edição."></div>' +
+          '<div class="campo"><div class="campo-topo"><label for="ed-intro">Intro</label><button class="botao botao--texto campo-sugerir" type="button" data-sugerir-intro>Sugerir intro</button></div><textarea id="ed-intro" name="intro" rows="3" required placeholder="O parágrafo de abertura.">' + esc(r.intro) + '</textarea></div>' +
           '<div class="campo"><label for="ed-nota">Nota da edição (opcional)</label><textarea id="ed-nota" name="nota" rows="2">' + esc(r.nota) + '</textarea></div>' +
         '</div>' +
         '<div class="admin-secao-cabeca">' +
@@ -3404,7 +3455,9 @@
       return;
     }
     if (e.target.closest("[data-apagar-edicao]")) { enviarParaLixeira(); return; }
-    if (e.target.closest("[data-sugerir-texto]")) { sugerirMancheteIntro(); return; }
+    if (e.target.closest("[data-sugerir-manchete]")) { sugerirManchete(); return; }
+    if (e.target.closest("[data-sugerir-intro]")) { sugerirIntro(); return; }
+    if (e.target.closest("[data-sugerir-tese]")) { sugerirEstruturaTese(e.target.closest("[data-palpite]")); return; }
     if (e.target.closest("[data-previsualizar]")) { abrirPrevisualizacao(); return; }
     if (e.target.closest("[data-voltar]")) {
       if (temAlteracoesNaoGuardadas() && !(await confirmar("Tens alterações por guardar. Voltar sem guardar?", { titulo: "Voltar sem guardar", confirmar: "Voltar sem guardar", perigo: true }))) return;
