@@ -45,6 +45,9 @@
   var criandoEdicao = false;
   var adicionandoPalpite = false;
   var sugestaoAtual = null;
+  var assinaturaBaseEdicao = "";
+  var avisoDispensadoEm = "";
+  var tinhaTextoEdicao = false;
   var guardandoAutor = false;
   var formularioBase = "";
   var dialogoPreview = null;
@@ -797,6 +800,9 @@
         _versao: null
       };
       sugestaoAtual = null;
+      assinaturaBaseEdicao = assinaturaSugestao(rascunho);
+      avisoDispensadoEm = "";
+      tinhaTextoEdicao = false;
       vista = "editor";
       mensagem = null;
       criandoEdicao = false;
@@ -842,6 +848,9 @@
       _versao: ed.atualizado_em || null
     };
     sugestaoAtual = null;
+    assinaturaBaseEdicao = assinaturaSugestao(rascunho);
+    avisoDispensadoEm = "";
+    tinhaTextoEdicao = !!(String(rascunho.manchete || "").trim() && String(rascunho.intro || "").trim());
     vista = "editor";
     mensagem = null;
     render();
@@ -1387,49 +1396,56 @@
   function gerarSugestaoTexto(dados) {
     var tips = tipsParaSugestao(dados);
     if (!tips.length) return null;
-    var destaqueExplicito = tips.filter(function (t) { return t.destaque; })[0] || null;
-    var destaque = destaqueExplicito || tips[0];
+    var destaques = tips.filter(function (t) { return t.destaque; });
+    var destaqueUnico = destaques.length === 1 ? destaques[0] : null;
     var totalEventos = contarValoresUnicos(tips.map(chaveEventoSugestao));
     var modalidadeUnica = valorUnico(tips.map(function (t) { return t.modalidade; }));
     var totalModalidades = contarValoresUnicos(tips.map(function (t) { return t.modalidade; }));
-    var foco = String(destaque.evento || destaque.selecao || "").trim();
     var frases = [];
+    var manchete;
 
     if (totalEventos <= 1) {
-      var evento = fraseEvento(destaque);
+      var ancora = destaqueUnico || tips[0];
+      var evento = fraseEvento(ancora);
       if (evento) frases.push(evento);
-      else if (foco) frases.push("Esta edição centra-se em " + foco + ".");
-    } else if (modalidadeUnica) {
-      frases.push("Esta edição reúne várias leituras em " + modalidadeUnica +
-        (foco ? ", com foco em " + foco : "") + ".");
-    } else if (totalModalidades > 1) {
-      frases.push("Esta edição cruza várias modalidades" + (foco ? ", com foco em " + foco : "") + ".");
+      else if (ancora.evento || ancora.selecao) {
+        frases.push("Esta edição centra-se em " + String(ancora.evento || ancora.selecao).trim() + ".");
+      }
+      if (ancora.selecao) {
+        var inicio = destaqueUnico ? "O destaque é " : (tips.length === 1 ? "O palpite é " : "Em foco está ");
+        frases.push(inicio + ancora.selecao +
+          (ancora.mercado ? " no mercado " + ancora.mercado : "") + ".");
+      }
+      if (tips.length > 1) frases.push("O mesmo encontro reúne mais do que uma leitura.");
+      manchete = mancheteDe(ancora);
     } else {
-      frases.push("Esta edição reúne várias leituras" + (foco ? ", com foco em " + foco : "") + ".");
-    }
-
-    if (destaque.selecao) {
-      var frase = (destaqueExplicito ? "O destaque é " : (tips.length === 1 ? "O palpite é " : "Em foco está ")) +
-        destaque.selecao + (destaque.mercado ? " no mercado " + destaque.mercado : "");
-      frases.push(frase + ".");
-    }
-
-    if (tips.length > 1) {
-      if (totalEventos <= 1) frases.push("O mesmo encontro reúne mais do que uma leitura.");
-      else if (totalModalidades > 1) frases.push("A par deste foco, o caderno segue outros encontros e modalidades.");
-      else if (modalidadeUnica) frases.push("A par deste foco, o caderno segue outros encontros da mesma modalidade.");
-      else frases.push("A par deste foco, o caderno segue outras leituras.");
-    }
-
-    var manchete;
-    if (destaqueExplicito || totalEventos <= 1) {
-      manchete = mancheteDe(destaque);
-    } else if (modalidadeUnica) {
-      manchete = modalidadeUnica + ": as leituras desta edição";
-    } else if (totalModalidades > 1) {
-      manchete = "Várias modalidades: as leituras desta edição";
-    } else {
-      manchete = "As leituras desta edição";
+      if (modalidadeUnica) {
+        manchete = modalidadeUnica + ": as leituras desta edição";
+        frases.push("Esta edição reúne várias leituras em " + modalidadeUnica + ".");
+      } else if (totalModalidades > 1) {
+        manchete = "Várias modalidades: as leituras desta edição";
+        frases.push("Esta edição cruza várias modalidades.");
+      } else {
+        manchete = "As leituras desta edição";
+        frases.push("Esta edição reúne várias leituras.");
+      }
+      if (destaqueUnico) {
+        if (destaqueUnico.selecao) {
+          var fraseDestaque = "O destaque é " + destaqueUnico.selecao;
+          if (destaqueUnico.mercado) fraseDestaque += " no mercado " + destaqueUnico.mercado;
+          if (destaqueUnico.evento) fraseDestaque += ", em " + destaqueUnico.evento;
+          frases.push(fraseDestaque + ".");
+        }
+        frases.push("A par desse destaque, o caderno segue outros encontros" +
+          (modalidadeUnica ? " da mesma modalidade." : (totalModalidades > 1 ? " e modalidades." : ".")));
+      } else if (destaques.length > 1) {
+        frases.push("A edição tem mais do que um palpite em destaque.");
+        frases.push(modalidadeUnica ? "O caderno segue outros encontros da mesma modalidade."
+          : (totalModalidades > 1 ? "O caderno segue encontros de várias modalidades." : "O caderno segue outras leituras."));
+      } else {
+        frases.push(modalidadeUnica ? "O caderno segue encontros da mesma modalidade."
+          : (totalModalidades > 1 ? "O caderno segue encontros de várias modalidades." : "O caderno segue outras leituras."));
+      }
     }
 
     return {
@@ -1470,11 +1486,23 @@
       if (campoManchete) campoManchete.textContent = sugestaoAtual ? sugestaoAtual.manchete : "";
       if (campoIntro) campoIntro.textContent = sugestaoAtual ? sugestaoAtual.intro : "";
     }
+    var assinaturaAtual = dados ? assinaturaSugestao(dados) : "";
+    var mudouSugestao = !!(sugestaoAtual && dados && assinaturaAtual !== sugestaoAtual.assinatura);
+    var textoPreenchido = !!(dados && String(dados.manchete || "").trim() && String(dados.intro || "").trim());
+    var mudouBase = !!(dados && textoPreenchido && assinaturaBaseEdicao !== assinaturaAtual);
+    var painelAtual = !!(sugestaoAtual && sugestaoAtual.mostrada && !mudouSugestao);
+    var mostrarAviso = !painelAtual && (mudouSugestao || mudouBase) && avisoDispensadoEm !== assinaturaAtual;
     var aviso = form.querySelector("[data-sugestao-aviso]");
     if (aviso) {
-      var mudou = !!(sugestaoAtual && dados && assinaturaSugestao(dados) !== sugestaoAtual.assinatura);
-      aviso.hidden = !mudou;
-      aviso.textContent = mudou ? "A edição mudou desde a última sugestão — revê a manchete e a intro." : "";
+      aviso.hidden = !mostrarAviso;
+      var textoAviso = aviso.querySelector("[data-sugestao-aviso-texto]");
+      if (textoAviso) {
+        textoAviso.textContent = mostrarAviso
+          ? (mudouSugestao && sugestaoAtual
+            ? "A edição mudou desde a última sugestão — revê a manchete e a intro."
+            : "A edição mudou. A manchete e a intro são de toda a edição — revê o texto ou gera nova sugestão.")
+          : "";
+      }
     }
   }
 
@@ -1509,30 +1537,43 @@
       assinatura: assinaturaSugestao(dados),
       mostrada: true
     };
+    avisoDispensadoEm = "";
     mostrarErroEditor("");
     atualizarSugestaoInterface();
     var painel = document.querySelector("#form-editor [data-sugestao]");
     if (painel && painel.scrollIntoView) painel.scrollIntoView({ block: "nearest" });
   }
 
+  function alinharBaseTextoComSugestao() {
+    if (!sugestaoAtual) return;
+    var cm = document.getElementById("ed-manchete");
+    var ci = document.getElementById("ed-intro");
+    assinaturaBaseEdicao = sugestaoAtual.assinatura;
+    avisoDispensadoEm = "";
+    tinhaTextoEdicao = !!(String(cm && cm.value || "").trim() && String(ci && ci.value || "").trim());
+    atualizarSugestaoInterface();
+  }
+
   async function aplicarSugestaoManchete() {
     if (!sugestaoAtual) return;
-    await aplicarSugestaoCampo(
+    var ok = await aplicarSugestaoCampo(
       document.getElementById("ed-manchete"),
       sugestaoAtual.manchete,
       "Substituir a manchete atual pela sugestão?",
       "Aplicar manchete"
     );
+    if (ok) alinharBaseTextoComSugestao();
   }
 
   async function aplicarSugestaoIntro() {
     if (!sugestaoAtual) return;
-    await aplicarSugestaoCampo(
+    var ok = await aplicarSugestaoCampo(
       document.getElementById("ed-intro"),
       sugestaoAtual.intro,
       "Substituir a intro atual pela sugestão?",
       "Aplicar intro"
     );
+    if (ok) alinharBaseTextoComSugestao();
   }
 
   async function sugerirEstruturaTese(bloco) {
@@ -1879,7 +1920,8 @@
           '<div class="campo"><label>Risco</label><select data-campo="risco">' + opcoesHTML(RISCOS, tip.risco, NOMES_RISCO) + '</select></div>' +
           '<div class="campo"><label>Hora da odd</label><input data-campo="horaRef" type="time" required value="' + esc(tip.horaRef) + '"></div>' +
           '<div class="campo"><label>Estado</label><select data-campo="estado">' + opcoesHTML(ESTADOS, tip.estado, NOMES_ESTADO) + '</select></div>' +
-          '<div class="campo admin-campo-check"><label class="admin-check"><input data-campo="destaque" type="checkbox"' + (tip.destaque ? " checked" : "") + '> Destaque na edição</label></div>' +
+          '<div class="campo admin-campo-check"><label class="admin-check"><input data-campo="destaque" type="checkbox"' + (tip.destaque ? " checked" : "") + '> Destaque na edição</label>' +
+            '<span class="campo-ajuda">Escolha única: um só destaque por edição; serve de âncora à sugestão de manchete e intro.</span></div>' +
         '</div>' +
         '<div class="campo"><div class="campo-topo"><label>Tese</label><button class="botao botao--texto campo-sugerir" type="button" data-sugerir-tese>Sugerir estrutura</button></div><textarea data-campo="tese" rows="4" required placeholder="Porque é que este palpite faz sentido?">' + esc(tip.tese) + '</textarea>' +
           '<span class="campo-ajuda">Checklist rápido: forma recente · confronto direto · ausências/lesões · motivação · valor da odd face ao risco.</span></div>' +
@@ -1988,10 +2030,20 @@
           autorHTML +
           publicacaoHTML +
           '<div class="campo"><div class="campo-topo"><label for="ed-manchete">Manchete</label><button class="botao botao--texto campo-sugerir" type="button" data-sugerir-texto>Sugerir manchete e intro</button></div><input id="ed-manchete" name="manchete" type="text" required maxlength="180" value="' + esc(r.manchete) + '" placeholder="Uma frase que abre a edição."></div>' +
-          '<div class="campo"><label for="ed-intro">Intro</label><textarea id="ed-intro" name="intro" rows="3" required placeholder="O parágrafo de abertura.">' + esc(r.intro) + '</textarea></div>' +
-          '<p class="campo-ajuda admin-sugestao-aviso" data-sugestao-aviso role="status" hidden></p>' +
+          '<div class="campo"><label for="ed-intro">Intro</label><textarea id="ed-intro" name="intro" rows="3" required placeholder="O parágrafo de abertura.">' + esc(r.intro) + '</textarea>' +
+            '<span class="campo-ajuda">A manchete e a intro apresentam a edição toda, não um palpite isolado. Se a edição mudar, revê o texto ou gera nova sugestão.</span></div>' +
+          '<div class="admin-sugestao-aviso" data-sugestao-aviso role="status" hidden>' +
+            '<span data-sugestao-aviso-texto></span>' +
+            '<span class="admin-sugestao-aviso-acoes">' +
+              '<button class="botao botao--texto" type="button" data-sugerir-do-aviso>Sugerir agora</button>' +
+              '<button class="botao botao--texto" type="button" data-dispensar-aviso>Dispensar</button>' +
+            '</span>' +
+          '</div>' +
           '<div class="admin-sugestao" data-sugestao aria-live="polite" hidden>' +
-            '<div class="admin-sugestao-cabeca"><p class="kicker kicker--acento">Sugestão a partir dos palpites</p><button class="botao botao--texto" type="button" data-fechar-sugestao>Fechar</button></div>' +
+            '<div class="admin-sugestao-cabeca">' +
+              '<div><p class="kicker kicker--acento">Proposta para a edição inteira</p><p class="admin-sugestao-sub">Baseada em todos os palpites atuais</p></div>' +
+              '<button class="botao botao--texto" type="button" data-fechar-sugestao>Fechar</button>' +
+            '</div>' +
             '<div class="admin-sugestao-item"><div class="admin-sugestao-topo"><span class="admin-sugestao-rotulo">Manchete</span><button class="botao botao--texto" type="button" data-aplicar-sugestao-manchete>Aplicar manchete</button></div><p class="admin-sugestao-texto" data-sugestao-manchete></p></div>' +
             '<div class="admin-sugestao-item"><div class="admin-sugestao-topo"><span class="admin-sugestao-rotulo">Intro</span><button class="botao botao--texto" type="button" data-aplicar-sugestao-intro>Aplicar intro</button></div><p class="admin-sugestao-texto" data-sugestao-intro></p></div>' +
           '</div>' +
@@ -4051,11 +4103,17 @@
       return;
     }
     if (e.target.closest("[data-apagar-edicao]")) { enviarParaLixeira(); return; }
-    if (e.target.closest("[data-sugerir-texto]")) { mostrarSugestaoTexto(); return; }
+    if (e.target.closest("[data-sugerir-texto]") || e.target.closest("[data-sugerir-do-aviso]")) { mostrarSugestaoTexto(); return; }
     if (e.target.closest("[data-aplicar-sugestao-manchete]")) { aplicarSugestaoManchete(); return; }
     if (e.target.closest("[data-aplicar-sugestao-intro]")) { aplicarSugestaoIntro(); return; }
     if (e.target.closest("[data-fechar-sugestao]")) {
       if (sugestaoAtual) sugestaoAtual.mostrada = false;
+      atualizarSugestaoInterface();
+      return;
+    }
+    if (e.target.closest("[data-dispensar-aviso]")) {
+      var dadosAviso = lerFormulario();
+      avisoDispensadoEm = dadosAviso ? assinaturaSugestao(dadosAviso) : "";
       atualizarSugestaoInterface();
       return;
     }
@@ -4092,6 +4150,14 @@
       var blocoPalpite = e.target.closest ? e.target.closest("[data-palpite]") : null;
       if (blocoPalpite) {
         atualizarResumoPalpite(blocoPalpite);
+        if (campoCatalogo === "destaque" && e.target.checked) {
+          Array.prototype.forEach.call(document.querySelectorAll('#admin-palpites [data-campo="destaque"]'), function (outro) {
+            if (outro === e.target || !outro.checked) return;
+            outro.checked = false;
+            var outroBloco = outro.closest ? outro.closest("[data-palpite]") : null;
+            if (outroBloco) atualizarResumoPalpite(outroBloco);
+          });
+        }
         if (campoCatalogo === "mercado") {
           atualizarCampoOutro(blocoPalpite, "mercado");
           atualizarSelecoes(blocoPalpite);
@@ -4177,6 +4243,17 @@
         var campoHora = document.getElementById("ed-hora");
         if (campoData) campoData.value = p.year + "-" + p.month + "-" + p.day;
         if (campoHora) campoHora.value = p.hour + ":" + p.minute;
+      }
+    }
+    if (e.target.name === "manchete" || e.target.name === "intro") {
+      var dadosTexto = lerFormulario();
+      var preenchidos = !!(dadosTexto && String(dadosTexto.manchete || "").trim() && String(dadosTexto.intro || "").trim());
+      if (preenchidos !== tinhaTextoEdicao) {
+        tinhaTextoEdicao = preenchidos;
+        if (preenchidos) {
+          assinaturaBaseEdicao = assinaturaSugestao(dadosTexto);
+          avisoDispensadoEm = "";
+        }
       }
     }
     if (vista === "editor") atualizarEstadoFormulario();

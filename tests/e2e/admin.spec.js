@@ -427,11 +427,12 @@ test("sugestão usa todos os palpites e avisa quando a edição muda", async ({ 
   await page.getByRole("button", { name: "Sugerir manchete e intro" }).click();
   const painel = page.locator("#form-editor [data-sugestao]");
   await expect(aviso).toBeHidden();
+  await expect(painel).toContainText("Proposta para a edição inteira");
+  await expect(painel).toContainText("Baseada em todos os palpites atuais");
   await expect(painel.locator("[data-sugestao-manchete]")).toHaveText("Futebol: as leituras desta edição");
   await expect(painel.locator("[data-sugestao-intro]")).toHaveText(
-    "Esta edição reúne várias leituras em Futebol, com foco em Newcastle – Manchester City. " +
-    "Em foco está Manchester City no mercado Resultado Final. " +
-    "A par deste foco, o caderno segue outros encontros da mesma modalidade."
+    "Esta edição reúne várias leituras em Futebol. " +
+    "O caderno segue encontros da mesma modalidade."
   );
   expect(await painel.locator("[data-sugestao-intro]").textContent()).not.toMatch(/[0-9]/);
   await expect(page.locator('#form-editor [name="manchete"]')).toHaveValue(mancheteInicial);
@@ -441,10 +442,77 @@ test("sugestão usa todos os palpites e avisa quando a edição muda", async ({ 
   await expect(page.locator("#dialogo-acao")).toContainText("Substituir a intro atual");
   await page.locator("#dialogo-acao").getByRole("button", { name: "Substituir" }).click();
   await expect(page.locator('#form-editor [name="intro"]')).toHaveValue(
-    "Esta edição reúne várias leituras em Futebol, com foco em Newcastle – Manchester City. " +
-    "Em foco está Manchester City no mercado Resultado Final. " +
-    "A par deste foco, o caderno segue outros encontros da mesma modalidade."
+    "Esta edição reúne várias leituras em Futebol. " +
+    "O caderno segue encontros da mesma modalidade."
   );
+});
+
+test("avisa ao reabrir edição e quando o destaque único enquadra a sugestão", async ({ page }) => {
+  await abrirAdmin(page, "token-owner");
+  await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })
+    .getByRole("button", { name: "Editar / liquidar" }).click();
+
+  const mancheteOriginal = await page.locator('#form-editor [name="manchete"]').inputValue();
+  const introOriginal = await page.locator('#form-editor [name="intro"]').inputValue();
+  const aviso = page.locator("#form-editor [data-sugestao-aviso]");
+  await expect(aviso).toBeHidden();
+
+  await page.getByRole("button", { name: "Adicionar novo evento" }).click();
+  const grupos = page.locator("#admin-palpites [data-evento-grupo]");
+  await expect(grupos).toHaveCount(2);
+  const segundo = grupos.nth(1);
+  await segundo.locator('[data-campo="competicao"]').selectOption("Premier League");
+  await segundo.locator('[data-campo="evento"]').fill("Arsenal - Chelsea");
+  await segundo.locator('[data-campo="evento"]').blur();
+  await segundo.locator('[data-campo="mercado"]').selectOption("Resultado Final");
+  await segundo.locator('[data-campo="selecao"]').fill("Arsenal");
+
+  await expect(aviso).toBeVisible();
+  await expect(aviso).toContainText("A edição mudou. A manchete e a intro são de toda a edição");
+  await expect(page.locator('#form-editor [name="manchete"]')).toHaveValue(mancheteOriginal);
+  await expect(page.locator('#form-editor [name="intro"]')).toHaveValue(introOriginal);
+
+  await page.getByRole("button", { name: "Dispensar" }).click();
+  await expect(aviso).toBeHidden();
+  await segundo.locator('[data-campo="selecao"]').fill("Chelsea");
+  await expect(aviso).toBeVisible();
+
+  await page.getByRole("button", { name: "Sugerir agora" }).click();
+  const painel = page.locator("#form-editor [data-sugestao]");
+  await expect(painel).toBeVisible();
+  await expect(aviso).toBeHidden();
+  await expect(painel.locator("[data-sugestao-manchete]")).toHaveText("Futebol: as leituras desta edição");
+  await expect(painel.locator("[data-sugestao-intro]")).toHaveText(
+    "Esta edição reúne várias leituras em Futebol. " +
+    "O destaque é Manchester City no mercado Resultado Final, em Newcastle – Manchester City. " +
+    "A par desse destaque, o caderno segue outros encontros da mesma modalidade."
+  );
+  expect(await painel.locator("[data-sugestao-intro]").textContent()).not.toMatch(/[0-9]/);
+  await expect(page.locator('#form-editor [name="manchete"]')).toHaveValue(mancheteOriginal);
+  await expect(page.locator('#form-editor [name="intro"]')).toHaveValue(introOriginal);
+});
+
+test("destaque na edição é escolha única", async ({ page }) => {
+  await abrirAdmin(page, "token-owner");
+  await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })
+    .getByRole("button", { name: "Editar / liquidar" }).click();
+
+  await page.getByRole("button", { name: "Adicionar palpite neste evento" }).click();
+  const blocos = page.locator("#admin-palpites [data-palpite]");
+  await expect(blocos).toHaveCount(2);
+  const caixas = page.locator('#admin-palpites [data-campo="destaque"]');
+  await expect(caixas.nth(0)).toBeChecked();
+  await expect(caixas.nth(1)).not.toBeChecked();
+
+  await caixas.nth(1).check();
+  await expect(caixas.nth(0)).not.toBeChecked();
+  await expect(caixas.nth(1)).toBeChecked();
+  await expect(blocos.nth(0).locator("[data-palpite-resumo]")).not.toContainText("Destaque");
+  await expect(blocos.nth(1).locator("[data-palpite-resumo]")).toContainText("Destaque");
+
+  await caixas.nth(1).uncheck();
+  await expect(caixas.nth(0)).not.toBeChecked();
+  await expect(caixas.nth(1)).not.toBeChecked();
 });
 
 test("palpites abrem em acordeão, com resumo e foco no novo ou no que tem erro", async ({ page }) => {
