@@ -686,6 +686,14 @@ main {
   color: var(--tinta-suave);
 }
 
+.palpite-ja-registado {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
+  color: var(--acento);
+}
+
 .botao {
   display: inline-flex;
   align-items: center;
@@ -977,6 +985,7 @@ html[data-tema="escuro"] .selo { mix-blend-mode: normal; }
 }
 .lanc-evento { font-weight: 650; font-size: 1.06rem; line-height: 1.2; letter-spacing: -0.01em; }
 .lanc-detalhe { font-family: var(--mono); font-size: 0.71rem; color: var(--tinta-suave); line-height: 1.45; }
+.lanc-repetido { color: var(--acento); }
 .lanc-lucro {
   font-family: var(--mono);
   font-size: 0.86rem;
@@ -1127,6 +1136,31 @@ html[data-tema="escuro"] .dialogo {
   letter-spacing: 0.02em;
   text-align: center;
 }
+
+.talao-repetido {
+  margin: 0 0 1rem;
+  padding: 0.55rem 0.7rem 0.6rem;
+  border-left: 2px solid var(--acento);
+  background: var(--papel-2);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+.talao-repetido-titulo { margin: 0 0 0.3rem; font-weight: 700; color: var(--tinta); }
+.talao-repetido-lista {
+  list-style: none; margin: 0 0 0.35rem; padding: 0;
+  display: flex; flex-direction: column; gap: 0.25rem;
+}
+.talao-repetido-lista li {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 0.15rem 0.7rem;
+}
+.talao-repetido-dados { color: var(--tinta-suave); }
+.talao-repetido .botao--texto {
+  padding: 0; font-size: 0.62rem; letter-spacing: 0.06em;
+  color: var(--acento); white-space: nowrap;
+}
+.talao-repetido-ajuda { margin: 0; color: var(--tinta-suave); }
 
 .talao-resumo {
   margin: 0 0 1.1rem;

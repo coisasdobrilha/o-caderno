@@ -284,7 +284,8 @@ test("registo e edição de talão fecham quando o evento começa", async ({ pag
   await mock.instalar(page.context());
 
   await page.goto("/index.html");
-  await expect(page.getByRole("button", { name: "Registar no talão" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Registar outro talão" })).toBeVisible();
+  await expect(page.locator(".palpite-ja-registado")).toContainText("Já tens 1 talão neste palpite");
   await expect(page.locator(".evento-inicio")).toContainText("Início:");
   await page.goto("/index.html#/livro");
   await expect(page.locator(".lanc-editar")).toHaveCount(1);
@@ -330,6 +331,88 @@ test("edita odd e valor de um talão local com validação e prévia", async ({ 
     return JSON.parse(localStorage.getItem("caderno.v1.apostas") || "[]");
   });
   expect(guardado[0]).toMatchObject({ tipId: "050", odd: 2, stake: 25 });
+});
+
+test("avisa quando o palpite já tem talão e deixa editar o anterior ou registar outro", async ({ page }) => {
+  const mock = criarMock();
+  const outro = JSON.parse(JSON.stringify(mock.estado.edicoes[0].tips[0]));
+  outro.id = "051";
+  outro.ordem = 1;
+  outro.destaque = false;
+  outro.selecao = "Newcastle";
+  outro.odd_ref = 2.1;
+  mock.estado.edicoes[0].tips.push(outro);
+  await mock.instalar(page.context());
+  await page.goto("/index.html");
+
+  const cartao = page.locator('.palpite[data-palpite="050"]');
+  const dialogo = page.locator("#dialogo");
+  await expect(cartao.getByRole("button", { name: "Registar no talão" })).toBeVisible();
+  await expect(cartao.locator(".palpite-ja-registado")).toHaveCount(0);
+
+  await cartao.getByRole("button", { name: "Registar no talão" }).click();
+  await expect(dialogo.locator(".talao-repetido")).toHaveCount(0);
+  await page.locator("#campo-valor").fill("20");
+  await dialogo.getByRole("button", { name: "Confirmar talão" }).click();
+  await expect(dialogo).toContainText("Talão registado");
+  await dialogo.locator("[data-fechar-dialogo]").first().click();
+
+  await expect(cartao.getByRole("button", { name: "Registar outro talão" })).toBeVisible();
+  await expect(cartao.locator(".palpite-ja-registado")).toHaveText("Já tens 1 talão neste palpite");
+  await cartao.getByRole("button", { name: "Registar outro talão" }).click();
+  const avisoRepetido = dialogo.locator(".talao-repetido");
+  await expect(avisoRepetido).toContainText("Já tens 1 talão neste palpite");
+  await expect(avisoRepetido).toContainText("odd 1.88");
+  await expect(avisoRepetido).toContainText("20,00");
+  await expect(dialogo.locator("[data-editar-talao-existente]")).toBeFocused();
+  await expect(dialogo.locator("[data-editar-talao-existente]")).toHaveText("Editar este talão");
+  await expect(dialogo.getByRole("button", { name: "Registar outro talão" })).toBeVisible();
+
+  await dialogo.locator("[data-editar-talao-existente]").click();
+  await expect(dialogo).toBeHidden();
+  const edicao = page.locator("#dialogo-editar-talao");
+  await expect(edicao).toBeVisible();
+  await expect(edicao.locator("#editar-odd")).toHaveValue("1.88");
+  await expect(edicao.locator("#editar-valor")).toHaveValue("20,00");
+  await edicao.locator("#editar-odd").fill("2,00");
+  await edicao.locator("#editar-valor").fill("25");
+  await edicao.getByRole("button", { name: "Guardar alterações" }).click();
+  await expect(page.locator("#aviso")).toHaveText("Talão atualizado.");
+  let guardado = await page.evaluate(function () {
+    return JSON.parse(localStorage.getItem("caderno.v1.apostas") || "[]");
+  });
+  expect(guardado).toHaveLength(1);
+  expect(guardado[0]).toMatchObject({ tipId: "050", odd: 2, stake: 25 });
+
+  await cartao.getByRole("button", { name: "Registar outro talão" }).click();
+  await expect(avisoRepetido).toContainText("odd 2.00");
+  await expect(avisoRepetido).toContainText("25,00");
+  await dialogo.getByRole("button", { name: "Registar outro talão" }).click();
+  await expect(dialogo).toContainText("Talão registado");
+  guardado = await page.evaluate(function () {
+    return JSON.parse(localStorage.getItem("caderno.v1.apostas") || "[]");
+  });
+  expect(guardado).toHaveLength(2);
+  await dialogo.locator("[data-fechar-dialogo]").first().click();
+  await expect(cartao.locator(".palpite-ja-registado")).toHaveText("Já tens 2 talões neste palpite");
+
+  await cartao.getByRole("button", { name: "Registar outro talão" }).click();
+  await expect(dialogo.locator(".talao-repetido-titulo")).toHaveText("Já tens 2 talões neste palpite");
+  await expect(dialogo.locator("[data-editar-talao-existente]")).toHaveCount(2);
+  await dialogo.getByRole("button", { name: "Cancelar" }).click();
+
+  const outroCartao = page.locator('.palpite[data-palpite="051"]');
+  await expect(outroCartao.getByRole("button", { name: "Registar no talão" })).toBeVisible();
+  await expect(outroCartao.locator(".palpite-ja-registado")).toHaveCount(0);
+  await outroCartao.getByRole("button", { name: "Registar no talão" }).click();
+  await expect(dialogo.locator(".talao-repetido")).toHaveCount(0);
+  await expect(dialogo.getByRole("button", { name: "Confirmar talão" })).toBeVisible();
+  await dialogo.getByRole("button", { name: "Cancelar" }).click();
+
+  await page.goto("/index.html#/livro");
+  await expect(page.locator(".lancamento")).toHaveCount(2);
+  await expect(page.locator(".lanc-repetido")).toHaveCount(2);
+  await expect(page.locator(".lanc-repetido").first()).toHaveText("2 talões neste palpite");
 });
 
 test("palpite de edição passada não permite registar no talão", async ({ page }) => {

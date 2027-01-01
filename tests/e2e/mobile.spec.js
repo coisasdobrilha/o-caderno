@@ -53,6 +53,27 @@ test.describe("telemóvel (viewport 390x844, toque)", function () {
     }
   });
 
+  test("aviso de talão repetido cabe no ecrã e abre a edição do anterior", async function ({ page }) {
+    const mock = criarMock();
+    await mock.instalar(page.context());
+    await page.addInitScript(function () {
+      localStorage.setItem("caderno.v1.apostas", JSON.stringify([{
+        id: "local-1", tipId: "050", odd: 1.88, stake: 10, criadoEm: new Date().toISOString()
+      }]));
+    });
+    await page.goto("/index.html");
+
+    await expect(page.locator(".palpite-ja-registado")).toContainText("Já tens 1 talão neste palpite");
+    await page.getByRole("button", { name: "Registar outro talão" }).tap();
+    await expect(page.locator("#dialogo .talao-repetido")).toContainText("Já tens 1 talão neste palpite");
+    expect(await semOverflowHorizontal(page)).toBe(true);
+    await page.locator("#dialogo [data-editar-talao-existente]").tap();
+    const edicao = page.locator("#dialogo-editar-talao");
+    await expect(edicao).toBeVisible();
+    await expect(edicao.locator("#editar-odd")).toHaveValue("1.88");
+    expect(await semOverflowHorizontal(page)).toBe(true);
+  });
+
   test("filtro de modalidades cabe no ecrã e responde ao toque", async function ({ page }) {
     const mock = criarMock();
     const edicao = mock.estado.edicoes[0];

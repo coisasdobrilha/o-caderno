@@ -19,7 +19,7 @@ test("pede ligação mágica de leitor", async ({ page }) => {
   expect(pedido.redirectTo).toContain("/index.html");
 });
 
-test("login de leitor por ligação mágica sincroniza o Livro e permite registar talão", async ({ page }) => {
+test("login de leitor por ligação mágica sincroniza o Livro e permite registar outro talão", async ({ page }) => {
   const mock = criarMock();
   mock.estado.bets.push({
     id: "bet-1", user_id: "leitor-1", tip_id: "050",
@@ -34,9 +34,12 @@ test("login de leitor por ligação mágica sincroniza o Livro e permite regista
 
   await page.locator('.nav a[href="#/hoje"]').click();
   await expect(page.locator("h1.manchete")).toBeVisible();
-  await page.getByRole("button", { name: "Registar no talão" }).click();
+  await expect(page.locator(".palpite-ja-registado")).toContainText("Já tens 1 talão neste palpite");
+  await page.getByRole("button", { name: "Registar outro talão" }).click();
+  await expect(page.locator("#dialogo .talao-repetido")).toContainText("Já tens 1 talão neste palpite");
+  await expect(page.locator("#dialogo .talao-repetido")).toContainText("10,00");
   await page.locator("#campo-valor").fill("15");
-  await page.getByRole("button", { name: "Confirmar talão" }).click();
+  await page.locator("#dialogo").getByRole("button", { name: "Registar outro talão" }).click();
 
   await expect(page.locator("#dialogo")).toContainText("Talão registado");
   await expect(page.locator("#aviso")).toContainText("Talão guardado na tua conta.");

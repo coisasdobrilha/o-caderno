@@ -502,6 +502,21 @@
     return { info: info, estado: estado, selo: ESTADOS[estado] || ESTADOS.pendente, calculo: r };
   }
 
+  function apostasDoPalpite(tipId) {
+    var id = String(tipId);
+    return apostas.filter(function (a) { return String(a.tipId) === id; })
+      .slice()
+      .sort(function (x, y) { return String(x.criadoEm).localeCompare(String(y.criadoEm)); });
+  }
+
+  function textoQuantidadeTalao(n) {
+    return n === 1 ? "1 talão" : n + " talões";
+  }
+
+  function rotuloConfirmarTalao(tipId) {
+    return apostasDoPalpite(tipId).length ? "Registar outro talão" : "Confirmar talão";
+  }
+
   function resumoLivro() {
     var liquidadas = [], abertas = 0, emAberto = 0, retornoPotencial = 0, apostadoLiquidado = 0, lucroFechado = 0;
     apostas.forEach(function (a) {
@@ -767,6 +782,7 @@
     var est = ESTADOS[estado] || ESTADOS.pendente;
     var pendente = estado === "pendente";
     var aberto = registoAberto(tip, ed);
+    var meusTaloes = apostasDoPalpite(tip.id).length;
     var textoEncerrado = eventoComecou(tip)
       ? "Registo encerrado · evento começou às " + horaInicioEvento(tip)
       : "Registo encerrado · aguarda liquidação";
@@ -791,7 +807,9 @@
             '<div class="palpite-acoes">' +
               (pendente
                 ? (aberto
-                  ? '<button class="botao botao--acento" type="button" data-registar="' + id + '">Registar no talão</button>'
+                  ? '<button class="botao botao--acento" type="button" data-registar="' + id + '">' +
+                      (meusTaloes ? "Registar outro talão" : "Registar no talão") + '</button>' +
+                    (meusTaloes ? '<span class="palpite-ja-registado">Já tens ' + escaparHtml(textoQuantidadeTalao(meusTaloes)) + ' neste palpite</span>' : "")
                   : '<span class="palpite-encerrado">' + escaparHtml(textoEncerrado) + '</span>')
                 : '<span class="selo selo--' + escaparHtml(est.classe) + '">' + escaparHtml(est.selo) + '</span>') +
               '<button class="botao botao--copiar" type="button" data-copiar-link="' + id + '">Copiar link</button>' +
@@ -988,6 +1006,8 @@
           grupos[chave].push(a);
         });
         var meses = Object.keys(grupos).sort().reverse();
+        var taloesPorPalpite = {};
+        apostas.forEach(function (a) { taloesPorPalpite[a.tipId] = (taloesPorPalpite[a.tipId] || 0) + 1; });
         listaHTML = meses.map(function (mes) {
           var itens = grupos[mes].slice().sort(function (x, y) { return String(y.criadoEm).localeCompare(String(x.criadoEm)); });
           var linhas = itens.map(function (a) {
@@ -995,9 +1015,13 @@
             var tip = d.info ? d.info.tip : null;
             var autorAposta = d.info ? autorDeEdicao(d.info.edicao) : null;
             var quando = fmtDataCurta.format(new Date(a.criadoEm)) + ", " + fmtHora.format(new Date(a.criadoEm));
+            var totalNoPalpite = taloesPorPalpite[a.tipId] || 1;
             var detalhe = (autorAposta ? "Por " + escaparHtml(autorAposta.nome) + " · " : "") +
               (tip ? escaparHtml(tip.selecao) + " · " + escaparHtml(tip.mercado) + " · " : "") +
-              "odd " + escaparHtml(fmtOdd(a.odd)) + " · " + escaparHtml(fmtEur(a.stake)) + " · " + escaparHtml(quando);
+              "odd " + escaparHtml(fmtOdd(a.odd)) + " · " + escaparHtml(fmtEur(a.stake)) + " · " + escaparHtml(quando) +
+              (totalNoPalpite > 1
+                ? ' · <span class="lanc-repetido">' + escaparHtml(textoQuantidadeTalao(totalNoPalpite)) + ' neste palpite</span>'
+                : "");
             var lucroHTML;
             if (d.calculo.liquidada) {
               var cls = d.calculo.lucro > 0 ? "positivo" : d.calculo.lucro < 0 ? "negativo" : "";
@@ -2074,6 +2098,29 @@
     }
     talao = { tipId: tipId };
     var tip = info.tip;
+    var existentes = apostasDoPalpite(tipId);
+    var avisoRepetido = "";
+    if (existentes.length) {
+      var linhasRepetidas = existentes.map(function (a) {
+        var quando = fmtDataCurta.format(new Date(a.criadoEm)) + ", " + fmtHora.format(new Date(a.criadoEm));
+        var leitura = "odd " + fmtOdd(a.odd) + " · " + fmtEur(a.stake) + " · " + quando;
+        return '<li>' +
+          '<span class="talao-repetido-dados">' + escaparHtml(leitura) + '</span>' +
+          '<button class="botao botao--texto" type="button" data-editar-talao-existente="' + escaparHtml(a.id) + '" ' +
+            'aria-label="Editar talão de ' + escaparHtml(fmtEur(a.stake)) + ' a odd ' + escaparHtml(fmtOdd(a.odd)) + ' registado em ' + escaparHtml(quando) + '">Editar este talão</button>' +
+        '</li>';
+      }).join("");
+      avisoRepetido = '' +
+        '<section class="talao-repetido" aria-label="Talões já registados neste palpite">' +
+          '<p class="talao-repetido-titulo">Já tens ' + escaparHtml(textoQuantidadeTalao(existentes.length)) + ' neste palpite</p>' +
+          '<ul class="talao-repetido-lista">' + linhasRepetidas + '</ul>' +
+          '<p class="talao-repetido-ajuda">' +
+            (existentes.length === 1
+              ? "Podes editar a odd ou o valor do talão que já tens, ou confirmar para registar um segundo talão."
+              : "Podes editar a odd ou o valor de qualquer talão que já tens, ou confirmar para registar outro talão.") +
+          '</p>' +
+        '</section>';
+    }
 
     el.dialogoCorpo.innerHTML = '' +
       '<div class="dialogo-topo">' +
@@ -2083,6 +2130,7 @@
       '<h2 id="dlg-titulo" tabindex="-1">Palpite n.º ' + escaparHtml(tip.id) + '</h2>' +
       '<p class="dialogo-sub">' + escaparHtml(tip.evento) + ' · ' + escaparHtml(tip.competicao) + '</p>' +
       '<p class="dialogo-nota">Registo pessoal: fica no teu Livro. O Caderno não recebe apostas nem intermedeia pagamentos.</p>' +
+      avisoRepetido +
       '<div class="talao-resumo">' +
         '<div><span>Seleção</span> <strong>' + escaparHtml(tip.selecao) + '</strong></div>' +
         '<div><span>Mercado</span> ' + escaparHtml(tip.mercado) + '</div>' +
@@ -2110,15 +2158,21 @@
       '<p class="erro" id="erro-talao" role="alert"></p>' +
       '<div class="dialogo-acoes">' +
         '<button class="botao botao--texto" type="button" data-fechar-dialogo>Cancelar</button>' +
-        '<button class="botao botao--acento" type="button" data-confirmar>Confirmar talão</button>' +
+        '<button class="botao botao--acento" type="button" data-confirmar>' +
+          (existentes.length ? "Registar outro talão" : "Confirmar talão") + '</button>' +
       '</div>';
 
     if (typeof el.dialogo.showModal === "function") el.dialogo.showModal();
     else el.dialogo.setAttribute("open", "");
 
     atualizarPrevia();
-    var campoValor = el.dialogoCorpo.querySelector("#campo-valor");
-    if (campoValor) { campoValor.focus({ preventScroll: true }); campoValor.select(); }
+    if (existentes.length) {
+      var botaoEditarExistente = el.dialogoCorpo.querySelector("[data-editar-talao-existente]");
+      if (botaoEditarExistente) botaoEditarExistente.focus({ preventScroll: true });
+    } else {
+      var campoValor = el.dialogoCorpo.querySelector("#campo-valor");
+      if (campoValor) { campoValor.focus({ preventScroll: true }); campoValor.select(); }
+    }
   }
 
   function lerCamposTalao() {
@@ -2216,12 +2270,12 @@
       if (e && e.code === "42501") msg = "O palpite já não está disponível para registo.";
       var erroEl = el.dialogoCorpo.querySelector("#erro-talao");
       if (erroEl) erroEl.textContent = "Não foi possível guardar na conta: " + msg;
-      botoes.forEach(function (b) { b.disabled = false; b.textContent = "Confirmar talão"; });
+      botoes.forEach(function (b) { b.disabled = false; b.textContent = rotuloConfirmarTalao(talao ? talao.tipId : ""); });
     }).catch(function (e) {
       envioTalao = false;
       var erroEl = el.dialogoCorpo.querySelector("#erro-talao");
       if (erroEl) erroEl.textContent = "Não foi possível guardar na conta: " + ((e && e.message) || "erro desconhecido");
-      botoes.forEach(function (b) { b.disabled = false; b.textContent = "Confirmar talão"; });
+      botoes.forEach(function (b) { b.disabled = false; b.textContent = rotuloConfirmarTalao(talao ? talao.tipId : ""); });
     });
   }
 
@@ -2583,6 +2637,14 @@
         campoValor.focus({ preventScroll: true });
         atualizarPrevia();
       }
+      return;
+    }
+    if ((alvo = e.target.closest("[data-editar-talao-existente]"))) {
+      var idExistente = alvo.getAttribute("data-editar-talao-existente");
+      if (el.dialogo.open) el.dialogo.close();
+      else el.dialogo.removeAttribute("open");
+      talao = null;
+      editarAposta(idExistente);
       return;
     }
     if (e.target.closest("[data-confirmar]")) { confirmarTalao(); return; }
