@@ -44,6 +44,7 @@
   var mensagem = null;
   var criandoEdicao = false;
   var adicionandoPalpite = false;
+  var sugestaoAtual = null;
   var guardandoAutor = false;
   var formularioBase = "";
   var dialogoPreview = null;
@@ -795,6 +796,7 @@
         _novo: true,
         _versao: null
       };
+      sugestaoAtual = null;
       vista = "editor";
       mensagem = null;
       criandoEdicao = false;
@@ -839,6 +841,7 @@
       _novo: false,
       _versao: ed.atualizado_em || null
     };
+    sugestaoAtual = null;
     vista = "editor";
     mensagem = null;
     render();
@@ -1305,13 +1308,6 @@
     return partes.length === 2 ? partes : null;
   }
 
-  function juntarLista(itens) {
-    if (!itens.length) return "";
-    if (itens.length === 1) return itens[0];
-    if (itens.length === 2) return itens[0] + " e " + itens[1];
-    return itens.slice(0, -1).join(", ") + " e " + itens[itens.length - 1];
-  }
-
   function fraseEvento(t) {
     if (!t.evento) return "";
     var partes = dividirEvento(t.evento);
@@ -1333,38 +1329,111 @@
     return t.evento || "";
   }
 
-  function frasePalpite(t) {
-    if (!t.selecao) return "";
-    var frase = "O palpite é " + t.selecao;
-    if (t.mercado) frase += " no mercado " + t.mercado;
-    if (t.odd) frase += ", à cotação de " + String(t.odd).replace(".", ",");
-    return frase + ".";
+  function tipsParaSugestao(dados) {
+    return ((dados && dados.tips) || []).filter(function (t) {
+      return t && (String(t.selecao || "").trim() || String(t.evento || "").trim());
+    });
+  }
+
+  function contarValoresUnicos(lista) {
+    var vistos = {};
+    var total = 0;
+    (lista || []).forEach(function (v) {
+      var chave = normalizarTexto(v);
+      if (!chave || vistos[chave]) return;
+      vistos[chave] = true;
+      total += 1;
+    });
+    return total;
+  }
+
+  function valorUnico(lista) {
+    var vistos = {};
+    var unico = "";
+    var total = 0;
+    (lista || []).forEach(function (v) {
+      var texto = String(v || "").trim();
+      var chave = normalizarTexto(texto);
+      if (!texto || !chave || vistos[chave]) return;
+      vistos[chave] = true;
+      total += 1;
+      unico = texto;
+    });
+    return total === 1 ? unico : "";
+  }
+
+  function chaveEventoSugestao(t) {
+    var evento = String(t && t.evento || "").trim();
+    if (!evento) return "__" + String(t && t.id || "");
+    return [t.modalidade || "", t.competicao || "", evento].map(function (v) {
+      return String(v).trim().toLowerCase();
+    }).join("|");
+  }
+
+  function assinaturaSugestao(dados) {
+    return JSON.stringify(tipsParaSugestao(dados).map(function (t) {
+      return [
+        String(t.id || ""),
+        t.destaque ? "1" : "0",
+        String(t.modalidade || "").trim(),
+        String(t.competicao || "").trim(),
+        String(t.evento || "").trim(),
+        String(t.mercado || "").trim(),
+        String(t.selecao || "").trim()
+      ];
+    }));
   }
 
   function gerarSugestaoTexto(dados) {
-    var tips = (dados.tips || []).filter(function (t) {
-      return t && (t.selecao || t.evento);
-    });
+    var tips = tipsParaSugestao(dados);
     if (!tips.length) return null;
-    var destaque = tips.filter(function (t) { return t.destaque; })[0] || tips[0];
+    var destaqueExplicito = tips.filter(function (t) { return t.destaque; })[0] || null;
+    var destaque = destaqueExplicito || tips[0];
+    var totalEventos = contarValoresUnicos(tips.map(chaveEventoSugestao));
+    var modalidadeUnica = valorUnico(tips.map(function (t) { return t.modalidade; }));
+    var totalModalidades = contarValoresUnicos(tips.map(function (t) { return t.modalidade; }));
+    var foco = String(destaque.evento || destaque.selecao || "").trim();
     var frases = [];
-    var evento = fraseEvento(destaque);
-    if (evento) frases.push(evento);
-    var palpite = frasePalpite(destaque);
-    if (palpite) frases.push(palpite);
-    if (destaque.tese) {
-      var tese = destaque.tese.trim();
-      frases.push(/[.!?…]$/.test(tese) ? tese : tese + ".");
+
+    if (totalEventos <= 1) {
+      var evento = fraseEvento(destaque);
+      if (evento) frases.push(evento);
+      else if (foco) frases.push("Esta edição centra-se em " + foco + ".");
+    } else if (modalidadeUnica) {
+      frases.push("Esta edição reúne várias leituras em " + modalidadeUnica +
+        (foco ? ", com foco em " + foco : "") + ".");
+    } else if (totalModalidades > 1) {
+      frases.push("Esta edição cruza várias modalidades" + (foco ? ", com foco em " + foco : "") + ".");
+    } else {
+      frases.push("Esta edição reúne várias leituras" + (foco ? ", com foco em " + foco : "") + ".");
     }
+
+    if (destaque.selecao) {
+      var frase = (destaqueExplicito ? "O destaque é " : (tips.length === 1 ? "O palpite é " : "Em foco está ")) +
+        destaque.selecao + (destaque.mercado ? " no mercado " + destaque.mercado : "");
+      frases.push(frase + ".");
+    }
+
     if (tips.length > 1) {
-      var extras = tips.filter(function (t) { return t !== destaque; }).map(function (t) {
-        if (!t.selecao) return t.evento || "";
-        return t.selecao + (t.mercado ? " (" + t.mercado + ")" : "");
-      }).filter(Boolean);
-      if (extras.length) frases.push("A edição inclui ainda " + juntarLista(extras) + ".");
+      if (totalEventos <= 1) frases.push("O mesmo encontro reúne mais do que uma leitura.");
+      else if (totalModalidades > 1) frases.push("A par deste foco, o caderno segue outros encontros e modalidades.");
+      else if (modalidadeUnica) frases.push("A par deste foco, o caderno segue outros encontros da mesma modalidade.");
+      else frases.push("A par deste foco, o caderno segue outras leituras.");
     }
+
+    var manchete;
+    if (destaqueExplicito || totalEventos <= 1) {
+      manchete = mancheteDe(destaque);
+    } else if (modalidadeUnica) {
+      manchete = modalidadeUnica + ": as leituras desta edição";
+    } else if (totalModalidades > 1) {
+      manchete = "Várias modalidades: as leituras desta edição";
+    } else {
+      manchete = "As leituras desta edição";
+    }
+
     return {
-      manchete: mancheteDe(destaque).slice(0, 180),
+      manchete: String(manchete || "").slice(0, 180),
       intro: frases.join(" ")
     };
   }
@@ -1381,6 +1450,32 @@
     return "Contexto: [forma recente de " + alvo + comp + "].\n" +
       "Confronto: [histórico direto e estilo de jogo].\n" +
       "Valor: [porque é que " + selecao + (detalhes.length ? " (" + detalhes.join(", ") + ")" : "") + " faz sentido a esta cotação].";
+  }
+
+  function atualizarSugestaoInterface() {
+    var form = document.getElementById("form-editor");
+    if (!form) return;
+    var dados = lerFormulario();
+    var temPalpites = !!(dados && tipsParaSugestao(dados).length);
+    var botao = form.querySelector("[data-sugerir-texto]");
+    if (botao) {
+      botao.disabled = !temPalpites;
+      botao.title = temPalpites ? "" : "Preenche o evento ou a seleção de pelo menos um palpite.";
+    }
+    var painel = form.querySelector("[data-sugestao]");
+    if (painel) {
+      painel.hidden = !(sugestaoAtual && sugestaoAtual.mostrada);
+      var campoManchete = painel.querySelector("[data-sugestao-manchete]");
+      var campoIntro = painel.querySelector("[data-sugestao-intro]");
+      if (campoManchete) campoManchete.textContent = sugestaoAtual ? sugestaoAtual.manchete : "";
+      if (campoIntro) campoIntro.textContent = sugestaoAtual ? sugestaoAtual.intro : "";
+    }
+    var aviso = form.querySelector("[data-sugestao-aviso]");
+    if (aviso) {
+      var mudou = !!(sugestaoAtual && dados && assinaturaSugestao(dados) !== sugestaoAtual.assinatura);
+      aviso.hidden = !mudou;
+      aviso.textContent = mudou ? "A edição mudou desde a última sugestão — revê a manchete e a intro." : "";
+    }
   }
 
   async function aplicarSugestaoCampo(campo, texto, mensagemConfirmacao, titulo) {
@@ -1400,35 +1495,43 @@
     return true;
   }
 
-  async function sugerirManchete() {
+  function mostrarSugestaoTexto() {
     var dados = lerFormulario();
     if (!dados) return;
     var sugestao = gerarSugestaoTexto(dados);
-    if (!sugestao || !sugestao.manchete) {
+    if (!sugestao || !sugestao.manchete || !sugestao.intro) {
       mostrarErroEditor("Preenche o evento ou a seleção de pelo menos um palpite para gerar a sugestão.");
       return;
     }
+    sugestaoAtual = {
+      manchete: sugestao.manchete,
+      intro: sugestao.intro,
+      assinatura: assinaturaSugestao(dados),
+      mostrada: true
+    };
+    mostrarErroEditor("");
+    atualizarSugestaoInterface();
+    var painel = document.querySelector("#form-editor [data-sugestao]");
+    if (painel && painel.scrollIntoView) painel.scrollIntoView({ block: "nearest" });
+  }
+
+  async function aplicarSugestaoManchete() {
+    if (!sugestaoAtual) return;
     await aplicarSugestaoCampo(
       document.getElementById("ed-manchete"),
-      sugestao.manchete,
-      "Substituir a manchete atual pela sugestão gerada a partir dos palpites?",
-      "Sugerir manchete"
+      sugestaoAtual.manchete,
+      "Substituir a manchete atual pela sugestão?",
+      "Aplicar manchete"
     );
   }
 
-  async function sugerirIntro() {
-    var dados = lerFormulario();
-    if (!dados) return;
-    var sugestao = gerarSugestaoTexto(dados);
-    if (!sugestao || !sugestao.intro) {
-      mostrarErroEditor("Preenche o evento ou a seleção de pelo menos um palpite para gerar a sugestão.");
-      return;
-    }
+  async function aplicarSugestaoIntro() {
+    if (!sugestaoAtual) return;
     await aplicarSugestaoCampo(
       document.getElementById("ed-intro"),
-      sugestao.intro,
-      "Substituir a intro atual pela sugestão gerada a partir dos palpites?",
-      "Sugerir intro"
+      sugestaoAtual.intro,
+      "Substituir a intro atual pela sugestão?",
+      "Aplicar intro"
     );
   }
 
@@ -1884,8 +1987,14 @@
           '</div>' +
           autorHTML +
           publicacaoHTML +
-          '<div class="campo"><div class="campo-topo"><label for="ed-manchete">Manchete</label><button class="botao botao--texto campo-sugerir" type="button" data-sugerir-manchete>Sugerir manchete</button></div><input id="ed-manchete" name="manchete" type="text" required maxlength="180" value="' + esc(r.manchete) + '" placeholder="Uma frase que abre a edição."></div>' +
-          '<div class="campo"><div class="campo-topo"><label for="ed-intro">Intro</label><button class="botao botao--texto campo-sugerir" type="button" data-sugerir-intro>Sugerir intro</button></div><textarea id="ed-intro" name="intro" rows="3" required placeholder="O parágrafo de abertura.">' + esc(r.intro) + '</textarea></div>' +
+          '<div class="campo"><div class="campo-topo"><label for="ed-manchete">Manchete</label><button class="botao botao--texto campo-sugerir" type="button" data-sugerir-texto>Sugerir manchete e intro</button></div><input id="ed-manchete" name="manchete" type="text" required maxlength="180" value="' + esc(r.manchete) + '" placeholder="Uma frase que abre a edição."></div>' +
+          '<div class="campo"><label for="ed-intro">Intro</label><textarea id="ed-intro" name="intro" rows="3" required placeholder="O parágrafo de abertura.">' + esc(r.intro) + '</textarea></div>' +
+          '<p class="campo-ajuda admin-sugestao-aviso" data-sugestao-aviso role="status" hidden></p>' +
+          '<div class="admin-sugestao" data-sugestao aria-live="polite" hidden>' +
+            '<div class="admin-sugestao-cabeca"><p class="kicker kicker--acento">Sugestão a partir dos palpites</p><button class="botao botao--texto" type="button" data-fechar-sugestao>Fechar</button></div>' +
+            '<div class="admin-sugestao-item"><div class="admin-sugestao-topo"><span class="admin-sugestao-rotulo">Manchete</span><button class="botao botao--texto" type="button" data-aplicar-sugestao-manchete>Aplicar manchete</button></div><p class="admin-sugestao-texto" data-sugestao-manchete></p></div>' +
+            '<div class="admin-sugestao-item"><div class="admin-sugestao-topo"><span class="admin-sugestao-rotulo">Intro</span><button class="botao botao--texto" type="button" data-aplicar-sugestao-intro>Aplicar intro</button></div><p class="admin-sugestao-texto" data-sugestao-intro></p></div>' +
+          '</div>' +
           '<div class="campo"><label for="ed-nota">Nota da edição (opcional)</label><textarea id="ed-nota" name="nota" rows="2">' + esc(r.nota) + '</textarea></div>' +
         '</div>' +
         '<div class="admin-secao-cabeca">' +
@@ -1953,6 +2062,7 @@
     var sujo = temAlteracoesNaoGuardadas();
     alvo.textContent = sujo ? "Tens alterações por guardar." : "Sem alterações por guardar.";
     alvo.className = "admin-estado-form" + (sujo ? " admin-estado-form--sujo" : "");
+    atualizarSugestaoInterface();
   }
 
   function marcarFormularioGuardado() {
@@ -3941,8 +4051,14 @@
       return;
     }
     if (e.target.closest("[data-apagar-edicao]")) { enviarParaLixeira(); return; }
-    if (e.target.closest("[data-sugerir-manchete]")) { sugerirManchete(); return; }
-    if (e.target.closest("[data-sugerir-intro]")) { sugerirIntro(); return; }
+    if (e.target.closest("[data-sugerir-texto]")) { mostrarSugestaoTexto(); return; }
+    if (e.target.closest("[data-aplicar-sugestao-manchete]")) { aplicarSugestaoManchete(); return; }
+    if (e.target.closest("[data-aplicar-sugestao-intro]")) { aplicarSugestaoIntro(); return; }
+    if (e.target.closest("[data-fechar-sugestao]")) {
+      if (sugestaoAtual) sugestaoAtual.mostrada = false;
+      atualizarSugestaoInterface();
+      return;
+    }
     if (e.target.closest("[data-sugerir-tese]")) { sugerirEstruturaTese(e.target.closest("[data-palpite]")); return; }
     if (e.target.closest("[data-previsualizar]")) { abrirPrevisualizacao(); return; }
     if (e.target.closest("[data-voltar]")) {
