@@ -4,7 +4,7 @@
    Para atualizar: node scripts/atualizar-data.js */
 window.CADERNO_DATA = {
   "bankrollInicial": 200,
-  "atualizadoEm": "2026-12-30T22:26:23.710Z",
+  "atualizadoEm": "2027-01-01T10:57:50.661Z",
   "autores": [
     {
       "slug": "redacao",
@@ -26,6 +26,127 @@ window.CADERNO_DATA = {
     }
   ],
   "edicoes": [
+    {
+      "numero": 35,
+      "autor": {
+        "slug": "spoty",
+        "nome": "Spoty",
+        "bio": "Carpe Diem."
+      },
+      "data": "2026-12-31",
+      "hora": "12:22",
+      "manchete": "Carolina Hurricanes com argumentos para fechar 2026 em grande estilo",
+      "intro": "Detroit Red Wings e Carolina Hurricanes defrontam-se esta quinta-feira, às 19h00, na Little Caesars Arena, em mais um encontro da fase regular da NHL. Os atuais campeões da Stanley Cup chegam a este compromisso num excelente momento de forma, perante uma formação de Detroit que tem revelado alguma irregularidade ao longo da temporada.",
+      "nota": "",
+      "demo": false,
+      "tips": [
+        {
+          "id": "073",
+          "destaque": true,
+          "unidades": 1,
+          "modalidade": "Hóquei no gelo",
+          "competicao": "NHL",
+          "evento": "Detroit Red Wings – Carolina HUrricanes",
+          "mercado": "Vencedor no Prolongamento/Grande Penalidade",
+          "selecao": "Fora",
+          "odd": 1.6,
+          "horaRef": "12:22",
+          "risco": "médio",
+          "tese": "Carolina venceu oito dos últimos dez jogos e apresenta um histórico favorável nos confrontos diretos com Detroit. As ausências na formação da casa reforçam a vantagem competitiva dos Hurricanes, motivados pela conquista da quarta vitória consecutiva. A superioridade ofensiva e defensiva de Carolina justifica a aposta na sua vitória à odd de 1.60, considerando favorável a relação entre risco e retorno.",
+          "estado": "pendente"
+        },
+        {
+          "id": "075",
+          "destaque": false,
+          "unidades": 1,
+          "modalidade": "Hóquei no gelo",
+          "competicao": "NHL",
+          "evento": "Ottawa Senators – Pittsburg Penguins",
+          "mercado": "Pontos do jogador",
+          "selecao": "Tim Stützle - Acima de 0.5",
+          "odd": 1.32,
+          "horaRef": "12:22",
+          "risco": "médio",
+          "tese": "Tim Stützle atravessa um excelente momento de forma, com quatro golos nos últimos cinco jogos e 44 pontos em 40 encontros nesta temporada. Somou cinco pontos em três confrontos com Pittsburgh na época anterior. As baixas defensivas dos Penguins, que sofreram 19 golos nos últimos três jogos, favorecem o protagonismo ofensivo do alemão.",
+          "estado": "ganha"
+        },
+        {
+          "id": "078",
+          "destaque": false,
+          "unidades": 1,
+          "modalidade": "Hóquei no gelo",
+          "competicao": "NHL",
+          "evento": "Ottawa Senators – Pittsburg Penguins",
+          "mercado": "Vencedor no Prolongamento/Grande Penalidade",
+          "selecao": "Casa",
+          "odd": 1.47,
+          "horaRef": "12:22",
+          "risco": "médio",
+          "tese": "Ottawa apresenta melhor forma recente, com seis vitórias nos últimos dez jogos, enquanto Pittsburgh acumula três derrotas consecutivas e 19 golos sofridos. A superioridade no confronto direto, com oito vitórias nos últimos dez encontros, aliada ao fator casa e à maior consistência defensiva, sustenta a escolha dos Senators.",
+          "estado": "ganha"
+        },
+        {
+          "id": "079",
+          "destaque": false,
+          "unidades": 1,
+          "modalidade": "Hóquei no gelo",
+          "competicao": "NHL",
+          "evento": "Ottawa Senators – Pittsburg Penguins",
+          "mercado": "Handicap de Golos",
+          "selecao": "Casa -1,5",
+          "odd": 2.06,
+          "horaRef": "12:22",
+          "risco": "alto",
+          "tese": "Ottawa soma seis vitórias nos últimos dez jogos, enquanto Pittsburgh acumula três derrotas consecutivas e 19 golos sofridos. A superioridade defensiva dos Senators, o triunfo por 4-1 no último confronto direto e as ausências dos Penguins reforçam a perspetiva de uma vitória por margem expressiva.",
+          "estado": "ganha"
+        },
+        {
+          "id": "076",
+          "destaque": true,
+          "unidades": 1,
+          "modalidade": "Hóquei no gelo",
+          "competicao": "NHL",
+          "evento": "Columbus Blue Jackets – Washinglton Capitals",
+          "mercado": "Pontos do jogador",
+          "selecao": "Zach Werenski - Acima de 0.5",
+          "odd": 1.42,
+          "horaRef": "12:22",
+          "risco": "médio",
+          "tese": "Zach Werenski lidera a produção ofensiva de Columbus, com 35 pontos em 39 jogos e uma média superior a 27 minutos no gelo. Registou uma assistência no último confronto com Washington, beneficiando ainda da sua participação no power play. A possibilidade de concretizar a aposta através de um golo ou de uma assistência sustenta a escolha.",
+          "estado": "pendente"
+        },
+        {
+          "id": "077",
+          "destaque": true,
+          "unidades": 1,
+          "modalidade": "Hóquei no gelo",
+          "competicao": "NHL",
+          "evento": "Dallas Stars – New York Rangers",
+          "mercado": "Pontos do jogador",
+          "selecao": "Wyatt Johnston - Acima de 0.5",
+          "odd": 1.32,
+          "horaRef": "12:22",
+          "risco": "médio",
+          "tese": "Wyatt Johnston assume um papel relevante na produção ofensiva dos Dallas Stars, beneficiando da sua utilização nas principais linhas ofensivas e no power play. A possibilidade de concretizar a aposta através de um golo ou de uma assistência reforça a atratividade deste mercado.",
+          "estado": "pendente"
+        },
+        {
+          "id": "080",
+          "destaque": false,
+          "unidades": 1,
+          "modalidade": "Futebol",
+          "competicao": "Saudi Pro League",
+          "evento": "Al Ittihad – Al Tawoon",
+          "mercado": "Hipótese Dupla e Total de Golos",
+          "selecao": "1X e +1.5",
+          "odd": 1.35,
+          "horaRef": "12:22",
+          "risco": "baixo",
+          "tese": "O Al Ittihad permanece invicto em casa no campeonato e venceu os últimos quatro confrontos diretos. Apesar da recuperação recente do Al Tawoon, este conquistou apenas dois pontos em oito deslocações.",
+          "estado": "ganha"
+        }
+      ]
+    },
     {
       "numero": 17,
       "autor": {
