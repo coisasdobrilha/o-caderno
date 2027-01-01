@@ -515,6 +515,41 @@ test("destaque na edição é escolha única", async ({ page }) => {
   await expect(caixas.nth(1)).not.toBeChecked();
 });
 
+test("duplica um palpite no mesmo evento, com ID novo e sem copiar estado nem destaque", async ({ page }) => {
+  await abrirAdmin(page, "token-owner");
+  await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })
+    .getByRole("button", { name: "Editar / liquidar" }).click();
+
+  const blocos = page.locator("#admin-palpites [data-palpite]");
+  const original = blocos.first();
+  await original.locator('[data-campo="unidades"]').fill("2");
+  await original.locator('[data-campo="odd"]').fill("2.10");
+  await original.locator('[data-campo="risco"]').selectOption("alto");
+  await original.locator('[data-campo="estado"]').selectOption("ganha");
+  await original.locator('[data-campo="notaEstado"]').fill("Palpite ganho.");
+
+  await original.getByRole("button", { name: "Duplicar" }).click();
+  await expect(blocos).toHaveCount(2);
+  const novo = blocos.nth(1);
+  await expect(novo).toHaveClass(/admin-palpite--aberto/);
+  await expect(novo.locator('[data-campo="id"]')).toHaveValue("060");
+  await expect(novo.locator('[data-campo="unidades"]')).toHaveValue("2");
+  await expect(novo.locator('[data-campo="odd"]')).toHaveValue("2.10");
+  await expect(novo.locator('[data-campo="mercado"]')).toHaveValue("Resultado Final");
+  await expect(novo.locator('[data-campo="selecao"]')).toHaveValue("Manchester City");
+  await expect(novo.locator('[data-campo="risco"]')).toHaveValue("alto");
+  await expect(novo.locator('[data-campo="horaRef"]')).toHaveValue("19:20");
+  await expect(novo.locator('[data-campo="tese"]')).toHaveValue("O City chega em melhor forma.");
+  await expect(novo.locator('[data-campo="estado"]')).toHaveValue("pendente");
+  await expect(novo.locator('[data-campo="notaEstado"]')).toHaveValue("");
+  await expect(novo.locator('[data-campo="destaque"]')).not.toBeChecked();
+  await expect(original.locator('[data-campo="destaque"]')).toBeChecked();
+  await expect(novo.locator('[data-campo="mercado"]')).toBeFocused();
+  await expect(novo.locator("[data-aviso-duplicado]")).toBeVisible();
+  await expect(novo.locator('[data-campo="evento"]')).toHaveCount(0);
+  await expect(page.locator("#admin-palpites [data-evento-grupo]")).toHaveCount(1);
+});
+
 test("palpites abrem em acordeão, com resumo e foco no novo ou no que tem erro", async ({ page }) => {
   const mock = await abrirAdmin(page, "token-owner");
   await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })

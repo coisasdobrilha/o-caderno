@@ -1904,7 +1904,10 @@
             '<span class="admin-palpite-aviso-duplicado" data-aviso-duplicado-topo hidden>Repetido</span>' +
             '<span class="admin-palpite-alternar" data-palpite-alternar>Editar</span>' +
           '</button>' +
-          '<button class="botao botao--texto" type="button" data-remover-palpite>Remover</button>' +
+          '<div class="admin-palpite-acoes">' +
+            '<button class="botao botao--texto" type="button" data-duplicar-palpite>Duplicar</button>' +
+            '<button class="botao botao--texto" type="button" data-remover-palpite>Remover</button>' +
+          '</div>' +
         '</header>' +
         '<div class="admin-palpite-corpo" id="' + idCorpoPalpite + '" data-palpite-corpo>' +
         '<div class="admin-grelha admin-grelha--3">' +
@@ -2536,6 +2539,57 @@
       adicionandoPalpite = false;
       if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
       mostrarErroEditor("Não foi possível adicionar o palpite: " + (e.message || "erro desconhecido"));
+    }
+  }
+
+  async function duplicarPalpite(bloco) {
+    if (!bloco || adicionandoPalpite) return;
+    var dados = lerFormulario();
+    if (!dados) return;
+    var blocos = Array.prototype.slice.call(document.querySelectorAll("#admin-palpites [data-palpite]"));
+    var indice = blocos.indexOf(bloco);
+    if (indice === -1) return;
+    var origem = dados.tips[indice];
+    if (!origem) return;
+    adicionandoPalpite = true;
+    try {
+      var novoId = String(await pedir("/rest/v1/rpc/proximo_id_palpite", { method: "POST", body: "{}" }) || "");
+      if (!novoId) throw new Error("A base de dados não devolveu um ID.");
+      var nova = {
+        id: novoId,
+        destaque: false,
+        unidades: origem.unidades,
+        modalidade: origem.modalidade,
+        competicaoId: origem.competicaoId,
+        competicao: origem.competicao,
+        evento: origem.evento,
+        eventoEm: origem.eventoEm,
+        mercado: origem.mercado,
+        selecao: origem.selecao,
+        odd: origem.odd,
+        horaRef: origem.horaRef,
+        risco: origem.risco,
+        tese: origem.tese,
+        estado: "pendente",
+        notaEstado: "",
+        _grupo: origem._grupo
+      };
+      dados.tips.push(nova);
+      rascunho = Object.assign({}, rascunho, dados, { tips: dados.tips });
+      adicionandoPalpite = false;
+      if (!document.getElementById("form-editor")) return;
+      render();
+      var novoBloco = blocoPalpitePorId(novoId);
+      if (novoBloco) {
+        definirPalpiteAberto(novoBloco, true);
+        var foco = novoBloco.querySelector('[data-campo="mercado"]');
+        if (foco) foco.focus({ preventScroll: false });
+        if (novoBloco.scrollIntoView) novoBloco.scrollIntoView({ block: "nearest" });
+      }
+    } catch (e) {
+      adicionandoPalpite = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      mostrarErroEditor("Não foi possível duplicar o palpite: " + (e.message || "erro desconhecido"));
     }
   }
 
@@ -4092,6 +4146,7 @@
       }
       return;
     }
+    if ((alvo = e.target.closest("[data-duplicar-palpite]"))) { duplicarPalpite(alvo.closest("[data-palpite]")); return; }
     if ((alvo = e.target.closest("[data-remover-palpite]"))) { removerPalpite(alvo.closest("[data-palpite]")); return; }
     if ((alvo = e.target.closest("[data-guardar]"))) {
       var modo = alvo.getAttribute("data-guardar");

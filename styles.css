@@ -1541,6 +1541,8 @@ a.tema:hover { color: var(--papel); }
   display: flex; justify-content: space-between; align-items: center; gap: 0.8rem;
   padding: 0.1rem 0;
 }
+.admin-palpite-acoes { display: flex; align-items: center; gap: 0.7rem; flex: 0 0 auto; }
+.admin-palpite-acoes .botao--texto { padding: 0; font-size: 0.6rem; letter-spacing: 0.08em; white-space: nowrap; }
 .admin-palpite-resumo {
   flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline;
   gap: 0.2rem 0.75rem; margin: 0; padding: 0.25rem 0; background: none; border: none;
