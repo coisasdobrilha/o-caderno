@@ -607,7 +607,6 @@
           '<h1 class="manchete">' + escaparHtml(ed.manchete) + '</h1>' +
           '<p class="entrada' + (ehUltima ? " entrada--capitular" : "") + '">' + escaparHtml(ed.intro) + '</p>' +
           '<p class="byline">Por <a href="' + escaparHtml(hrefAutor(autor.slug)) + '">' + escaparHtml(autor.nome) + '</a></p>' +
-          '<p class="edicao-guia"><button class="edicao-guia-ligacao" type="button" data-ir-guia>Primeira vez aqui? →</button></p>' +
         '</header>' +
         guiaLeituraHTML() +
         '<section class="palpites" aria-label="Palpites desta edição">' + palpites + '</section>' +
@@ -621,7 +620,7 @@
       '<aside class="guia-leitura" id="guia-leitura" aria-labelledby="guia-leitura-titulo">' +
         '<p class="guia-leitura-titulo" id="guia-leitura-titulo">Primeira vez aqui?</p>' +
         '<p class="guia-leitura-texto">Cada palpite é uma opinião argumentada. <strong>1u</strong> é 1% da tua banca (<strong>' + escaparHtml(valorUnidade) + '</strong> agora; podes <a href="#/livro">ajustar a banca no Livro</a>); <strong>Odd ref.</strong> é a odd à hora da publicação; <strong>Risco</strong> é uma leitura qualitativa. <strong>Registar no talão</strong> guarda o palpite no teu Livro pessoal — não estás a apostar aqui.</p>' +
-        '<p class="guia-leitura-ligacoes"><a href="#/expediente">Como se lê e liquida</a> · <a href="#/livro">O meu Livro</a></p>' +
+        '<p class="guia-leitura-ligacoes"><a href="#/expediente">Como se lê e liquida</a></p>' +
       '</aside>';
   }
 
@@ -2556,17 +2555,6 @@
   el.conteudo.addEventListener("click", function (e) {
     var alvo;
     if ((alvo = e.target.closest("[data-registar]"))) { abrirTalao(alvo.getAttribute("data-registar")); return; }
-    if ((alvo = e.target.closest("[data-ir-guia]"))) {
-      var guia = el.conteudo.querySelector("#guia-leitura");
-      if (guia) {
-        var suave = !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-        try { guia.scrollIntoView({ block: "start", behavior: suave ? "smooth" : "auto" }); }
-        catch (err) { if (typeof guia.scrollIntoView === "function") guia.scrollIntoView(); }
-        var tituloGuia = guia.querySelector(".guia-leitura-titulo");
-        if (tituloGuia) { tituloGuia.setAttribute("tabindex", "-1"); tituloGuia.focus({ preventScroll: true }); }
-      }
-      return;
-    }
     if ((alvo = e.target.closest("[data-copiar-link]"))) { partilharPalpite(alvo.getAttribute("data-copiar-link")); return; }
     if ((alvo = e.target.closest("[data-editar]"))) { editarAposta(alvo.getAttribute("data-editar")); return; }
     if ((alvo = e.target.closest("[data-remover]"))) { removerAposta(alvo.getAttribute("data-remover")); return; }

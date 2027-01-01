@@ -450,22 +450,7 @@ main {
 }
 .manutencao-nota a { color: var(--acento); }
 
-.edicao-guia { margin: 0.55rem 0 0; }
-.edicao-guia-ligacao {
-  padding: 0;
-  background: transparent;
-  border: none;
-  border-bottom: 1px dotted var(--linha-forte);
-  font-family: var(--mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--acento);
-  cursor: pointer;
-}
-.edicao-guia-ligacao:hover { color: var(--acento-forte); }
 .guia-leitura {
-  scroll-margin-top: 1.5rem;
   margin: 0 0 0.4rem;
   padding: 0.85rem 0 0.9rem;
   border-top: 1px solid var(--linha);
@@ -1475,7 +1460,7 @@ html[data-tema="escuro"] .dialogo {
 }
 
 @media print {
-  .masthead, .rodape, .palpite-acoes, .tema, .conta-acesso, .livro-barra, .livro-conta, .lanc-acoes, .guia-leitura, .edicao-guia, .palpites-filtros { display: none !important; }
+  .masthead, .rodape, .palpite-acoes, .tema, .conta-acesso, .livro-barra, .livro-conta, .lanc-acoes, .guia-leitura, .palpites-filtros { display: none !important; }
   .modalidade[hidden] { display: block !important; }
   body { background: #fff; color: #000; }
 }

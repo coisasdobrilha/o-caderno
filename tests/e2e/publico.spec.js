@@ -49,9 +49,8 @@ test("explica a primeira visita, os termos do palpite e o talão pessoal", async
   await expect(guia).toContainText("2,00 €");
   await expect(guia).toContainText("não estás a apostar aqui");
   await expect(page.locator(".palpite-unidades")).toHaveAttribute("title", /1u = 1% da banca/);
-  await expect(page.locator(".edicao-guia-ligacao")).toHaveText("Primeira vez aqui? →");
-  await page.locator(".edicao-guia-ligacao").click();
-  await expect(page.locator("#guia-leitura-titulo")).toBeFocused();
+  await expect(page.locator(".edicao-guia")).toHaveCount(0);
+  await expect(page.locator(".guia-leitura-ligacoes a")).toHaveText(["Como se lê e liquida"]);
 
   await page.getByRole("button", { name: "Registar no talão" }).click();
   await expect(page.locator("#dialogo")).toContainText("Registo pessoal: fica no teu Livro.");
