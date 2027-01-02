@@ -4,7 +4,7 @@
    Para atualizar: node scripts/atualizar-data.js */
 window.CADERNO_DATA = {
   "bankrollInicial": 200,
-  "atualizadoEm": "2027-01-01T10:57:50.661Z",
+  "atualizadoEm": "2027-01-02T10:15:25.850Z",
   "autores": [
     {
       "slug": "redacao",
@@ -26,6 +26,70 @@ window.CADERNO_DATA = {
     }
   ],
   "edicoes": [
+    {
+      "numero": 37,
+      "autor": {
+        "slug": "spoty",
+        "nome": "Spoty",
+        "bio": "Carpe Diem."
+      },
+      "data": "2027-01-01",
+      "hora": "12:28",
+      "manchete": "Wrexham – Bolton: Sim e Acima de 2.5",
+      "intro": "Wrexham recebe Bolton (Championship). O destaque é Sim e Acima de 2.5 no mercado Ambas marcam e Total de Golos.",
+      "nota": "",
+      "demo": false,
+      "tips": [
+        {
+          "id": "082",
+          "destaque": false,
+          "unidades": 1,
+          "modalidade": "Futebol",
+          "competicao": "Championship",
+          "evento": "Wrexham – Bolton",
+          "mercado": "Ambas marcam e Total de Golos",
+          "selecao": "Sim e Acima de 2.5",
+          "odd": 2.2,
+          "horaRef": "12:28",
+          "risco": "alto",
+          "tese": "Contexto: [forma recente de Wrexham e Bolton (Championship)].\nConfronto: [histórico direto e estilo de jogo].\nValor: [porque é que Sim e Acima de 2.5 (Ambas marcam e Total de Golos, odd 2,20, risco alto) faz sentido a esta cotação].",
+          "estado": "ganha",
+          "eventoEm": "2027-01-01T15:30:00+00:00"
+        },
+        {
+          "id": "083",
+          "destaque": false,
+          "unidades": 1,
+          "modalidade": "Futebol",
+          "competicao": "Championship",
+          "evento": "Al Nassr FC – AL-Hilal FC",
+          "mercado": "Ambas Marcam",
+          "selecao": "Sim",
+          "odd": 1.41,
+          "horaRef": "12:28",
+          "risco": "médio",
+          "tese": "O perfil ofensivo do Al Nassr e do Al Hilal, aliado à qualidade individual dos respetivos ataques, favorece o mercado de ambas as equipas marcarem. Ambas venceram quatro dos últimos cinco jogos do campeonato e marcaram nos dois confrontos diretos mais recentes.",
+          "estado": "perde",
+          "eventoEm": "2027-01-01T16:30:00+00:00"
+        },
+        {
+          "id": "085",
+          "destaque": false,
+          "unidades": 1,
+          "modalidade": "Futebol",
+          "competicao": "Championship",
+          "evento": "Al Nassr FC – AL-Hilal FC",
+          "mercado": "1X2",
+          "selecao": "2",
+          "odd": 1.75,
+          "horaRef": "15:34",
+          "risco": "médio",
+          "tese": "O Al Hilal lidera o campeonato, está invicto há dez jornadas e venceu sete das oito deslocações. A superioridade ofensiva e a consistência defensiva, aliadas ao histórico favorável nos confrontos diretos e às ausências do Al Nassr, sustentam o favoritismo dos visitantes.",
+          "estado": "ganha",
+          "eventoEm": "2027-01-01T16:30:00+00:00"
+        }
+      ]
+    },
     {
       "numero": 35,
       "autor": {
@@ -53,7 +117,7 @@ window.CADERNO_DATA = {
           "horaRef": "12:22",
           "risco": "médio",
           "tese": "Carolina venceu oito dos últimos dez jogos e apresenta um histórico favorável nos confrontos diretos com Detroit. As ausências na formação da casa reforçam a vantagem competitiva dos Hurricanes, motivados pela conquista da quarta vitória consecutiva. A superioridade ofensiva e defensiva de Carolina justifica a aposta na sua vitória à odd de 1.60, considerando favorável a relação entre risco e retorno.",
-          "estado": "pendente"
+          "estado": "ganha"
         },
         {
           "id": "075",
@@ -68,7 +132,8 @@ window.CADERNO_DATA = {
           "horaRef": "12:22",
           "risco": "médio",
           "tese": "Tim Stützle atravessa um excelente momento de forma, com quatro golos nos últimos cinco jogos e 44 pontos em 40 encontros nesta temporada. Somou cinco pontos em três confrontos com Pittsburgh na época anterior. As baixas defensivas dos Penguins, que sofreram 19 golos nos últimos três jogos, favorecem o protagonismo ofensivo do alemão.",
-          "estado": "ganha"
+          "estado": "ganha",
+          "eventoEm": "2026-12-31T19:00:00+00:00"
         },
         {
           "id": "078",
@@ -83,7 +148,8 @@ window.CADERNO_DATA = {
           "horaRef": "12:22",
           "risco": "médio",
           "tese": "Ottawa apresenta melhor forma recente, com seis vitórias nos últimos dez jogos, enquanto Pittsburgh acumula três derrotas consecutivas e 19 golos sofridos. A superioridade no confronto direto, com oito vitórias nos últimos dez encontros, aliada ao fator casa e à maior consistência defensiva, sustenta a escolha dos Senators.",
-          "estado": "ganha"
+          "estado": "ganha",
+          "eventoEm": "2026-12-31T19:00:00+00:00"
         },
         {
           "id": "079",
@@ -98,7 +164,8 @@ window.CADERNO_DATA = {
           "horaRef": "12:22",
           "risco": "alto",
           "tese": "Ottawa soma seis vitórias nos últimos dez jogos, enquanto Pittsburgh acumula três derrotas consecutivas e 19 golos sofridos. A superioridade defensiva dos Senators, o triunfo por 4-1 no último confronto direto e as ausências dos Penguins reforçam a perspetiva de uma vitória por margem expressiva.",
-          "estado": "ganha"
+          "estado": "ganha",
+          "eventoEm": "2026-12-31T19:00:00+00:00"
         },
         {
           "id": "076",
@@ -113,7 +180,8 @@ window.CADERNO_DATA = {
           "horaRef": "12:22",
           "risco": "médio",
           "tese": "Zach Werenski lidera a produção ofensiva de Columbus, com 35 pontos em 39 jogos e uma média superior a 27 minutos no gelo. Registou uma assistência no último confronto com Washington, beneficiando ainda da sua participação no power play. A possibilidade de concretizar a aposta através de um golo ou de uma assistência sustenta a escolha.",
-          "estado": "pendente"
+          "estado": "perde",
+          "eventoEm": "2026-12-31T21:00:00+00:00"
         },
         {
           "id": "077",
@@ -128,7 +196,8 @@ window.CADERNO_DATA = {
           "horaRef": "12:22",
           "risco": "médio",
           "tese": "Wyatt Johnston assume um papel relevante na produção ofensiva dos Dallas Stars, beneficiando da sua utilização nas principais linhas ofensivas e no power play. A possibilidade de concretizar a aposta através de um golo ou de uma assistência reforça a atratividade deste mercado.",
-          "estado": "pendente"
+          "estado": "ganha",
+          "eventoEm": "2027-01-01T01:00:00+00:00"
         },
         {
           "id": "080",
@@ -143,7 +212,8 @@ window.CADERNO_DATA = {
           "horaRef": "12:22",
           "risco": "baixo",
           "tese": "O Al Ittihad permanece invicto em casa no campeonato e venceu os últimos quatro confrontos diretos. Apesar da recuperação recente do Al Tawoon, este conquistou apenas dois pontos em oito deslocações.",
-          "estado": "ganha"
+          "estado": "ganha",
+          "eventoEm": "2027-01-01T15:30:00+00:00"
         }
       ]
     },
