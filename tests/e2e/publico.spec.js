@@ -37,14 +37,15 @@ test("carrega a edição publicada e mostra os palpites", async ({ page }) => {
   expect(pedidoEdicoes.busca).toContain("publicado=eq.true");
 });
 
-test("explica a primeira visita, os termos do palpite e o talão pessoal", async ({ page }) => {
+test("explica como ler a edição, os termos do palpite e o talão pessoal", async ({ page }) => {
   const mock = criarMock();
   await mock.instalar(page.context());
   await page.goto("/index.html");
 
   const guia = page.locator(".guia-leitura");
   await expect(guia).toBeVisible();
-  await expect(guia).toContainText("Primeira vez aqui?");
+  await expect(guia).toContainText("Como ler esta edição");
+  await expect(guia).not.toContainText("Primeira vez aqui?");
   await expect(guia).toContainText("1% da tua banca");
   await expect(guia).toContainText("2,00 €");
   await expect(guia).toContainText("não estás a apostar aqui");

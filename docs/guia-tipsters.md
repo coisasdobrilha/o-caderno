@@ -11,6 +11,8 @@ Objetivo: publicar uma edição de teste em menos de 15 minutos, sem ajuda.
 
 Não há password. Se o link não chegar em 2 minutos, confirma o spam e pede outro. Se o email não estiver registado, pede ao proprietário para te adicionar em **Autores**.
 
+A sessão do `/admin` é independente da conta de leitor do site: podes estar com as duas abertas no mesmo navegador e **Sair** numa não termina a outra. Em **A minha conta** (no site) há o link discreto **Abrir administração**.
+
 ## 2. Criar um rascunho (3 min)
 
 1. Clica em **Nova edição**. O número da edição e o ID do primeiro palpite são atribuídos automaticamente.
@@ -42,7 +44,7 @@ Se algo falhar (por exemplo, outra pessoa alterou a edição entretanto), aparec
 
 ## 5. Liquidar palpites (2 min)
 
-**Liquidação rápida (depois de o evento começar):** na aba **Edições** aparece a secção **Por liquidar** com os teus palpites ainda pendentes cujo evento já começou (o proprietário vê também os dos outros autores e pode filtrar por autor). Escreve a **Nota de estado** se quiseres (é opcional) e clica em **Ganha**, **Perde**, **Anulada**, **Meia-ganha** ou **Meia-perde**: o palpite fica liquidado de imediato, com versão anterior e auditoria guardadas, e a lista atualiza-se. Se algo falhar, a nota que escreveste mantém-se para tentares outra vez.
+**Liquidação rápida (depois de o evento começar):** na aba **Edições** aparece a secção **Por liquidar** com os teus palpites ainda pendentes cujo evento já começou (o proprietário vê também os dos outros autores e pode filtrar por autor). Escreve a **Nota de estado** (obrigatória — os botões só ficam ativos depois de escreveres) e clica em **Ganha**, **Perde**, **Anulada**, **Meia-ganha** ou **Meia-perde**: o palpite fica liquidado de imediato, com versão anterior e auditoria guardadas, e a lista atualiza-se. Se algo falhar, a nota que escreveste mantém-se para tentares outra vez.
 
 **Edição completa / correção:**
 

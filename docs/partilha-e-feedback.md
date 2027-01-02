@@ -35,5 +35,5 @@ Pergunta extra, se a conversa render: confiarias no conteúdo? Se não, o que fa
 ## Liquidação das edições
 
 - O estado do palpite 050 da edição n.º 13 já está registado no Supabase (ganha, com nota do resultado) e visível no site.
-- A liquidação faz-se no `/admin`: assim que o evento começa, a secção **Por liquidar** (aba Edições, depois de aplicada a migração 14) permite escolher **Ganha**, **Perde**, **Anulada**, **Meia-ganha** ou **Meia-perde** num clique, com **Nota de estado** opcional; em **Editar / liquidar** também se muda o **Estado** e a **Nota de estado** e se guarda. O site e a cópia de emergência `data.js` (workflow diário) atualizam-se sem commit nem deploy manual.
+- A liquidação faz-se no `/admin`: assim que o evento começa, a secção **Por liquidar** (aba Edições, depois de aplicada a migração 14) permite escolher **Ganha**, **Perde**, **Anulada**, **Meia-ganha** ou **Meia-perde** num clique, com **Nota de estado** obrigatória; em **Editar / liquidar** também se muda o **Estado** e a **Nota de estado** e se guarda. O site e a cópia de emergência `data.js` (workflow diário) atualizam-se sem commit nem deploy manual.
 - O fluxo `conteudo/` + `node scripts/gerar-data.js` fica apenas para testes offline e arquivo.

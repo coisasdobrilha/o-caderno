@@ -210,14 +210,24 @@ select testes.erro(
   'não religa palpite já liquidado'
 );
 
--- Legado de ontem sem evento_em aceita liquidação; nota é opcional.
+-- Legado de ontem sem evento_em aceita liquidação, mas exige nota de estado.
+select testes.erro(
+  $$select public.admin_liquidar_palpite('9114', 'meia-ganha')$$,
+  '22023',
+  'recusa liquidar sem nota de estado'
+);
+select testes.erro(
+  $$select public.admin_liquidar_palpite('9114', 'meia-ganha', '   ')$$,
+  '22023',
+  'recusa liquidar com nota de estado vazia'
+);
 do $$
 declare
   v_res jsonb;
 begin
-  v_res := public.admin_liquidar_palpite('9114', 'meia-ganha');
+  v_res := public.admin_liquidar_palpite('9114', 'meia-ganha', '  Resultado ao intervalo: 1–0.  ');
   perform testes.ok((v_res ->> 'estado') = 'meia-ganha', 'legado de ontem aceita liquidação');
-  perform testes.ok((v_res ->> 'nota_estado') = '', 'nota de estado é opcional');
+  perform testes.ok((v_res ->> 'nota_estado') = 'Resultado ao intervalo: 1–0.', 'nota de estado é guardada sem espaços');
 end $$;
 
 -- Tipster B não liquida edição de A.

@@ -1382,6 +1382,7 @@ html[data-tema="escuro"] .dialogo {
 .conta-dados { margin: 0.2rem 0 1rem; padding: 0.6rem 0; border-top: 1px solid var(--linha); border-bottom: 1px solid var(--linha); }
 .conta-acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.9rem 0 0.6rem; }
 .conta-nota { font-family: var(--mono); font-size: 0.66rem; color: var(--tinta-suave); max-width: 56ch; }
+.conta-nota--admin { margin: 1rem 0 0; }
 
 .conta-mensagem {
   margin: 0 0 1rem;

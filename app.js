@@ -618,7 +618,7 @@
     var valorUnidade = fmtEur(bancaInicial * 0.01);
     return '' +
       '<aside class="guia-leitura" id="guia-leitura" aria-labelledby="guia-leitura-titulo">' +
-        '<p class="guia-leitura-titulo" id="guia-leitura-titulo">Primeira vez aqui?</p>' +
+        '<p class="guia-leitura-titulo" id="guia-leitura-titulo">Como ler esta edição</p>' +
         '<p class="guia-leitura-texto">Cada palpite é uma opinião argumentada. <strong>1u</strong> é 1% da tua banca (<strong>' + escaparHtml(valorUnidade) + '</strong> agora; podes <a href="#/livro">ajustar a banca no Livro</a>); <strong>Odd ref.</strong> é a odd à hora da publicação; <strong>Risco</strong> é uma leitura qualitativa. <strong>Registar no talão</strong> guarda o palpite no teu Livro pessoal — não estás a apostar aqui.</p>' +
         '<p class="guia-leitura-ligacoes"><a href="#/expediente">Como se lê e liquida</a></p>' +
       '</aside>';
@@ -1598,7 +1598,7 @@
   function sairLeitor() {
     if (leitor.sessao && leitor.sessao.access_token && API && KEY) {
       try {
-        fetch(API + "/auth/v1/logout", {
+        fetch(API + "/auth/v1/logout?scope=local", {
           method: "POST",
           headers: { apikey: KEY, Authorization: "Bearer " + leitor.sessao.access_token }
         }).catch(function () {});
@@ -1853,7 +1853,7 @@
       escaparHtml(leitor.mensagem.texto) + '</div>';
   }
 
-  function vistaConta() {
+  function vistaContaConteudo() {
     document.title = "A minha conta — O Caderno";
     var cabeca = '<div class="vista-cabeca"><h1>A minha conta</h1>' +
       '<p class="kicker">' + (leitorAtivo() ? escaparHtml(leitor.email) : "Conta de leitor · opcional") + '</p></div>';
@@ -1908,6 +1908,11 @@
         '</div>' +
         '<p class="campo-ajuda">“Apagar conta” elimina o email, o perfil e todos os talões sincronizados. É definitivo.</p>' +
       '</section>';
+  }
+
+  function vistaConta() {
+    return vistaContaConteudo() +
+      '<p class="conta-nota conta-nota--admin"><a href="admin.html">Abrir administração</a></p>';
   }
 
   function atualizarBotaoConta() {

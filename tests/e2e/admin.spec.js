@@ -873,12 +873,16 @@ test("Por liquidar só lista palpites cujo evento já começou e liquida com not
   await page.locator("#filtro-autor").selectOption("todos");
   await expect(page.locator(".admin-liquidar-item")).toHaveCount(2);
 
+  const botaoGanha050 = page.locator('[data-liquidar-tip="050"][data-liquidar-estado="ganha"]');
+  await expect(page.locator('[data-liquidar-nota="050"]')).toHaveAttribute("required", "");
+  await expect(botaoGanha050).toBeDisabled();
   await page.locator('[data-liquidar-nota="050"]').fill("Resultado final: 2–0. Palpite ganho.");
+  await expect(botaoGanha050).toBeEnabled();
   mock.estado.atrasoLiquidar = 1000;
-  await page.locator('[data-liquidar-tip="050"][data-liquidar-estado="ganha"]').click();
+  await botaoGanha050.click();
 
   // Enquanto a RPC decorre, os botões ficam desativados.
-  await expect(page.locator('[data-liquidar-tip="050"][data-liquidar-estado="ganha"]')).toBeDisabled();
+  await expect(botaoGanha050).toBeDisabled();
   await expect(page.locator('[data-liquidar-tip="046"][data-liquidar-estado="ganha"]')).toBeDisabled();
 
   await expect(page.locator(".admin-msg--ok")).toContainText("Palpite 050 liquidado: Ganha.");
@@ -904,6 +908,30 @@ test("Por liquidar só lista palpites cujo evento já começou e liquida com not
   await expect(page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })).toContainText("n.º 050 ganha");
 });
 
+test("liquidação rápida exige nota de estado antes de ativar os botões", async ({ page }) => {
+  const mock = mockComLiquidacao();
+  await abrirAdminComMock(page, mock, "token-owner");
+
+  const nota = page.locator('[data-liquidar-nota="050"]');
+  const botao = page.locator('[data-liquidar-tip="050"][data-liquidar-estado="ganha"]');
+  await expect(page.locator(".admin-liquidar-ajuda")).toContainText("nota de estado (obrigatória)");
+  await expect(botao).toBeDisabled();
+
+  await nota.fill("   ");
+  await expect(botao).toBeDisabled();
+
+  // Mesmo forçando o clique sem nota, o cliente não chama a RPC.
+  await botao.evaluate(function (b) { b.removeAttribute("disabled"); });
+  await botao.click();
+  await expect(page.locator(".admin-msg--erro")).toContainText("Escreve a nota de estado antes de liquidar o palpite 050.");
+  await expect(page.locator('[data-liquidar-nota="050"]')).toBeFocused();
+  expect(mock.estado.rpcAdminLiquidarPalpite).toEqual([]);
+  await expect(page.locator(".admin-liquidar-item")).toHaveCount(2);
+
+  await page.locator('[data-liquidar-nota="050"]').fill("Resultado final: 2–0.");
+  await expect(botao).toBeEnabled();
+});
+
 test("tipster só vê e liquida palpites das suas edições na liquidação rápida", async ({ page }) => {
   const mock = mockComLiquidacao();
   await abrirAdminComMock(page, mock, "token-tipster");
@@ -925,7 +953,7 @@ test("tipster só vê e liquida palpites das suas edições na liquidação ráp
   await expect(page.locator(".admin-item", { hasText: "Véspera de Natal em casa" })).toContainText("n.º 046 perde");
 });
 
-test("erro ao liquidar mostra a mensagem, mantém a nota e volta a ativar os botões", async ({ page }) => {
+test("erro ao liquidar mostra a mensagem, mantém a nota e atualiza os botões", async ({ page }) => {
   const mock = mockComLiquidacao();
   await abrirAdminComMock(page, mock, "token-owner");
   mock.estado.falharLiquidar = true;
@@ -935,7 +963,7 @@ test("erro ao liquidar mostra a mensagem, mantém a nota e volta a ativar os bot
   await expect(page.locator(".admin-msg--erro")).toContainText("Não foi possível liquidar o palpite 050: Falha simulada");
   await expect(page.locator('[data-liquidar-nota="050"]')).toHaveValue("Nota para manter");
   await expect(page.locator('[data-liquidar-tip="050"][data-liquidar-estado="ganha"]')).toBeEnabled();
-  await expect(page.locator('[data-liquidar-tip="046"][data-liquidar-estado="ganha"]')).toBeEnabled();
+  await expect(page.locator('[data-liquidar-tip="046"][data-liquidar-estado="ganha"]')).toBeDisabled();
   const tip = mock.estado.edicoes.find(function (e) { return e.numero === 13; }).tips
     .find(function (t) { return t.id === "050"; });
   expect(tip.estado).toBe("pendente");

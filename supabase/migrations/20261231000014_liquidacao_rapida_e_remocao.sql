@@ -6,9 +6,9 @@
 --     remoção de talões associados a palpites que já não estão visíveis no site
 --     (edição em rascunho, agendada, despublicada, na lixeira ou inexistente);
 --   • cria admin_liquidar_palpite(tip_id, estado, nota) para a secção
---     «Por liquidar» do /admin: valida autor, estado e início do evento, guarda
---     a versão anterior da edição, atualiza o palpite (gatilhos de
---     liquidado_em/auditoria) e o carimbo da edição;
+--     «Por liquidar» do /admin: valida autor, estado, início do evento e nota
+--     de estado obrigatória, guarda a versão anterior da edição, atualiza o
+--     palpite (gatilhos de liquidado_em/auditoria) e o carimbo da edição;
 --   • cria o marcador liquidar_palpite_ativa() para o /admin detetar a migração.
 --
 -- Aplicar depois de 20261231000013_inicio_evento.sql. Idempotente.
@@ -119,6 +119,9 @@ begin
   end if;
 
   v_nota := public._edicao_texto_opcional(to_jsonb(coalesce(p_nota_estado, '')), 'nota_estado');
+  if v_nota = '' then
+    raise exception 'Escreve a nota de estado para liquidar o palpite %.', v_tip.id using errcode = '22023';
+  end if;
 
   v_versao_id := public._snapshot_edicao(v_numero, 'liquidar');
 
@@ -161,6 +164,6 @@ grant execute on function public.liquidar_palpite_ativa() to authenticated;
 grant execute on function public.admin_liquidar_palpite(text, text, text) to authenticated;
 
 comment on function public.admin_liquidar_palpite(text, text, text) is
-  'Liquida um palpite pendente depois de o evento começar: valida autor, estado e início do evento, guarda versão, atualiza o palpite e o carimbo da edição.';
+  'Liquida um palpite pendente depois de o evento começar: valida autor, estado, início do evento e nota de estado obrigatória, guarda versão, atualiza o palpite e o carimbo da edição.';
 
 notify pgrst, 'reload schema';

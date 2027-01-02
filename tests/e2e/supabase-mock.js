@@ -421,6 +421,9 @@ function criarMock(opcoes) {
       if (!comecou) {
         return erro(route, 400, "O evento do palpite " + tip.id + " ainda não começou.", "22023");
       }
+      if (!nota) {
+        return erro(route, 400, "Escreve a nota de estado para liquidar o palpite " + tip.id + ".", "22023");
+      }
       const antes = copia(tip);
       const edicaoAntes = {};
       Object.keys(ed).forEach(function (k) { if (k !== "tips") edicaoAntes[k] = copia(ed[k]); });

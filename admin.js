@@ -607,7 +607,7 @@
     // Termina a sessão também no servidor (revoga o refresh token), sem bloquear a saída local.
     if (sessao && sessao.access_token && API && KEY) {
       try {
-        fetch(API + "/auth/v1/logout", {
+        fetch(API + "/auth/v1/logout?scope=local", {
           method: "POST",
           headers: { apikey: KEY, Authorization: "Bearer " + sessao.access_token }
         }).catch(function () {});
@@ -757,7 +757,7 @@
       ["ganha", "Ganha"], ["perde", "Perde"], ["anulada", "Anulada"],
       ["meia-ganha", "Meia-ganha"], ["meia-perde", "Meia-perde"]
     ];
-    var desativado = liquidando ? " disabled" : "";
+    var desativadoCampo = liquidando ? " disabled" : "";
     var linhas = itens.map(function (par) {
       var ed = par.edicao;
       var tip = par.tip;
@@ -769,9 +769,11 @@
         "odd " + Number(tip.odd_ref || 0).toFixed(2)
       ].filter(Boolean).join(" · ");
       var nota = notasLiquidar[String(tip.id)] || "";
+      var semNota = !String(nota).trim();
+      var desativadoBotao = liquidando || semNota ? " disabled" : "";
       var botoes = opcoesEstado.map(function (op) {
         return '<button class="botao admin-liquidar-btn admin-liquidar-btn--' + op[0] + '" type="button"' +
-          ' data-liquidar-tip="' + esc(tip.id) + '" data-liquidar-estado="' + op[0] + '"' + desativado + '>' + op[1] + "</button>";
+          ' data-liquidar-tip="' + esc(tip.id) + '" data-liquidar-estado="' + op[0] + '"' + desativadoBotao + '>' + op[1] + "</button>";
       }).join("");
       return '<li class="admin-item admin-liquidar-item">' +
         '<div class="admin-item-info">' +
@@ -781,8 +783,8 @@
         '</div>' +
         '<div class="admin-liquidar-acoes">' +
           '<div class="campo admin-liquidar-nota">' +
-            '<label for="liquidar-nota-' + esc(tip.id) + '">Nota de estado (opcional)</label>' +
-            '<textarea id="liquidar-nota-' + esc(tip.id) + '" data-liquidar-nota="' + esc(tip.id) + '" rows="2" placeholder="Resultado final: … Palpite ganho."' + desativado + '>' + esc(nota) + '</textarea>' +
+            '<label for="liquidar-nota-' + esc(tip.id) + '">Nota de estado (obrigatória)</label>' +
+            '<textarea id="liquidar-nota-' + esc(tip.id) + '" data-liquidar-nota="' + esc(tip.id) + '" rows="2" required aria-required="true" placeholder="Resultado final: … Palpite ganho."' + desativadoCampo + '>' + esc(nota) + '</textarea>' +
           '</div>' +
           '<div class="admin-liquidar-botoes" role="group" aria-label="Liquidar palpite ' + esc(tip.id) + '">' + botoes + '</div>' +
         '</div>' +
@@ -793,7 +795,7 @@
       '<div class="admin-secao-cabeca">' +
         '<div><p class="kicker kicker--acento">Liquidação rápida</p>' +
           '<h2 id="admin-liquidar-titulo">Por liquidar <span class="admin-contagem">' + itens.length + '</span></h2></div>' +
-        '<p class="admin-liquidar-ajuda">Só aparecem palpites cujo evento já começou. Ao escolher o estado, o palpite fica liquidado de imediato; a nota é opcional e aparece no site por baixo do palpite.</p>' +
+        '<p class="admin-liquidar-ajuda">Só aparecem palpites cujo evento já começou. Escreve primeiro a nota de estado (obrigatória) e escolhe o estado: o palpite fica liquidado de imediato e a nota aparece no site por baixo do palpite.</p>' +
       '</div>' +
       '<ul class="admin-lista admin-liquidar-lista">' + linhas + '</ul>' +
     '</section>';
@@ -2949,6 +2951,16 @@
     if (!tipId) return;
     if (estadoFinal === "pendente" || ESTADOS.indexOf(estadoFinal) === -1) return;
     var nota = String(notasLiquidar[tipId] || "").trim();
+    if (!nota) {
+      mensagem = { tipo: "erro", texto: "Escreve a nota de estado antes de liquidar o palpite " + tipId + "." };
+      render();
+      var campoNota = null;
+      Array.prototype.forEach.call(document.querySelectorAll("[data-liquidar-nota]"), function (campo) {
+        if (campo.getAttribute("data-liquidar-nota") === tipId) campoNota = campo;
+      });
+      if (campoNota) campoNota.focus();
+      return;
+    }
     liquidando = true;
     mensagem = null;
     render();
@@ -4381,6 +4393,10 @@
     var campoLiquidar = e.target.getAttribute("data-liquidar-nota");
     if (campoLiquidar) {
       notasLiquidar[campoLiquidar] = e.target.value;
+      var temNota = String(e.target.value || "").trim() !== "";
+      Array.prototype.forEach.call(document.querySelectorAll("[data-liquidar-tip]"), function (botao) {
+        if (botao.getAttribute("data-liquidar-tip") === campoLiquidar) botao.disabled = liquidando || !temNota;
+      });
       return;
     }
     var campoNome = e.target.getAttribute("data-campo");

@@ -190,9 +190,11 @@ test("sai da conta e apaga a conta com confirmação explícita", async ({ page 
   expect(await page.evaluate(function () {
     return localStorage.getItem("caderno.v1.leitor.sessao");
   })).toBeNull();
-  expect(mock.estado.pedidos.some(function (p) {
+  const logout = mock.estado.pedidos.find(function (p) {
     return p.metodo === "POST" && p.caminho === "/auth/v1/logout";
-  })).toBe(true);
+  });
+  expect(logout).toBeTruthy();
+  expect(logout.busca).toBe("?scope=local");
 
   await page.goto("about:blank");
   await page.goto("/index.html#access_token=token-leitor&refresh_token=token-leitor&expires_in=3600");
@@ -214,4 +216,83 @@ test("sai da conta e apaga a conta com confirmação explícita", async ({ page 
   expect(await page.evaluate(function () {
     return localStorage.getItem("caderno.v1.apostas");
   })).toBeNull();
+});
+
+test("sessões de leitor e de administração são independentes e o logout é local", async ({ page }) => {
+  const mock = criarMock();
+  await mock.instalar(page.context());
+
+  await page.goto("/index.html#access_token=token-leitor&refresh_token=token-leitor&expires_in=3600");
+  await expect(page).toHaveURL(/#\/livro$/);
+  await page.goto("/index.html#/conta");
+
+  const abrirAdmin = page.getByRole("link", { name: "Abrir administração" });
+  await expect(abrirAdmin).toHaveAttribute("href", "admin.html");
+  await abrirAdmin.click();
+  await expect(page).toHaveURL(/\/admin\.html$/);
+  await expect(page.locator(".vista-cabeca h1")).toHaveText("Entrada");
+  expect(await page.evaluate(function () {
+    return JSON.parse(localStorage.getItem("caderno.v1.leitor.sessao") || "null").access_token;
+  })).toBe("token-leitor");
+  expect(await page.evaluate(function () {
+    return localStorage.getItem("caderno.v1.admin.sessao");
+  })).toBeNull();
+
+  await page.goto("about:blank");
+  await page.goto("/admin.html#access_token=token-owner&refresh_token=token-owner&expires_in=3600");
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+  expect(await page.evaluate(function () {
+    return [
+      JSON.parse(localStorage.getItem("caderno.v1.leitor.sessao")).access_token,
+      JSON.parse(localStorage.getItem("caderno.v1.admin.sessao")).access_token
+    ];
+  })).toEqual(["token-leitor", "token-owner"]);
+
+  // Sair da conta de leitor só termina essa sessão; a administração continua aberta.
+  await page.goto("/index.html#/conta");
+  await expect(page.locator(".conta-cartao")).toContainText("leitor@exemplo.pt");
+  await page.getByRole("button", { name: "Sair da conta" }).click();
+  await expect(page.getByRole("button", { name: "Receber ligação" })).toBeVisible();
+  await expect.poll(function () {
+    return mock.estado.pedidos.filter(function (p) {
+      return p.metodo === "POST" && p.caminho === "/auth/v1/logout";
+    }).length;
+  }).toBe(1);
+  expect(await page.evaluate(function () {
+    return localStorage.getItem("caderno.v1.leitor.sessao");
+  })).toBeNull();
+  expect(await page.evaluate(function () {
+    return JSON.parse(localStorage.getItem("caderno.v1.admin.sessao")).access_token;
+  })).toBe("token-owner");
+
+  await page.goto("/admin.html");
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+
+  // Volta a entrar como leitor e sai da administração: a sessão de leitor mantém-se.
+  await page.goto("/index.html#access_token=token-leitor&refresh_token=token-leitor&expires_in=3600");
+  await expect(page).toHaveURL(/#\/livro$/);
+  await page.goto("/admin.html");
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+  await page.locator(".admin-cabeca [data-sair]").click();
+  await expect(page.locator(".vista-cabeca h1")).toHaveText("Entrada");
+  await expect.poll(function () {
+    return mock.estado.pedidos.filter(function (p) {
+      return p.metodo === "POST" && p.caminho === "/auth/v1/logout";
+    }).length;
+  }).toBe(2);
+  const logouts = mock.estado.pedidos.filter(function (p) {
+    return p.metodo === "POST" && p.caminho === "/auth/v1/logout";
+  });
+  expect(logouts.map(function (p) { return p.busca; })).toEqual(["?scope=local", "?scope=local"]);
+  expect(await page.evaluate(function () {
+    return localStorage.getItem("caderno.v1.admin.sessao");
+  })).toBeNull();
+  expect(await page.evaluate(function () {
+    return JSON.parse(localStorage.getItem("caderno.v1.leitor.sessao")).access_token;
+  })).toBe("token-leitor");
+
+  await page.goto("/index.html#/conta");
+  await expect(page.locator(".conta-cartao")).toContainText("leitor@exemplo.pt");
+  await expect(page.getByRole("button", { name: "Sair da conta" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Abrir administração" })).toBeVisible();
 });
