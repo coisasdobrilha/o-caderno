@@ -179,15 +179,19 @@ function criarMock(opcoes) {
     pedidos: [],
     otpPedidos: [],
     rpcAdminGuardarEdicao: [],
+    rpcAdminLiquidarPalpite: [],
     rpcImportarConteudo: [],
     falhar: !!opcoes.falhar,
+    falharLiquidar: false,
+    atrasoLiquidar: 0,
     capacidades: Object.assign({
       multi_autor_ativo: true,
       plataforma_ativa: true,
       plataforma_conteudo_ativa: true,
       guardar_edicao_atomica_ativa: true,
       agendamento_ativo: true,
-      contas_ativas: true
+      contas_ativas: true,
+      liquidar_palpite_ativa: true
     }, opcoes.capacidades || {}),
     _seq: 0
   };
@@ -231,6 +235,18 @@ function criarMock(opcoes) {
         tip.estado === "pendente" && eventoOk;
     }
     return false;
+  }
+
+  function palpiteVisivelPublicamente(tipId) {
+    return estado.edicoes.some(function (ed) {
+      return edicaoPublica(ed) && (ed.tips || []).some(function (t) {
+        return String(t.id) === String(tipId);
+      });
+    });
+  }
+
+  function palpiteRemovivel(tipId) {
+    return !palpiteVisivelPublicamente(tipId) || palpiteRegistavel(tipId);
   }
 
   function comRelacoes(ed) {
@@ -290,7 +306,7 @@ function criarMock(opcoes) {
     return v.slice(3);
   }
 
-  function rpc(route, nome, body, user) {
+  async function rpc(route, nome, body, user) {
     if (Object.prototype.hasOwnProperty.call(estado.capacidades, nome)) {
       return json(route, 200, !!estado.capacidades[nome]);
     }
@@ -365,6 +381,83 @@ function criarMock(opcoes) {
         entidade_id: String(dados.numero), dados_antes: null, dados_depois: null
       });
       return json(route, 200, { ok: true, numero: Number(dados.numero), atualizado_em: campos.atualizado_em, modo: modo });
+    }
+    if (nome === "admin_liquidar_palpite") {
+      const b = body || {};
+      const tipId = String(b.p_tip_id == null ? "" : b.p_tip_id).trim();
+      const estadoNovo = String(b.p_estado == null ? "" : b.p_estado).trim().toLowerCase();
+      const nota = String(b.p_nota_estado == null ? "" : b.p_nota_estado).trim();
+      estado.rpcAdminLiquidarPalpite.push({ tip_id: tipId, estado: estadoNovo, nota_estado: nota });
+      if (estado.falharLiquidar) return erro(route, 500, "Falha simulada", "XX000");
+      const autor = user ? autorPorId(user.id) : null;
+      if (!autor || !autor.ativo) {
+        return erro(route, 403, "Sessão sem autor ativo.", "42501");
+      }
+      const estadosValidos = ["ganha", "perde", "anulada", "meia-ganha", "meia-perde"];
+      if (estadosValidos.indexOf(estadoNovo) === -1) {
+        return erro(route, 400, "Estado inválido. Usa ganha, perde, anulada, meia-ganha ou meia-perde.", "22023");
+      }
+      if (!tipId) return erro(route, 400, "Palpite inválido.", "22023");
+      let ed = null;
+      let tip = null;
+      for (const e of estado.edicoes) {
+        const t = (e.tips || []).find(function (x) { return String(x.id) === tipId; });
+        if (t) { ed = e; tip = t; break; }
+      }
+      if (!tip) return erro(route, 404, "Palpite " + tipId + " não encontrado.", "P0002");
+      if (ed.eliminado_em) {
+        return erro(route, 400, "A edição n.º " + ed.numero + " está na lixeira. Restaura-a primeiro.", "22023");
+      }
+      const ehProprietario = autor.papel === "proprietario";
+      if (!(ehProprietario || ed.autor_id === autor.id)) {
+        return erro(route, 403, "Sem permissão para liquidar o palpite " + tipId + " da edição n.º " + ed.numero + ".", "42501");
+      }
+      if (tip.estado !== "pendente") {
+        return erro(route, 400, "O palpite " + tip.id + " já está liquidado (" + tip.estado + "). Corrige-o em Editar / liquidar.", "22023");
+      }
+      const comecou = tip.evento_em
+        ? Date.parse(tip.evento_em) <= Date.now()
+        : String(ed.data) < hojeLisboaISO();
+      if (!comecou) {
+        return erro(route, 400, "O evento do palpite " + tip.id + " ainda não começou.", "22023");
+      }
+      const antes = copia(tip);
+      const edicaoAntes = {};
+      Object.keys(ed).forEach(function (k) { if (k !== "tips") edicaoAntes[k] = copia(ed[k]); });
+      const snapshot = { edicao: edicaoAntes, tips: copia(ed.tips || []) };
+      const versao = {
+        id: estado.versoes.length + 1,
+        edicao_numero: ed.numero,
+        motivo: "liquidar",
+        criado_em: carimbo(),
+        criado_por_email: user ? user.email : "",
+        snapshot: snapshot,
+        tips: copia(ed.tips || [])
+      };
+      estado.versoes.push(versao);
+      tip.estado = estadoNovo;
+      tip.nota_estado = nota;
+      tip.liquidado_em = versao.criado_em;
+      const atualizadoEm = carimbo();
+      ed.atualizado_em = atualizadoEm;
+      estado.auditoria.push({
+        id: estado.auditoria.length + 1, criado_em: atualizadoEm,
+        ator_email: user ? user.email : "", acao: "palpite.atualizado", entidade: "tip",
+        entidade_id: tip.id, edicao_id: ed.numero,
+        dados_antes: { estado: antes.estado, nota_estado: antes.nota_estado },
+        dados_depois: { estado: tip.estado, nota_estado: tip.nota_estado }
+      });
+      if (estado.atrasoLiquidar > 0) {
+        await new Promise(function (resolve) { setTimeout(resolve, estado.atrasoLiquidar); });
+      }
+      return json(route, 200, {
+        tip_id: tip.id,
+        edicao: ed.numero,
+        estado: estadoNovo,
+        nota_estado: nota,
+        versao_id: versao.id,
+        atualizado_em: atualizadoEm
+      });
     }
     if (nome === "admin_guardar_versao") {
       estado.versoes.push({ id: estado.versoes.length + 1, numero: Number(body && body.p_numero), criado_em: carimbo() });
@@ -464,7 +557,8 @@ function criarMock(opcoes) {
     const body = ["POST", "PATCH", "PUT"].indexOf(metodo) !== -1 ? corpoJSON(route) : null;
     estado.pedidos.push({
       metodo: metodo, caminho: caminho, busca: url.search,
-      corpo: req.postData() || "", utilizador: user ? user.id : null
+      corpo: req.postData() || "", utilizador: user ? user.id : null,
+      prefer: req.headers()["prefer"] || ""
     });
 
     if (metodo === "OPTIONS") return vazio(route, 204);
@@ -607,7 +701,14 @@ function criarMock(opcoes) {
     if (caminho === "/rest/v1/bets" && metodo === "DELETE") {
       if (!user) return erro(route, 401, "JWT inválido", "bad_jwt");
       const id = igual(url.searchParams, "id");
-      estado.bets = estado.bets.filter(function (b) { return !(b.id === id && b.user_id === user.id); });
+      const row = estado.bets.find(function (b) { return b.id === id && b.user_id === user.id; });
+      const prefer = req.headers()["prefer"] || "";
+      let apagadas = [];
+      if (row && palpiteRemovivel(row.tip_id)) {
+        estado.bets = estado.bets.filter(function (b) { return b !== row; });
+        apagadas = [copia(row)];
+      }
+      if (/return=representation/i.test(prefer)) return json(route, 200, apagadas);
       return vazio(route, 204);
     }
     return erro(route, 404, "Pedido não mapeado no mock: " + metodo + " " + caminho, "PGRST404");

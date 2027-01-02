@@ -53,10 +53,15 @@ values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'inicio@exemplo.pt', '{"nome":"I
 select set_config('request.jwt.claims', '{"sub":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","email":"inicio@exemplo.pt"}', true);
 set local role authenticated;
 
-insert into public.bets (user_id, tip_id, odd, valor)
-values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'INI1', 2.00, 10);
+insert into public.bets (id, user_id, tip_id, odd, valor) values
+  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'INI1', 2.00, 10),
+  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'INI1', 2.20, 5);
 
-select testes.ok((select count(*) from public.bets where tip_id = 'INI1') = 1, 'cria talão em evento futuro');
+select testes.ok((select count(*) from public.bets where tip_id = 'INI1') = 2, 'cria dois talões em evento futuro');
+select testes.ok(public.palpite_removivel('INI1'), 'talão de evento futuro é removível');
+
+delete from public.bets where id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1';
+select testes.ok((select count(*) from public.bets where tip_id = 'INI1') = 1, 'remove talão antes do início do evento');
 select testes.erro(
   $$insert into public.bets (user_id, tip_id, odd, valor) values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'INI2', 2.00, 10)$$,
   '42501',
@@ -76,8 +81,13 @@ with alterados as (
 select testes.ok((select count(*) from alterados) = 0, 'não edita talão depois de o evento começar');
 select testes.ok((select odd from public.bets where tip_id = 'INI1') = 2.05, 'odd do talão mantém-se depois do início');
 
-delete from public.bets where tip_id = 'INI1';
-select testes.ok((select count(*) from public.bets where tip_id = 'INI1') = 0, 'continua a poder remover o talão');
+select testes.ok(not public.palpite_removivel('INI1'), 'talão de evento iniciado deixa de ser removível');
+
+with apagados as (
+  delete from public.bets where tip_id = 'INI1' returning 1
+)
+select testes.ok((select count(*) from apagados) = 0, 'não remove talão depois de o evento começar');
+select testes.ok((select count(*) from public.bets where tip_id = 'INI1') = 1, 'talão mantém-se depois do início do evento');
 
 -- Proprietário: admin_guardar_edicao preserva evento_em; exportar/importar também.
 reset role;

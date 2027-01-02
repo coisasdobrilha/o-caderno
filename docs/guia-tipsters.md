@@ -42,7 +42,11 @@ Se algo falhar (por exemplo, outra pessoa alterou a edição entretanto), aparec
 
 ## 5. Liquidar palpites (2 min)
 
-1. Abre a edição e o palpite.
+**Liquidação rápida (depois de o evento começar):** na aba **Edições** aparece a secção **Por liquidar** com os teus palpites ainda pendentes cujo evento já começou (o proprietário vê também os dos outros autores e pode filtrar por autor). Escreve a **Nota de estado** se quiseres (é opcional) e clica em **Ganha**, **Perde**, **Anulada**, **Meia-ganha** ou **Meia-perde**: o palpite fica liquidado de imediato, com versão anterior e auditoria guardadas, e a lista atualiza-se. Se algo falhar, a nota que escreveste mantém-se para tentares outra vez.
+
+**Edição completa / correção:**
+
+1. Abre a edição e o palpite em **Editar / liquidar**.
 2. Muda **Estado** para **Ganha**, **Perde**, **Anulada**, **Meia-ganha** ou **Meia-perde**.
 3. Escreve a **Nota de estado** (ex.: `Resultado final: 2–1. Palpite ganho.`).
 4. Guarda. O resultado aparece no site e é usado no Livro dos leitores.
@@ -70,4 +74,4 @@ Se algo falhar (por exemplo, outra pessoa alterou a edição entretanto), aparec
 - [ ] Pré-visualizei como leitor.
 - [ ] Confirmei na pré-visualização que os palpites do mesmo evento aparecem agrupados debaixo do mesmo cabeçalho.
 - [ ] Publiquei a edição de teste e vi-a no site público (ou agendei para daqui a 5 minutos e confirmei à hora).
-- [ ] Liquidei o palpite como **Ganha** ou **Anulada** com nota de estado.
+- [ ] Liquidei o palpite como **Ganha** ou **Anulada** com nota de estado (pela secção **Por liquidar** depois de o evento começar, ou em **Editar / liquidar**).

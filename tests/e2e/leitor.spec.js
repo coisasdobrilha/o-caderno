@@ -94,6 +94,61 @@ test("edita odd e valor de um talão sincronizado na conta", async ({ page }) =>
   expect(JSON.parse(patch.corpo)).toEqual({ odd: 2.1, valor: 20 });
 });
 
+test("remove talão da conta antes do início do evento e confirma na base de dados", async ({ page }) => {
+  const mock = criarMock();
+  const tip = mock.estado.edicoes[0].tips[0];
+  tip.evento_em = new Date(Date.now() + 3600000).toISOString();
+  mock.estado.bets.push({
+    id: "bet-1", user_id: "leitor-1", tip_id: "050",
+    odd: 1.9, valor: 10, criado_em: "2026-12-27T10:00:00.000Z"
+  });
+  await mock.instalar(page.context());
+  await page.goto("/index.html#access_token=token-leitor&refresh_token=token-leitor&expires_in=3600");
+  await expect(page.locator(".lancamento")).toHaveCount(1);
+
+  await page.locator(".lanc-remover").click();
+  await expect(page.locator("#dialogo-acao")).toBeVisible();
+  await page.locator("#dialogo-acao").getByRole("button", { name: "Remover" }).click();
+
+  await expect(page.locator("#aviso")).toHaveText("Talão removido do Livro.");
+  await expect(page.locator(".lancamento")).toHaveCount(0);
+  expect(mock.estado.bets).toHaveLength(0);
+  const del = mock.estado.pedidos.find(function (p) {
+    return p.metodo === "DELETE" && p.caminho === "/rest/v1/bets";
+  });
+  expect(del).toBeTruthy();
+  expect(del.busca).toContain("id=eq.bet-1");
+  expect(del.prefer).toContain("return=representation");
+});
+
+test("talão cujo evento começou entretanto não é removido do Livro", async ({ page }) => {
+  const mock = criarMock();
+  const tip = mock.estado.edicoes[0].tips[0];
+  tip.evento_em = new Date(Date.now() + 3600000).toISOString();
+  mock.estado.bets.push({
+    id: "bet-1", user_id: "leitor-1", tip_id: "050",
+    odd: 1.9, valor: 10, criado_em: "2026-12-27T10:00:00.000Z"
+  });
+  await mock.instalar(page.context());
+  await page.goto("/index.html#access_token=token-leitor&refresh_token=token-leitor&expires_in=3600");
+  await expect(page.locator(".lanc-remover")).toHaveCount(1);
+
+  // O evento começa depois de a página ter sido carregada: o botão ainda está à vista,
+  // mas a base de dados recusa a remoção (RLS) e o talão mantém-se.
+  tip.evento_em = new Date(Date.now() - 60000).toISOString();
+  await page.locator(".lanc-remover").click();
+  await page.locator("#dialogo-acao").getByRole("button", { name: "Remover" }).click();
+
+  await expect(page.locator("#aviso")).toHaveText("Este talão já não pode ser removido.");
+  await expect(page.locator(".lancamento")).toHaveCount(1);
+  expect(mock.estado.bets).toHaveLength(1);
+  const del = mock.estado.pedidos.find(function (p) {
+    return p.metodo === "DELETE" && p.caminho === "/rest/v1/bets";
+  });
+  expect(del).toBeTruthy();
+  expect(del.prefer).toContain("return=representation");
+});
+
 test("migra talões locais para a conta sem duplicar", async ({ page }) => {
   const mock = criarMock();
   await mock.instalar(page.context());

@@ -288,6 +288,7 @@ test("registo e edição de talão fecham quando o evento começa", async ({ pag
   await expect(page.locator(".evento-inicio")).toContainText("Início:");
   await page.goto("/index.html#/livro");
   await expect(page.locator(".lanc-editar")).toHaveCount(1);
+  await expect(page.locator(".lanc-remover")).toHaveCount(1);
 
   tip.evento_em = new Date(Date.now() - 3600000).toISOString();
   await page.goto("/index.html");
@@ -295,7 +296,8 @@ test("registo e edição de talão fecham quando o evento começa", async ({ pag
   await expect(page.locator(".palpite-encerrado")).toContainText("evento começou às");
   await page.goto("/index.html#/livro");
   await expect(page.locator(".lanc-editar")).toHaveCount(0);
-  await expect(page.locator(".lanc-remover")).toHaveCount(1);
+  await expect(page.locator(".lanc-remover")).toHaveCount(0);
+  await expect(page.locator(".lancamento")).toHaveCount(1);
 });
 
 test("edita odd e valor de um talão local com validação e prévia", async ({ page }) => {

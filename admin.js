@@ -66,6 +66,9 @@
   var guardandoDefinicao = false;
   var plataformaConteudoDisponivel = false;
   var edicaoAtomicaDisponivel = false;
+  var liquidarDisponivel = false;
+  var notasLiquidar = {};
+  var liquidando = false;
   function novoEstadoConteudo() {
     return {
       exportando: false, importando: false,
@@ -109,7 +112,8 @@
     guardar: "Antes de guardar alterações",
     antes_eliminar: "Antes de ir para a lixeira",
     antes_restaurar: "Antes de restaurar",
-    antes_importar: "Antes de importar conteúdo"
+    antes_importar: "Antes de importar conteúdo",
+    liquidar: "Antes de liquidar"
   };
 
   /* ---------- Utilitários ---------- */
@@ -503,6 +507,16 @@
     }
   }
 
+  async function liquidarPalpiteDisponivel() {
+    try {
+      var ativo = await pedir("/rest/v1/rpc/liquidar_palpite_ativa", { method: "POST", body: "{}" });
+      return ativo === true;
+    } catch (e) {
+      if (e && (e.status === 404 || /could not find|does not exist|schema cache|PGRST202/i.test(e.message || ""))) return false;
+      throw e;
+    }
+  }
+
   function limparEstadoPlataforma() {
     pSub = "painel";
     pPainel = null;
@@ -550,6 +564,7 @@
       emailAdmin = eu.email || emailAdmin;
       plataformaConteudoDisponivel = await conteudoDisponivel();
       edicaoAtomicaDisponivel = await guardarAtomicaDisponivel();
+      liquidarDisponivel = await liquidarPalpiteDisponivel();
       await Promise.all([carregarEdicoes(), carregarCompeticoes()]);
       if (autorAtualEhProprietario()) await carregarAutores();
       else autores = [];
@@ -612,6 +627,9 @@
     migracaoEmFalta = "";
     plataformaConteudoDisponivel = false;
     edicaoAtomicaDisponivel = false;
+    liquidarDisponivel = false;
+    notasLiquidar = {};
+    liquidando = false;
     limparEstadoPlataforma();
     vista = "login";
     mensagem = null;
@@ -708,6 +726,77 @@
     return edicoes.filter(function (ed) {
       return (ed.autor_id || autorDeEdicao(ed).id) === filtroAutor;
     });
+  }
+
+  function tipComecou(ed, tip) {
+    if (tip && tip.evento_em) {
+      var t = Date.parse(tip.evento_em);
+      return Number.isFinite(t) && t <= Date.now();
+    }
+    return String((ed && ed.data) || "").slice(0, 10) < hojeLisboa();
+  }
+
+  function palpitesPorLiquidar() {
+    var lista = [];
+    edicoesVisiveis().forEach(function (ed) {
+      if (!ed || ed.eliminado_em) return;
+      (ed.tips || []).forEach(function (tip) {
+        if (!tip || tip.estado !== "pendente") return;
+        if (!tipComecou(ed, tip)) return;
+        lista.push({ edicao: ed, tip: tip });
+      });
+    });
+    return lista;
+  }
+
+  function htmlPorLiquidar() {
+    if (!liquidarDisponivel) return "";
+    var itens = palpitesPorLiquidar();
+    if (!itens.length) return "";
+    var opcoesEstado = [
+      ["ganha", "Ganha"], ["perde", "Perde"], ["anulada", "Anulada"],
+      ["meia-ganha", "Meia-ganha"], ["meia-perde", "Meia-perde"]
+    ];
+    var desativado = liquidando ? " disabled" : "";
+    var linhas = itens.map(function (par) {
+      var ed = par.edicao;
+      var tip = par.tip;
+      var autor = autorDeEdicao(ed);
+      var inicio = tip.evento_em ? "início " + fmtLisboa(tip.evento_em) : "edição de " + fmtDataISO(ed.data);
+      var detalhe = [
+        tip.modalidade, tip.competicao, tip.evento,
+        tip.mercado, tip.selecao,
+        "odd " + Number(tip.odd_ref || 0).toFixed(2)
+      ].filter(Boolean).join(" · ");
+      var nota = notasLiquidar[String(tip.id)] || "";
+      var botoes = opcoesEstado.map(function (op) {
+        return '<button class="botao admin-liquidar-btn admin-liquidar-btn--' + op[0] + '" type="button"' +
+          ' data-liquidar-tip="' + esc(tip.id) + '" data-liquidar-estado="' + op[0] + '"' + desativado + '>' + op[1] + "</button>";
+      }).join("");
+      return '<li class="admin-item admin-liquidar-item">' +
+        '<div class="admin-item-info">' +
+          '<p class="kicker">Edição n.º ' + esc(ed.numero) + ' · Por ' + esc(autor.nome || "—") + ' · ' + esc(inicio) + '</p>' +
+          '<h3 class="admin-liquidar-titulo">Palpite ' + esc(tip.id) + ' · ' + esc(tip.evento || "(sem evento)") + '</h3>' +
+          '<p class="admin-item-meta">' + esc(detalhe) + '</p>' +
+        '</div>' +
+        '<div class="admin-liquidar-acoes">' +
+          '<div class="campo admin-liquidar-nota">' +
+            '<label for="liquidar-nota-' + esc(tip.id) + '">Nota de estado (opcional)</label>' +
+            '<textarea id="liquidar-nota-' + esc(tip.id) + '" data-liquidar-nota="' + esc(tip.id) + '" rows="2" placeholder="Resultado final: … Palpite ganho."' + desativado + '>' + esc(nota) + '</textarea>' +
+          '</div>' +
+          '<div class="admin-liquidar-botoes" role="group" aria-label="Liquidar palpite ' + esc(tip.id) + '">' + botoes + '</div>' +
+        '</div>' +
+      '</li>';
+    }).join("");
+
+    return '<section class="admin-liquidar" aria-labelledby="admin-liquidar-titulo">' +
+      '<div class="admin-secao-cabeca">' +
+        '<div><p class="kicker kicker--acento">Liquidação rápida</p>' +
+          '<h2 id="admin-liquidar-titulo">Por liquidar <span class="admin-contagem">' + itens.length + '</span></h2></div>' +
+        '<p class="admin-liquidar-ajuda">Só aparecem palpites cujo evento já começou. Ao escolher o estado, o palpite fica liquidado de imediato; a nota é opcional e aparece no site por baixo do palpite.</p>' +
+      '</div>' +
+      '<ul class="admin-lista admin-liquidar-lista">' + linhas + '</ul>' +
+    '</section>';
   }
 
   var sequenciaGrupo = 0;
@@ -866,7 +955,7 @@
         '<p>Esta área publica edições numa base de dados Supabase. Para a ligar:</p>' +
         '<ol class="admin-passos">' +
           '<li>Cria um projeto em <strong>supabase.com</strong> (plano gratuito).</li>' +
-          '<li>No <strong>SQL Editor</strong>, corre as migrações por ordem (<code>20261226000001_esquema_inicial.sql</code>, <code>20261227000002_agendamento.sql</code>, <code>20261227000003_autores.sql</code>, <code>20261227000004_plataforma.sql</code>, <code>20261228000005_contas_leitor.sql</code>, <code>20261229000006_exportar_restaurar.sql</code>, <code>20261230000007_gravacao_atomica.sql</code>, <code>20261230000008_taloes_so_abertos.sql</code> e <code>20261230000009_modalidade_palpites.sql</code>) e depois <code>supabase/seed.sql</code>.</li>' +
+          '<li>No <strong>SQL Editor</strong>, corre as migrações por ordem (<code>20261226000001_esquema_inicial.sql</code>, <code>20261227000002_agendamento.sql</code>, <code>20261227000003_autores.sql</code>, <code>20261227000004_plataforma.sql</code>, <code>20261228000005_contas_leitor.sql</code>, <code>20261229000006_exportar_restaurar.sql</code>, <code>20261230000007_gravacao_atomica.sql</code>, <code>20261230000008_taloes_so_abertos.sql</code>, <code>20261230000009_modalidade_palpites.sql</code>, <code>20261230000010_validacao_evento.sql</code>, <code>20261230000011_competicoes.sql</code>, <code>20261231000012_modalidades_permitidas.sql</code>, <code>20261231000013_inicio_evento.sql</code> e <code>20261231000014_liquidacao_rapida_e_remocao.sql</code>) e depois <code>supabase/seed.sql</code>.</li>' +
           '<li>Em <strong>Authentication → URL Configuration</strong>, adiciona como Redirect URL o endereço desta página (<code>admin.html</code>).</li>' +
           '<li>Em <strong>Project Settings → API</strong>, copia o <em>Project URL</em> e a chave <em>anon / publishable</em> para <code>config.js</code>.</li>' +
         '</ol>' +
@@ -995,7 +1084,7 @@
       vazio = '<div class="vazio"><p>Ainda não há edições na base de dados.</p><p>Cria a primeira com <strong>Nova edição</strong>.</p></div>';
     }
 
-    return '<p class="admin-intro">' + intro + "</p>" + filtro +
+    return '<p class="admin-intro">' + intro + "</p>" + filtro + htmlPorLiquidar() +
       (lista.length ? '<ul class="admin-lista">' + itens + "</ul>" : vazio);
   }
 
@@ -2853,6 +2942,42 @@
     }
   }
 
+  async function liquidarPalpite(tipId, estadoNovo) {
+    if (liquidando) return;
+    tipId = String(tipId || "").trim();
+    var estadoFinal = String(estadoNovo || "").trim().toLowerCase();
+    if (!tipId) return;
+    if (estadoFinal === "pendente" || ESTADOS.indexOf(estadoFinal) === -1) return;
+    var nota = String(notasLiquidar[tipId] || "").trim();
+    liquidando = true;
+    mensagem = null;
+    render();
+    var conseguiu = false;
+    try {
+      await pedir("/rest/v1/rpc/admin_liquidar_palpite", {
+        method: "POST",
+        body: JSON.stringify({ p_tip_id: tipId, p_estado: estadoFinal, p_nota_estado: nota })
+      });
+      conseguiu = true;
+      delete notasLiquidar[tipId];
+      liquidando = false;
+      await carregarEdicoes();
+      mensagem = { tipo: "ok", texto: "Palpite " + tipId + " liquidado: " + (NOMES_ESTADO[estadoFinal] || estadoFinal) + "." };
+      render();
+    } catch (e) {
+      liquidando = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      try { await carregarEdicoes(); } catch (e2) {}
+      mensagem = {
+        tipo: "erro",
+        texto: conseguiu
+          ? "O palpite " + tipId + " foi liquidado, mas não foi possível atualizar a lista: " + (e.message || "erro desconhecido") + " Recarrega a página."
+          : "Não foi possível liquidar o palpite " + tipId + ": " + (e.message || "erro desconhecido")
+      };
+      render();
+    }
+  }
+
   async function atualizarPublicacao(numero, campos, textoOk, textoErro) {
     try {
       await pedir("/rest/v1/editions?numero=eq." + encodeURIComponent(numero), {
@@ -3088,6 +3213,7 @@
     emailAdmin = eu.email || emailAdmin;
     plataformaConteudoDisponivel = await conteudoDisponivel();
     edicaoAtomicaDisponivel = await guardarAtomicaDisponivel();
+    liquidarDisponivel = await liquidarPalpiteDisponivel();
     await Promise.all([carregarEdicoes(), carregarCompeticoes()]);
     if (autorAtualEhProprietario()) await carregarAutores(); else autores = [];
     if (!podePlataforma()) limparEstadoPlataforma();
@@ -4129,6 +4255,10 @@
       alternarAutorAtivo(alvo.getAttribute("data-alternar-autor"));
       return;
     }
+    if ((alvo = e.target.closest("[data-liquidar-tip]"))) {
+      liquidarPalpite(alvo.getAttribute("data-liquidar-tip"), alvo.getAttribute("data-liquidar-estado"));
+      return;
+    }
     if ((alvo = e.target.closest("[data-editar]"))) { editarEdicao(alvo.getAttribute("data-editar")); return; }
     if ((alvo = e.target.closest("[data-publicar]"))) { alternarPublicacao(alvo.getAttribute("data-publicar"), true); return; }
     if ((alvo = e.target.closest("[data-despublicar]"))) { alternarPublicacao(alvo.getAttribute("data-despublicar"), false); return; }
@@ -4248,6 +4378,11 @@
 
   el.admin.addEventListener("input", function (e) {
     if (!e.target || !e.target.getAttribute) return;
+    var campoLiquidar = e.target.getAttribute("data-liquidar-nota");
+    if (campoLiquidar) {
+      notasLiquidar[campoLiquidar] = e.target.value;
+      return;
+    }
     var campoNome = e.target.getAttribute("data-campo");
     var blocoResumo = e.target.closest ? e.target.closest("[data-palpite]") : null;
     var grupoEvento = e.target.closest ? e.target.closest("[data-evento-grupo]") : null;

@@ -1030,6 +1030,7 @@
               lucroHTML = '<span class="lanc-lucro">em aberto<small>retorno ' + escaparHtml(fmtEur(d.calculo.retorno)) + '</small></span>';
             }
             var tipIdHtml = escaparHtml(tip ? tip.id : "?");
+            var podeRemover = !d.info || (tip && d.info && registoAberto(tip, d.info.edicao));
             return '' +
               '<li class="lancamento">' +
                 '<div class="lanc-desc">' +
@@ -1045,7 +1046,9 @@
                   (tip && d.info && registoAberto(tip, d.info.edicao)
                     ? '<button class="lanc-editar" type="button" data-editar="' + escaparHtml(a.id) + '" aria-label="Editar talão do palpite n.º ' + tipIdHtml + '" title="Editar odd ou valor">Editar</button>'
                     : '') +
-                  '<button class="lanc-remover" type="button" data-remover="' + escaparHtml(a.id) + '" aria-label="Remover talão do palpite n.º ' + tipIdHtml + '" title="Remover do livro">×</button>' +
+                  (podeRemover
+                    ? '<button class="lanc-remover" type="button" data-remover="' + escaparHtml(a.id) + '" aria-label="Remover talão do palpite n.º ' + tipIdHtml + '" title="Remover do livro">×</button>'
+                    : '') +
                 '</div>' +
               '</li>';
           }).join("");
@@ -2471,6 +2474,14 @@
     var aposta = apostas.find(function (a) { return a.id === id; });
     if (!aposta) return;
     var d = infoAposta(aposta);
+    if (d.info && !registoAberto(d.info.tip, d.info.edicao)) {
+      mostrarAviso(eventoComecou(d.info.tip)
+        ? "O evento já começou. Não é possível remover este talão."
+        : (estadoTip(d.info.tip) !== "pendente"
+          ? "O palpite já foi liquidado. Não é possível remover este talão."
+          : "O prazo para remover este talão já terminou."));
+      return;
+    }
     var nome = d.info ? " do palpite n.º " + d.info.tip.id : "";
     if (!(await confirmar("Remover o talão" + nome + " do Livro?", { titulo: "Remover talão", confirmar: "Remover", perigo: true }))) return;
     if (!leitorAtivo()) {
@@ -2480,7 +2491,16 @@
       mostrarAviso("Talão removido do Livro.");
       return;
     }
-    pedirLeitor("/rest/v1/bets?id=eq." + encodeURIComponent(aposta.id), { method: "DELETE" }).then(function () {
+    pedirLeitor("/rest/v1/bets?id=eq." + encodeURIComponent(aposta.id), {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" }
+    }).then(function (resposta) {
+      var linhas = Array.isArray(resposta) ? resposta : (resposta ? [resposta] : []);
+      if (!linhas.length) {
+        render();
+        mostrarAviso("Este talão já não pode ser removido.");
+        return;
+      }
       leitor.apostas = leitor.apostas.filter(function (a) { return a.id !== aposta.id; });
       sincronizarEstadoLivro();
       render();

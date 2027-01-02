@@ -6,11 +6,48 @@ const { criarMock } = require("./supabase-mock");
 
 async function abrirAdmin(page, token, opcoes) {
   const mock = criarMock(opcoes);
+  await abrirAdminComMock(page, mock, token);
+  return mock;
+}
+
+async function abrirAdminComMock(page, mock, token) {
   await mock.instalar(page.context());
   await page.goto(
     "/admin.html#access_token=" + token + "&refresh_token=" + token + "&expires_in=3600"
   );
   await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+  return mock;
+}
+
+function tipLiquidacao(id, edicao, ordem, evento, eventoEm, estado, nota) {
+  return {
+    id: id, edicao: edicao, ordem: ordem, destaque: false, unidades: 1,
+    modalidade: "Futebol", competicao_id: "futebol-premier-league", competicao: "Premier League",
+    evento: evento, evento_em: eventoEm, mercado: "1X2", selecao: "Casa",
+    odd_ref: 2.0, hora_ref: "20:00", risco: "médio", tese: "Tese de teste.",
+    estado: estado || "pendente", nota_estado: nota || ""
+  };
+}
+
+function mockComLiquidacao() {
+  const mock = criarMock();
+  const agora = Date.now();
+  const edOwner = mock.estado.edicoes.find(function (e) { return e.numero === 13; });
+  const edTipster = mock.estado.edicoes.find(function (e) { return e.numero === 12; });
+  // 050: evento já começou (elegível).
+  edOwner.tips[0].evento_em = new Date(agora - 3600000).toISOString();
+  edOwner.tips.push(
+    // 052: evento futuro (não elegível).
+    tipLiquidacao("052", 13, 1, "Jogo futuro", new Date(agora + 3600000).toISOString(), "pendente"),
+    // 053: edição de hoje sem evento_em (legado ainda não começou; não elegível).
+    tipLiquidacao("053", 13, 2, "Jogo sem hora hoje", null, "pendente"),
+    // 054: já liquidado (não elegível).
+    tipLiquidacao("054", 13, 3, "Jogo já liquidado", new Date(agora - 7200000).toISOString(), "perde", "Perdeu.")
+  );
+  // 046: edição de ontem sem evento_em (legado já começou; elegível e de outro autor).
+  edTipster.tips.push(
+    tipLiquidacao("046", 12, 1, "Jogo de ontem", null, "pendente")
+  );
   return mock;
 }
 
@@ -810,4 +847,108 @@ test("pré-visualização agrupa por modalidade e filtra sem alterar o URL", asy
   await preview.locator('[data-preview-modalidade=""]').click();
   await expect(preview.locator(".modalidade:visible")).toHaveCount(2);
   await expect(preview.locator(".evento:visible")).toHaveCount(2);
+});
+
+test("Por liquidar só lista palpites cujo evento já começou e liquida com nota", async ({ page }) => {
+  const mock = mockComLiquidacao();
+  await abrirAdminComMock(page, mock, "token-owner");
+
+  await expect(page.locator(".admin-liquidar")).toBeVisible();
+  await expect(page.locator("#admin-liquidar-titulo")).toContainText("Por liquidar");
+  await expect(page.locator(".admin-liquidar .admin-contagem")).toHaveText("2");
+  const itens = page.locator(".admin-liquidar-item");
+  await expect(itens).toHaveCount(2);
+  await expect(page.locator(".admin-liquidar-lista")).toContainText("Palpite 050");
+  await expect(page.locator(".admin-liquidar-lista")).toContainText("Palpite 046");
+  await expect(page.locator(".admin-liquidar-lista")).not.toContainText("Palpite 052");
+  await expect(page.locator(".admin-liquidar-lista")).not.toContainText("Palpite 053");
+  await expect(page.locator(".admin-liquidar-lista")).not.toContainText("Palpite 054");
+  await expect(page.locator(".admin-liquidar-lista")).toContainText("Rubalex");
+
+  // O filtro por autor também limita a liquidação rápida.
+  await page.locator("#filtro-autor").selectOption("tipster-1");
+  await expect(page.locator(".admin-liquidar-item")).toHaveCount(1);
+  await expect(page.locator(".admin-liquidar-lista")).toContainText("Palpite 046");
+  await expect(page.locator(".admin-liquidar-lista")).not.toContainText("Palpite 050");
+  await page.locator("#filtro-autor").selectOption("todos");
+  await expect(page.locator(".admin-liquidar-item")).toHaveCount(2);
+
+  await page.locator('[data-liquidar-nota="050"]').fill("Resultado final: 2–0. Palpite ganho.");
+  mock.estado.atrasoLiquidar = 1000;
+  await page.locator('[data-liquidar-tip="050"][data-liquidar-estado="ganha"]').click();
+
+  // Enquanto a RPC decorre, os botões ficam desativados.
+  await expect(page.locator('[data-liquidar-tip="050"][data-liquidar-estado="ganha"]')).toBeDisabled();
+  await expect(page.locator('[data-liquidar-tip="046"][data-liquidar-estado="ganha"]')).toBeDisabled();
+
+  await expect(page.locator(".admin-msg--ok")).toContainText("Palpite 050 liquidado: Ganha.");
+  expect(mock.estado.rpcAdminLiquidarPalpite).toEqual([{
+    tip_id: "050", estado: "ganha", nota_estado: "Resultado final: 2–0. Palpite ganho."
+  }]);
+  const edicao = mock.estado.edicoes.find(function (e) { return e.numero === 13; });
+  const tip = edicao.tips.find(function (t) { return t.id === "050"; });
+  expect(tip).toMatchObject({ estado: "ganha", nota_estado: "Resultado final: 2–0. Palpite ganho." });
+  expect(tip.liquidado_em).toBeTruthy();
+  expect(mock.estado.versoes.some(function (v) {
+    return v.motivo === "liquidar" && v.snapshot.tips.some(function (t) {
+      return t.id === "050" && t.estado === "pendente";
+    });
+  })).toBe(true);
+  expect(mock.estado.auditoria.some(function (a) {
+    return a.acao === "palpite.atualizado" && a.entidade_id === "050";
+  })).toBe(true);
+
+  await expect(page.locator(".admin-liquidar-item")).toHaveCount(1);
+  await expect(page.locator(".admin-liquidar-lista")).toContainText("Palpite 046");
+  await expect(page.locator(".admin-liquidar-lista")).not.toContainText("Palpite 050");
+  await expect(page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })).toContainText("n.º 050 ganha");
+});
+
+test("tipster só vê e liquida palpites das suas edições na liquidação rápida", async ({ page }) => {
+  const mock = mockComLiquidacao();
+  await abrirAdminComMock(page, mock, "token-tipster");
+
+  await expect(page.locator(".admin-liquidar-item")).toHaveCount(1);
+  await expect(page.locator(".admin-liquidar-lista")).toContainText("Palpite 046");
+  await expect(page.locator(".admin-liquidar-lista")).not.toContainText("Palpite 050");
+
+  await page.locator('[data-liquidar-nota="046"]').fill("Resultado: 1–1.");
+  await page.locator('[data-liquidar-tip="046"][data-liquidar-estado="perde"]').click();
+  await expect(page.locator(".admin-msg--ok")).toContainText("Palpite 046 liquidado: Perde.");
+  expect(mock.estado.rpcAdminLiquidarPalpite).toEqual([{
+    tip_id: "046", estado: "perde", nota_estado: "Resultado: 1–1."
+  }]);
+  const tip = mock.estado.edicoes.find(function (e) { return e.numero === 12; }).tips
+    .find(function (t) { return t.id === "046"; });
+  expect(tip).toMatchObject({ estado: "perde", nota_estado: "Resultado: 1–1." });
+  await expect(page.locator(".admin-liquidar")).toHaveCount(0);
+  await expect(page.locator(".admin-item", { hasText: "Véspera de Natal em casa" })).toContainText("n.º 046 perde");
+});
+
+test("erro ao liquidar mostra a mensagem, mantém a nota e volta a ativar os botões", async ({ page }) => {
+  const mock = mockComLiquidacao();
+  await abrirAdminComMock(page, mock, "token-owner");
+  mock.estado.falharLiquidar = true;
+
+  await page.locator('[data-liquidar-nota="050"]').fill("Nota para manter");
+  await page.locator('[data-liquidar-tip="050"][data-liquidar-estado="ganha"]').click();
+  await expect(page.locator(".admin-msg--erro")).toContainText("Não foi possível liquidar o palpite 050: Falha simulada");
+  await expect(page.locator('[data-liquidar-nota="050"]')).toHaveValue("Nota para manter");
+  await expect(page.locator('[data-liquidar-tip="050"][data-liquidar-estado="ganha"]')).toBeEnabled();
+  await expect(page.locator('[data-liquidar-tip="046"][data-liquidar-estado="ganha"]')).toBeEnabled();
+  const tip = mock.estado.edicoes.find(function (e) { return e.numero === 13; }).tips
+    .find(function (t) { return t.id === "050"; });
+  expect(tip.estado).toBe("pendente");
+});
+
+test("sem a migração 14 a secção Por liquidar não aparece", async ({ page }) => {
+  const mock = mockComLiquidacao();
+  mock.estado.capacidades.liquidar_palpite_ativa = false;
+  await abrirAdminComMock(page, mock, "token-owner");
+
+  await expect(page.locator(".admin-liquidar")).toHaveCount(0);
+  await expect(page.locator(".admin-lista .admin-item")).toHaveCount(2);
+  expect(mock.estado.pedidos.some(function (p) {
+    return p.metodo === "POST" && p.caminho === "/rest/v1/rpc/liquidar_palpite_ativa";
+  })).toBe(true);
 });
