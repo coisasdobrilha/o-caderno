@@ -35,6 +35,10 @@
   var competicoesDisponiveis = false;
   var competicaoForm = null;
   var guardandoCompeticao = false;
+  var mercadosCatalogo = [];
+  var mercadosDisponiveis = false;
+  var mercadoForm = null;
+  var guardandoMercado = false;
   var filtroAutor = "todos";
   var autorForm = null;
   var aba = "edicoes";
@@ -519,6 +523,8 @@
 
   function limparEstadoPlataforma() {
     pSub = "painel";
+    competicaoForm = null;
+    mercadoForm = null;
     pPainel = null;
     pLixeira = [];
     pAuditoria = { itens: [], total: 0, entidade: "", termo: "", limite: 50 };
@@ -565,7 +571,7 @@
       plataformaConteudoDisponivel = await conteudoDisponivel();
       edicaoAtomicaDisponivel = await guardarAtomicaDisponivel();
       liquidarDisponivel = await liquidarPalpiteDisponivel();
-      await Promise.all([carregarEdicoes(), carregarCompeticoes()]);
+      await Promise.all([carregarEdicoes(), carregarCompeticoes(), carregarMercados()]);
       if (autorAtualEhProprietario()) await carregarAutores();
       else autores = [];
       filtroAutor = "todos";
@@ -719,6 +725,55 @@
     }).sort(function (a, b) {
       return (Number(a.ordem) || 0) - (Number(b.ordem) || 0) || a.nome.localeCompare(b.nome, "pt");
     });
+  }
+
+  function mercadosFallback() {
+    var lista = [];
+    if (!CATALOGO || !CATALOGO.modalidades) return lista;
+    CATALOGO.modalidades().forEach(function (modalidade) {
+      var mercs = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidade) : [];
+      mercs.forEach(function (nome, i) {
+        lista.push({
+          id: CATALOGO.idMercado ? CATALOGO.idMercado(modalidade, nome) : "",
+          modalidade: modalidade, nome: nome, aliases: [], ativo: true, ordem: i + 1
+        });
+      });
+    });
+    return lista;
+  }
+
+  async function carregarMercados() {
+    try {
+      var linhas = await pedir("/rest/v1/mercados?select=id,modalidade,nome,aliases,ativo,ordem&order=modalidade.asc,ordem.asc,nome.asc");
+      if (Array.isArray(linhas) && linhas.length) {
+        mercadosCatalogo = linhas.map(function (m) {
+          return {
+            id: String(m.id || ""), modalidade: String(m.modalidade || ""),
+            nome: String(m.nome || ""), aliases: Array.isArray(m.aliases) ? m.aliases : [],
+            ativo: m.ativo !== false, ordem: Number(m.ordem) || 0
+          };
+        }).filter(function (m) { return m.id && m.nome && m.modalidade; });
+        mercadosDisponiveis = mercadosCatalogo.length > 0;
+        return;
+      }
+    } catch (e) { /* tabela ainda não existe: usa o catálogo estático */ }
+    mercadosCatalogo = mercadosFallback();
+    mercadosDisponiveis = false;
+  }
+
+  function mercadosDeModalidade(modalidade) {
+    var alvo = chaveTexto(modalidade);
+    return mercadosCatalogo.filter(function (m) {
+      return chaveTexto(m.modalidade) === alvo;
+    }).sort(function (a, b) {
+      return (Number(a.ordem) || 0) - (Number(b.ordem) || 0) || a.nome.localeCompare(b.nome, "pt");
+    });
+  }
+
+  function mercadosAtivosDeModalidade(modalidade) {
+    return mercadosDeModalidade(modalidade).filter(function (m) {
+      return m.ativo !== false;
+    }).map(function (m) { return m.nome; });
   }
 
   function edicoesVisiveis() {
@@ -1702,7 +1757,7 @@
       }
     }
 
-    var mercadoLista = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidade) : [];
+    var mercadoLista = mercadosAtivosDeModalidade(modalidade);
     Array.prototype.forEach.call(grupo.querySelectorAll("[data-palpite]"), function (bloco) {
       var selectMercado = bloco.querySelector('[data-campo="mercado"]');
       var outroMercado = bloco.querySelector('[data-campo="mercadoOutro"]');
@@ -1981,7 +2036,7 @@
   }
 
   function tipFormHTML(tip) {
-    var mercados = CATALOGO.mercadosDe ? CATALOGO.mercadosDe(modalidadeDe(tip)) : [];
+    var mercados = mercadosAtivosDeModalidade(modalidadeDe(tip));
     var selecoes = CATALOGO.selecoesDe ? CATALOGO.selecoesDe(tip.mercado) : [];
     var seqPalpite = ++sequenciaDatalist;
     var idDatalistSelecoes = "selecoes-mercado-" + seqPalpite;
@@ -2906,7 +2961,7 @@
         }
       }
 
-      await carregarEdicoes();
+      await Promise.all([carregarEdicoes(), carregarMercados()]);
       rascunho = null;
       formularioBase = "";
       vista = "painel";
@@ -3226,7 +3281,7 @@
     plataformaConteudoDisponivel = await conteudoDisponivel();
     edicaoAtomicaDisponivel = await guardarAtomicaDisponivel();
     liquidarDisponivel = await liquidarPalpiteDisponivel();
-    await Promise.all([carregarEdicoes(), carregarCompeticoes()]);
+    await Promise.all([carregarEdicoes(), carregarCompeticoes(), carregarMercados()]);
     if (autorAtualEhProprietario()) await carregarAutores(); else autores = [];
     if (!podePlataforma()) limparEstadoPlataforma();
     filtroAutor = "todos";
@@ -3244,7 +3299,7 @@
     var subabas = [
       ["painel", "Painel"], ["pesquisa", "Pesquisa"], ["lixeira", "Lixeira"],
       ["versoes", "Versões"], ["auditoria", "Auditoria"], ["definicoes", "Definições"],
-      ["competicoes", "Competições"]
+      ["competicoes", "Competições"], ["mercados", "Mercados"]
     ];
     if (podeConteudo()) subabas.push(["conteudo", "Conteúdo"]);
     if (pSub === "conteudo" && !podeConteudo()) pSub = "painel";
@@ -3252,7 +3307,7 @@
       var ativa = pSub === s[0];
       return '<button class="admin-subaba' + (ativa ? " admin-subaba--ativa" : "") + '" type="button" data-psub="' + s[0] + '" aria-pressed="' + (ativa ? "true" : "false") + '">' + s[1] + "</button>";
     }).join("") + "</nav>";
-    if (!pPainel && pSub !== "pesquisa" && pSub !== "conteudo" && pSub !== "competicoes") {
+    if (!pPainel && pSub !== "pesquisa" && pSub !== "conteudo" && pSub !== "competicoes" && pSub !== "mercados") {
       return nav + '<div class="vazio"><p class="kicker">A carregar a Plataforma…</p></div>';
     }
     var corpo;
@@ -3262,6 +3317,7 @@
     else if (pSub === "auditoria") corpo = htmlPlataformaAuditoria();
     else if (pSub === "definicoes") corpo = htmlPlataformaDefinicoes();
     else if (pSub === "competicoes") corpo = htmlPlataformaCompeticoes();
+    else if (pSub === "mercados") corpo = htmlPlataformaMercados();
     else if (pSub === "conteudo") corpo = htmlPlataformaConteudo();
     else corpo = htmlPlataformaPainel();
     return nav + corpo;
@@ -3617,6 +3673,100 @@
       mensagem = { tipo: "ok", texto: 'Competição "' + nome + '" guardada.' };
     } catch (e) {
       guardandoCompeticao = false;
+      if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
+      if (erroEl) erroEl.textContent = "Não foi possível guardar: " + (e.message || "erro desconhecido");
+      return;
+    }
+    render();
+  }
+
+  function htmlPlataformaMercados() {
+    var intro = '<p class="admin-intro">Catálogo de mercados por modalidade. Renomear um mercado atualiza as escolhas dos novos palpites e das edições futuras; os palpites já publicados mantêm o nome que tinham na data da publicação. Os mercados personalizados escritos à mão nos palpites são registados automaticamente aqui. Podes usar aliases para reconhecer nomes antigos.</p>';
+    if (!mercadosDisponiveis) {
+      intro += '<p class="admin-msg admin-msg--erro">A tabela <code>mercados</code> ainda não está disponível. Aplica a migração <code>20261231000015_mercados.sql</code> no SQL Editor do Supabase.</p>';
+    }
+    var botaoNovo = '<button class="botao botao--acento" type="button" data-novo-mercado>Novo mercado</button>';
+    var formHTML = "";
+    if (mercadoForm) {
+      var f = mercadoForm;
+      var modalidades = modalidadesLista();
+      if (f.modalidade && modalidades.indexOf(f.modalidade) === -1) modalidades.push(f.modalidade);
+      formHTML = '<form id="form-mercado" class="admin-form admin-cartao" novalidate>' +
+        "<h2>" + (f.id ? "Editar mercado" : "Novo mercado") + "</h2>" +
+        '<div class="admin-grelha admin-grelha--2">' +
+          '<div class="campo"><label for="mercado-modalidade">Modalidade</label><select id="mercado-modalidade" name="modalidade">' + opcoesHTML(modalidades, f.modalidade) + "</select></div>" +
+          '<div class="campo"><label for="mercado-nome">Nome atual</label><input id="mercado-nome" name="nome" type="text" required maxlength="120" value="' + esc(f.nome || "") + '"></div>' +
+          '<div class="campo"><label for="mercado-ordem">Ordem</label><input id="mercado-ordem" name="ordem" type="number" step="1" min="0" value="' + esc(f.ordem || 0) + '"></div>' +
+          '<div class="campo"><label for="mercado-aliases">Aliases (separados por vírgula)</label><input id="mercado-aliases" name="aliases" type="text" maxlength="500" value="' + esc((f.aliases || []).join(", ")) + '" placeholder="Nome antigo, outro nome"></div>' +
+        "</div>" +
+        '<div class="campo admin-campo-check"><label class="admin-check"><input id="mercado-ativo" name="ativo" type="checkbox"' + (f.ativo !== false ? " checked" : "") + "> Ativo (disponível no editor para novos palpites)</label></div>" +
+        '<p class="campo-ajuda">O nome guardado em cada palpite não é alterado quando renomeias o mercado. Os novos palpites usam o nome atual.</p>' +
+        '<p class="erro" id="admin-erro-mercado" role="alert"></p>' +
+        '<div class="admin-form-acoes"><button class="botao botao--acento" type="submit"' + (guardandoMercado ? " disabled" : "") + ">Guardar mercado</button>" +
+        '<button class="botao botao--texto" type="button" data-fechar-mercado>Cancelar</button></div>' +
+      "</form>";
+    }
+    var lista = mercadosCatalogo.slice().sort(function (a, b) {
+      return a.modalidade.localeCompare(b.modalidade, "pt") ||
+        (Number(a.ordem) || 0) - (Number(b.ordem) || 0) ||
+        a.nome.localeCompare(b.nome, "pt");
+    });
+    var itens = lista.map(function (m) {
+      return '<li class="admin-item' + (m.ativo ? "" : " admin-item--inativo") + '">' +
+        '<div class="admin-item-info">' +
+          '<p class="kicker">' + esc(m.modalidade) + (m.ativo ? "" : " · inativo") + "</p>" +
+          "<h2>" + esc(m.nome) + "</h2>" +
+          '<p class="admin-item-meta"><code>' + esc(m.id) + "</code>" +
+            (m.aliases && m.aliases.length ? " · aliases: " + esc(m.aliases.join(", ")) : "") + "</p>" +
+        "</div>" +
+        '<div class="admin-item-acoes"><button class="botao" type="button" data-editar-mercado="' + esc(m.id) + '">Editar</button></div>' +
+      "</li>";
+    }).join("");
+    return intro +
+      '<div class="admin-secao-cabeca"><h2>Mercados <span class="admin-contagem">' + lista.length + "</span></h2>" + botaoNovo + "</div>" +
+      formHTML +
+      (itens ? '<ul class="admin-lista">' + itens + "</ul>" : '<div class="vazio"><p>Ainda não há mercados no catálogo.</p></div>');
+  }
+
+  async function guardarMercado() {
+    if (guardandoMercado) return;
+    var form = document.getElementById("form-mercado");
+    if (!form) return;
+    function val(nome) {
+      var c = form.querySelector('[name="' + nome + '"]');
+      return c ? String(c.value || "").trim() : "";
+    }
+    var nome = val("nome");
+    var modalidade = val("modalidade");
+    var aliasesTxt = val("aliases");
+    var ativoEl = form.querySelector('[name="ativo"]');
+    var ativo = !!(ativoEl && ativoEl.checked);
+    var ordem = Number(val("ordem")) || 0;
+    var erroEl = document.getElementById("admin-erro-mercado");
+    if (erroEl) erroEl.textContent = "";
+    if (!modalidade) { if (erroEl) erroEl.textContent = "Escolhe uma modalidade."; return; }
+    if (!nome) { if (erroEl) erroEl.textContent = "Escreve o nome do mercado."; return; }
+    if (nome.length > 120) { if (erroEl) erroEl.textContent = "O nome não pode ter mais de 120 caracteres."; return; }
+    var aliases = aliasesTxt.split(/[,\n;]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    guardandoMercado = true;
+    try {
+      await pedir("/rest/v1/rpc/admin_guardar_mercado", {
+        method: "POST",
+        body: JSON.stringify({
+          p_id: mercadoForm && mercadoForm.id ? mercadoForm.id : null,
+          p_modalidade: modalidade,
+          p_nome: nome,
+          p_aliases: aliases,
+          p_ativo: ativo,
+          p_ordem: ordem
+        })
+      });
+      guardandoMercado = false;
+      mercadoForm = null;
+      await carregarMercados();
+      mensagem = { tipo: "ok", texto: 'Mercado "' + nome + '" guardado.' };
+    } catch (e) {
+      guardandoMercado = false;
       if (!sessao || /Sessão expirada/.test(e.message || "")) { falha(e, ""); return; }
       if (erroEl) erroEl.textContent = "Não foi possível guardar: " + (e.message || "erro desconhecido");
       return;
@@ -4143,6 +4293,8 @@
       guardarDefinicao("manutencao");
     } else if (e.target && e.target.id === "form-competicao") {
       guardarCompeticao();
+    } else if (e.target && e.target.id === "form-mercado") {
+      guardarMercado();
     }
   });
 
@@ -4171,18 +4323,20 @@
     if (e.target.closest("[data-conteudo-importar]")) { importarConteudo(); return; }
     if ((alvo = e.target.closest("[data-psub]"))) {
       var sub = alvo.getAttribute("data-psub");
-      if (["painel", "pesquisa", "lixeira", "versoes", "auditoria", "definicoes", "competicoes", "conteudo"].indexOf(sub) !== -1) {
+      if (["painel", "pesquisa", "lixeira", "versoes", "auditoria", "definicoes", "competicoes", "mercados", "conteudo"].indexOf(sub) !== -1) {
         if (sub === "conteudo" && !podeConteudo()) sub = "painel";
         pSub = sub;
       }
       competicaoForm = null;
+      mercadoForm = null;
       mensagem = null;
       render();
-      if (pSub !== "pesquisa" && pSub !== "competicoes" && !pPainel) carregarPlataforma();
+      if (pSub !== "pesquisa" && pSub !== "competicoes" && pSub !== "mercados" && !pPainel) carregarPlataforma();
       return;
     }
     if (e.target.closest("[data-nova-competicao]")) {
       competicaoForm = { id: "", modalidade: modalidadesLista()[0] || "Futebol", nome: "", aliases: [], ativo: true, ordem: 0 };
+      mercadoForm = null;
       pSub = "competicoes";
       render();
       var campoCompNome = document.getElementById("comp-nome");
@@ -4196,6 +4350,7 @@
         id: compSel.id, modalidade: compSel.modalidade, nome: compSel.nome,
         aliases: (compSel.aliases || []).slice(), ativo: compSel.ativo !== false, ordem: compSel.ordem || 0
       };
+      mercadoForm = null;
       pSub = "competicoes";
       render();
       var campoCompEdit = document.getElementById("comp-nome");
@@ -4204,6 +4359,34 @@
     }
     if (e.target.closest("[data-fechar-competicao]")) {
       competicaoForm = null;
+      render();
+      return;
+    }
+    if (e.target.closest("[data-novo-mercado]")) {
+      mercadoForm = { id: "", modalidade: modalidadesLista()[0] || "Futebol", nome: "", aliases: [], ativo: true, ordem: 0 };
+      competicaoForm = null;
+      pSub = "mercados";
+      render();
+      var campoMercNome = document.getElementById("mercado-nome");
+      if (campoMercNome) campoMercNome.focus();
+      return;
+    }
+    if ((alvo = e.target.closest("[data-editar-mercado]"))) {
+      var mercSel = mercadosCatalogo.find(function (m) { return m.id === alvo.getAttribute("data-editar-mercado"); });
+      if (!mercSel) return;
+      mercadoForm = {
+        id: mercSel.id, modalidade: mercSel.modalidade, nome: mercSel.nome,
+        aliases: (mercSel.aliases || []).slice(), ativo: mercSel.ativo !== false, ordem: mercSel.ordem || 0
+      };
+      competicaoForm = null;
+      pSub = "mercados";
+      render();
+      var campoMercEdit = document.getElementById("mercado-nome");
+      if (campoMercEdit) campoMercEdit.focus();
+      return;
+    }
+    if (e.target.closest("[data-fechar-mercado]")) {
+      mercadoForm = null;
       render();
       return;
     }

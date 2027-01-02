@@ -224,6 +224,10 @@
     return slug(modalidade) + "-" + slug(nome);
   }
 
+  function idMercado(modalidade, nome) {
+    return slug(modalidade) + "-" + slug(nome);
+  }
+
   function inferirModalidade(tip) {
     if (!tip || typeof tip !== "object") return "Futebol";
     var direta = normalizar(tip.modalidade);
@@ -254,6 +258,7 @@
     mercadosDe: mercadosDe,
     selecoesDe: selecoesDe,
     idCompeticao: idCompeticao,
+    idMercado: idMercado,
     inferirModalidade: inferirModalidade
   };
 });

@@ -35,6 +35,12 @@ test("idCompeticao gera um ID estável por modalidade e competição", () => {
   assert.equal(catalogo.idCompeticao("Futebol", "Taça da Liga"), "futebol-taca-da-liga");
 });
 
+test("idMercado gera um ID estável por modalidade e mercado", () => {
+  assert.equal(catalogo.idMercado("Futebol", "Resultado Final"), "futebol-resultado-final");
+  assert.equal(catalogo.idMercado("Hóquei no gelo", "Vencedor (3 vias)"), "hoquei-no-gelo-vencedor-3-vias");
+  assert.equal(catalogo.idMercado("Ténis", "Vencedor do 1.º Set"), "tenis-vencedor-do-1-set");
+});
+
 test("inferir modalidade preserva a escolha e reconhece competições antigas", () => {
   assert.equal(catalogo.inferirModalidade({ modalidade: "Ténis", competicao: "Premier League" }), "Ténis");
   assert.equal(catalogo.inferirModalidade({ competicao: "NBA" }), "NBA");

@@ -26,6 +26,26 @@ function competicoesDoCatalogo() {
   return lista;
 }
 
+function mercadosDoCatalogo() {
+  const lista = [];
+  catalogo.CATALOGO.forEach(function (mod) {
+    if (!Array.isArray(mod.mercados)) return;
+    mod.mercados.forEach(function (nome, i) {
+      lista.push({
+        id: catalogo.idMercado(mod.nome, nome),
+        modalidade: mod.nome, nome: nome, aliases: [], ativo: true, ordem: i + 1
+      });
+    });
+  });
+  return lista;
+}
+
+function normalizarMercado(texto) {
+  return String(texto == null ? "" : texto)
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/\s+/g, " ").trim();
+}
+
 function urlSupabase() {
   const texto = fs.readFileSync(path.join(RAIZ, "config.js"), "utf8");
   const m = /supabaseUrl\s*:\s*"([^"]+)"/.exec(texto);
@@ -151,6 +171,7 @@ function criarMock(opcoes) {
     ],
     definicoes: [],
     competicoes: competicoesDoCatalogo(),
+    mercados: mercadosDoCatalogo(),
     leitor: {
       id: "leitor-1",
       email: "leitor@exemplo.pt",
@@ -182,6 +203,7 @@ function criarMock(opcoes) {
     rpcAdminLiquidarPalpite: [],
     rpcImportarConteudo: [],
     falhar: !!opcoes.falhar,
+    semMercados: !!opcoes.semMercados,
     falharLiquidar: false,
     atrasoLiquidar: 0,
     capacidades: Object.assign({
@@ -199,12 +221,36 @@ function criarMock(opcoes) {
   if (Array.isArray(opcoes.edicoes)) estado.edicoes = copia(opcoes.edicoes);
   if (Array.isArray(opcoes.definicoes)) estado.definicoes = copia(opcoes.definicoes);
   if (Array.isArray(opcoes.competicoes)) estado.competicoes = copia(opcoes.competicoes);
+  if (Array.isArray(opcoes.mercados)) estado.mercados = copia(opcoes.mercados);
   if (Array.isArray(opcoes.autores)) estado.autores = copia(opcoes.autores);
   if (Array.isArray(opcoes.bets)) estado.bets = copia(opcoes.bets);
   if (opcoes.leitor) estado.leitor = Object.assign(estado.leitor, opcoes.leitor);
 
   function autorPorId(id) {
     return estado.autores.find(function (a) { return a.id === id; }) || null;
+  }
+
+  function registarMercado(modalidade, nome) {
+    const mod = String(modalidade || "").trim();
+    if (["Futebol", "NBA", "Hóquei no gelo", "Ténis"].indexOf(mod) === -1) return;
+    const nomeLimpo = String(nome || "").trim().slice(0, 120);
+    if (!nomeLimpo) return;
+    const modN = normalizarMercado(mod);
+    const nomeN = normalizarMercado(nomeLimpo);
+    const existe = estado.mercados.some(function (m) {
+      return normalizarMercado(m.modalidade) === modN && (
+        normalizarMercado(m.nome) === nomeN ||
+        (Array.isArray(m.aliases) && m.aliases.some(function (a) { return normalizarMercado(a) === nomeN; }))
+      );
+    });
+    if (existe) return;
+    const ordem = estado.mercados.reduce(function (mx, m) {
+      return normalizarMercado(m.modalidade) === modN ? Math.max(mx, Number(m.ordem) || 0) : mx;
+    }, 0) + 1;
+    estado.mercados.push({
+      id: "mercado-" + String(estado.mercados.length + 1),
+      modalidade: mod, nome: nomeLimpo, aliases: [], ativo: true, ordem: ordem
+    });
   }
 
   function tokenDoPedido(req) {
@@ -373,6 +419,7 @@ function criarMock(opcoes) {
           };
         })
       };
+      campos.tips.forEach(function (t) { registarMercado(t.modalidade, t.mercado); });
       if (existente) Object.assign(existente, campos);
       else estado.edicoes.push(Object.assign({ numero: Number(dados.numero) }, campos));
       estado.auditoria.push({
@@ -543,6 +590,49 @@ function criarMock(opcoes) {
       else Object.assign(c, campos);
       return json(route, 200, copia(c));
     }
+    if (nome === "mercados_ativa") return json(route, 200, true);
+    if (nome === "admin_guardar_mercado") {
+      const autor = user ? autorPorId(user.id) : null;
+      if (!autor || !(autor.papel === "proprietario" || (Array.isArray(autor.capacidades) && autor.capacidades.indexOf("plataforma.ver") !== -1))) {
+        return erro(route, 403, "Sem permissão para gerir mercados.", "42501");
+      }
+      const b = body || {};
+      const modalidadesValidas = ["Futebol", "NBA", "Hóquei no gelo", "Ténis"];
+      const modalidade = String(b.p_modalidade || "").trim();
+      const nomeMercado = String(b.p_nome || "").trim();
+      if (modalidadesValidas.indexOf(modalidade) === -1) {
+        return erro(route, 400, "Escolhe uma modalidade disponível: Futebol, NBA, Hóquei no gelo ou Ténis.", "22023");
+      }
+      if (!nomeMercado || nomeMercado.length > 120) {
+        return erro(route, 400, "O nome do mercado tem de ter entre 1 e 120 caracteres.", "22023");
+      }
+      const id = b.p_id ? String(b.p_id) : "mercado-" + String(estado.mercados.length + 1);
+      const duplicado = estado.mercados.some(function (m) {
+        return m.id !== id &&
+          normalizarMercado(m.modalidade) === normalizarMercado(modalidade) &&
+          normalizarMercado(m.nome) === normalizarMercado(nomeMercado);
+      });
+      if (duplicado) return erro(route, 409, "Já existe um mercado com esse nome nessa modalidade.", "23505");
+      let m = estado.mercados.find(function (x) { return x.id === id; });
+      const aliases = Array.isArray(b.p_aliases) ? copia(b.p_aliases) : [];
+      if (m && normalizarMercado(m.nome) !== normalizarMercado(nomeMercado)) {
+        const antigo = String(m.nome || "").trim();
+        if (antigo && !aliases.some(function (a) { return normalizarMercado(a) === normalizarMercado(antigo); })) {
+          aliases.push(antigo);
+        }
+      }
+      const campos = {
+        id: id,
+        modalidade: modalidade,
+        nome: nomeMercado,
+        aliases: aliases,
+        ativo: b.p_ativo !== false,
+        ordem: Number(b.p_ordem) || 0
+      };
+      if (!m) { m = campos; estado.mercados.push(m); }
+      else Object.assign(m, campos);
+      return json(route, 200, copia(m));
+    }
     if (nome === "apagar_conta") {
       if (!user) return erro(route, 401, "Sessão expirada");
       estado.bets = estado.bets.filter(function (b) { return b.user_id !== user.id; });
@@ -631,6 +721,15 @@ function criarMock(opcoes) {
     }
     if (caminho === "/rest/v1/competicoes" && metodo === "GET") {
       const lista = estado.competicoes.slice().sort(function (a, b) {
+        return String(a.modalidade).localeCompare(String(b.modalidade)) ||
+          Number(a.ordem) - Number(b.ordem) ||
+          String(a.nome).localeCompare(String(b.nome));
+      });
+      return json(route, 200, copia(lista));
+    }
+    if (caminho === "/rest/v1/mercados" && metodo === "GET") {
+      if (estado.semMercados) return erro(route, 404, 'relation "public.mercados" does not exist', "42P01");
+      const lista = estado.mercados.slice().sort(function (a, b) {
         return String(a.modalidade).localeCompare(String(b.modalidade)) ||
           Number(a.ordem) - Number(b.ordem) ||
           String(a.nome).localeCompare(String(b.nome));

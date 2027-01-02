@@ -672,6 +672,89 @@ test("renomear competição no catálogo mantém o nome histórico dos palpites"
   });
 });
 
+test("gere mercados em Plataforma e preserva o nome histórico dos palpites", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-owner");
+
+  await page.locator('[data-aba="plataforma"]').click();
+  await page.locator('[data-psub="mercados"]').click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Plataforma");
+  await expect(page.locator(".admin-lista .admin-item")).toHaveCount(49);
+
+  await page.locator('[data-editar-mercado="futebol-resultado-final"]').click();
+  await expect(page.locator("#form-mercado")).toContainText("Editar mercado");
+  await page.locator("#mercado-nome").fill("Resultado Final Atual");
+  await page.getByRole("button", { name: "Guardar mercado" }).click();
+  await expect(page.locator(".admin-msg")).toContainText('Mercado "Resultado Final Atual" guardado.');
+  const renomeado = mock.estado.mercados.find(function (m) { return m.id === "futebol-resultado-final"; });
+  expect(renomeado.nome).toBe("Resultado Final Atual");
+  expect(renomeado.aliases).toContain("Resultado Final");
+
+  await page.getByRole("button", { name: "Novo mercado" }).click();
+  await page.locator("#mercado-modalidade").selectOption("Ténis");
+  await page.locator("#mercado-nome").fill("Mercado de Teste");
+  await page.locator("#mercado-ordem").fill("99");
+  await page.locator("#mercado-aliases").fill("Nome Antigo");
+  await page.getByRole("button", { name: "Guardar mercado" }).click();
+  await expect(page.locator(".admin-msg")).toContainText('Mercado "Mercado de Teste" guardado.');
+  const criado = mock.estado.mercados.find(function (m) { return m.nome === "Mercado de Teste"; });
+  expect(criado).toMatchObject({ modalidade: "Ténis", ordem: 99, aliases: ["Nome Antigo"], ativo: true });
+
+  await page.locator('[data-aba="edicoes"]').click();
+  await page.locator(".admin-item", { hasText: "Boxing Day: o City em Newcastle" })
+    .getByRole("button", { name: "Editar / liquidar" }).click();
+  const mercado = page.locator('[data-campo="mercado"]');
+  await expect(mercado).toHaveValue("Resultado Final");
+  await expect(mercado.locator("option")).toContainText(["Resultado Final", "Resultado Final Atual"]);
+  await page.getByRole("button", { name: "Guardar alterações (site atualiza já)" }).click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+  expect(mock.estado.rpcAdminGuardarEdicao).toHaveLength(1);
+  expect(mock.estado.rpcAdminGuardarEdicao[0].dados.tips[0].mercado).toBe("Resultado Final");
+  expect(mock.estado.mercados.filter(function (m) { return m.nome === "Resultado Final"; })).toHaveLength(0);
+});
+
+test("mercado personalizado escrito no palpite é registado no catálogo", async ({ page }) => {
+  const mock = await abrirAdmin(page, "token-owner");
+  await page.getByRole("button", { name: "Nova edição" }).click();
+  await page.locator('#form-editor [name="manchete"]').fill("Teste de mercado personalizado");
+  await page.locator('#form-editor [name="intro"]').fill("Intro de teste.");
+  await page.locator('[data-campo="unidades"]').fill("1");
+  await page.locator('[data-campo="odd"]').fill("2.00");
+  await page.locator('[data-campo="competicao"]').selectOption("Premier League");
+  await page.locator('[data-campo="evento"]').fill("Casa - Fora");
+  await page.locator('[data-campo="evento"]').blur();
+  await page.locator('[data-campo="eventoEm"]').fill("2099-12-31T20:00");
+  await page.locator('[data-campo="mercado"]').selectOption("__outro__");
+  await page.locator('[data-campo="mercadoOutro"]').fill("Mercado Personalizado XYZ");
+  await page.locator('[data-campo="selecao"]').fill("Casa");
+  await page.locator('[data-campo="tese"]').fill("Tese de teste.");
+  await page.getByRole("button", { name: "Guardar rascunho" }).click();
+  await expect(page.locator(".admin-cabeca h1")).toHaveText("Edições");
+  expect(mock.estado.mercados.some(function (m) {
+    return m.modalidade === "Futebol" && m.nome === "Mercado Personalizado XYZ";
+  })).toBe(true);
+
+  await page.getByRole("button", { name: "Nova edição" }).click();
+  await expect(page.locator('[data-campo="mercado"] option')).toContainText(["Mercado Personalizado XYZ"]);
+  await page.locator("[data-voltar]").click();
+
+  await page.locator('[data-aba="plataforma"]').click();
+  await page.locator('[data-psub="mercados"]').click();
+  await expect(page.locator(".admin-lista")).toContainText("Mercado Personalizado XYZ");
+});
+
+test("sem a migração de mercados usa o catálogo estático e avisa na Plataforma", async ({ page }) => {
+  await abrirAdmin(page, "token-owner", { semMercados: true });
+
+  await page.locator('[data-aba="plataforma"]').click();
+  await page.locator('[data-psub="mercados"]').click();
+  await expect(page.locator(".admin-msg--erro")).toContainText("20261231000015_mercados.sql");
+  await expect(page.locator(".admin-lista")).toContainText("Resultado Final");
+
+  await page.locator('[data-aba="edicoes"]').click();
+  await page.getByRole("button", { name: "Nova edição" }).click();
+  await expect(page.locator('[data-campo="mercado"] option')).toContainText(["Resultado Final", "Total de Golos"]);
+});
+
 test("erro de evento aparece junto ao campo e impede guardar", async ({ page }) => {
   const mock = await abrirAdmin(page, "token-tipster");
   await page.getByRole("button", { name: "Nova edição" }).click();
